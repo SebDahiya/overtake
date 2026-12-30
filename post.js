@@ -1,9 +1,10 @@
-// The camera side of the picture: haze, glow, sun rays, speed blur and colour grading.
+// The camera side of the picture: haze, glow, sun rays, motion blur, soft clouds of smoke and colour grading.
 // The scene is drawn in high range colour first, then turned into the final image here.
 import * as THREE from './vendor/three.min.js';
 import { SKY } from './sky.js';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
+const SHUTTER = 1 / 75; // seconds the blur of one picture covers at full strength
 export function createPost(renderer, sky, { light = false } = {}) {
   const half = { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter };
   // 32 bits per pixel instead of 64. It has no alpha and no negative colours, and the scene needs neither.
@@ -29,7 +30,7 @@ export function createPost(renderer, sky, { light = false } = {}) {
       float d = length( ( vUv - sunAt ) * vec2( aspect, 1.0 ) ); gl_FragColor = vec4( tint * a / 11.0 * power * exp( - d * 1.9 ), 1.0 ); }`, { map: { value: null }, sunAt: v2(), tint: { value: new THREE.Color() }, power: { value: 0 }, aspect: { value: 1 } });
   const final = pass(`
     uniform sampler2D map, deep, glow, beams; uniform mat4 lensBack, camWorld; uniform vec3 camAt, shadowTint, lightTint, lift; uniform vec2 nearFar;
-    uniform sampler2D corner; uniform vec2 cornerPx; uniform float cornerOn; uniform float haze, exposure, saturation, contrast, blur, aspect, wet, edges; uniform vec2 px; ${SKY}
+    uniform sampler2D corner; uniform vec2 cornerPx; uniform float cornerOn; uniform float haze, exposure, saturation, contrast, blur, aspect, wet, edges, shutter, taps, carOn, cloudsOn; uniform vec4 carRect; uniform mat4 wasLens, carBack; uniform sampler2D clouds; uniform vec2 px; ${SKY}
     // Edge smoothing in this pass (FXAA). Bright colours are squeezed first, or the sun would win every average.
     vec3 squeezed( vec2 p ) { vec3 c = min( texture2D( map, p ).rgb, vec3( 12.0 ) ); return c / ( 1.0 + max( c.r, max( c.g, c.b ) ) ); }
     float light_( vec3 c ) { return sqrt( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ); }
@@ -49,20 +50,38 @@ export function createPost(renderer, sky, { light = false } = {}) {
       return clamp( mat3( 1.60475, - 0.10208, - 0.00327, - 0.53108, 1.10813, - 0.07276, - 0.07367, - 0.00605, 1.07602 ) * c, 0.0, 1.0 ); }
     float shaded( float far ) { vec2 p = vUv / cornerPx - 0.5, f = fract( p ); p = ( floor( p ) + 0.5 ) * cornerPx; float sum = 0.0, all = 0.0;
       for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( i % 2, i / 2 ), t = texture2D( corner, p + o * cornerPx ).rg, m = mix( 1.0 - f, f, o ); float w = ( m.x * m.y + 0.01 ) / ( 0.02 * far + abs( t.g - far ) ); sum += t.r * w; all += w; } return sum / all; }
+    // The player's car, as a box round it. What is in the box moves with the camera and stays sharp.
+    bool onCar( vec2 p, float z ) { vec3 v = vec3( ( p * 2.0 - 1.0 ) * vec2( lensBack[ 0 ][ 0 ], lensBack[ 1 ][ 1 ] ), - 1.0 ) * z; v = abs( ( carBack * vec4( v, 1.0 ) ).xyz ); return max( v.x, max( v.y, v.z ) ) < 1.0; }
+    float depthAt( float z ) { return nearFar.x * nearFar.y / ( nearFar.y - ( nearFar.y - nearFar.x ) * z ); }
+    bool nearCar( vec2 p ) { return carOn > 0.5 && all( greaterThan( p, carRect.xy ) ) && all( lessThan( p, carRect.zw ) ); }
     void main() {
       vec2 off = vUv - 0.5; float r = length( off * vec2( aspect, 1.0 ) / max( 1.0, aspect * 0.6 ) );
-      vec3 c = texture2D( map, vUv ).rgb; if ( edges > 0.5 ) c = smoothEdges( c );
-      float smear = blur * smoothstep( 0.24, 0.85, r );
-      if ( smear > 0.002 ) { float j = fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5 ); for ( int i = 1; i < 6; i ++ ) c += min( texture2D( map, vUv - off * smear * ( float( i ) - j ) / 5.0 ).rgb, vec3( 8.0 ) ); c /= 6.0; }
-      float z = texture2D( deep, vUv ).r; vec4 eye = lensBack * vec4( vUv * 2.0 - 1.0, 1.0, 1.0 ); vec3 dir = eye.xyz / eye.w;
-      float viewZ = ( nearFar.x * nearFar.y ) / ( ( nearFar.y - nearFar.x ) * z - nearFar.y ); vec3 ray = mat3( camWorld ) * ( dir / dir.z ); // ray for viewZ = 1
+      float z = texture2D( deep, vUv ).r, viewZ = - depthAt( z );
+      vec4 eye = lensBack * vec4( vUv * 2.0 - 1.0, 1.0, 1.0 ); vec3 dir = eye.xyz / eye.w, ray = mat3( camWorld ) * ( dir / dir.z ); // ray for viewZ = 1
       vec3 spot = ray * viewZ; float far = length( spot ); vec3 way = normalize( - ray );
+      // Motion blur: where was this spot in the last picture? The colour is spread along that way.
+      vec2 path = vec2( 0.0 ); float gleam = 0.0;
+      if ( shutter + blur > 0.0 && ! ( nearCar( vUv ) && onCar( vUv, - viewZ ) ) ) {
+        if ( shutter > 0.0 ) { vec4 was = wasLens * vec4( spot, 1.0 ); if ( was.w > 0.05 ) path = ( vUv - ( was.xy / was.w * 0.5 + 0.5 ) ) * shutter * mix( 0.3, 1.0, smoothstep( 0.1, 0.65, r ) ); }
+        if ( blur > 0.0 && r > 0.24 ) { // speed streaks: some directions from the middle are pulled further than others
+          gleam = skyNoise( normalize( off ) * 21.0 + floor( clock * 14.0 ) * 3.7 ) * smoothstep( 0.4, 1.0, r ); path += off * blur * smoothstep( 0.24, 0.85, r ) * ( 0.55 + 1.6 * gleam ); }
+        path *= min( 1.0, 0.085 / max( length( path * vec2( aspect, 1.0 ) ), 1e-5 ) );
+      }
+      vec3 c = texture2D( map, vUv ).rgb;
+      if ( length( path / px ) > 1.5 ) {
+        float j = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), n = 1.0; c = min( c, vec3( 8.0 ) );
+        for ( float i = 0.0; i < taps; i ++ ) { vec2 p = vUv + path * ( ( i + j ) / taps - 0.5 );
+          if ( nearCar( p ) && onCar( p, depthAt( textureLod( deep, p, 0.0 ).r ) ) ) continue; // the sharp car leaves no trail
+          c += min( textureLod( map, p, 0.0 ).rgb, vec3( 8.0 ) ); n ++; }
+        c *= ( 1.0 + gleam * blur * 3.0 ) / n;
+      } else if ( edges > 0.5 ) c = smoothEdges( c );
       if ( z < 0.99999 ) {
         if ( cornerOn > 0.5 ) c *= shaded( - viewZ );
         way = spot / far; float high = max( 0.0, camAt.y + spot.y );
         float k = 1.0 - exp( - pow( far * haze, 1.25 ) * mix( 1.0, exp( - high / 150.0 ), 0.75 ) );
         c = mix( c, skyBase( normalize( vec3( way.x, max( way.y, 0.0 ) + 0.03, way.z ) ) ) * 0.92, clamp( k, 0.0, 1.0 ) );
       }
+      if ( cloudsOn > 0.5 ) { vec4 s = texture2D( clouds, vUv ); c = c * ( 1.0 - s.a ) + s.rgb; }
       c += texture2D( glow, vUv ).rgb * 0.24 + texture2D( beams, vUv ).rgb;
       c = film( c * exposure * 1.55 );
       c = pow( c, vec3( 1.0 / 2.2 ) );
@@ -76,6 +95,7 @@ export function createPost(renderer, sky, { light = false } = {}) {
       gl_FragColor = vec4( c, 1.0 ); }`, {
     ...sky.uniforms, map: { value: null }, deep: { value: null }, glow: { value: null }, beams: { value: null }, lensBack: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, camAt: { value: new THREE.Vector3() },
     shadowTint: { value: new THREE.Color() }, lightTint: { value: new THREE.Color() }, lift: { value: new THREE.Color() }, nearFar: v2(), haze: { value: 0 }, exposure: { value: 1 }, saturation: { value: 1 }, contrast: { value: 1 }, blur: { value: 0 }, aspect: { value: 1 }, wet: { value: 0 }, edges: { value: 0 }, px: v2(), corner: { value: null }, cornerPx: v2(), cornerOn: { value: 0 },
+    shutter: { value: 0 }, taps: { value: 6 }, wasLens: { value: new THREE.Matrix4() }, carOn: { value: 0 }, carBack: { value: new THREE.Matrix4() }, carRect: { value: new THREE.Vector4(0, 0, 1, 1) }, clouds: { value: null }, cloudsOn: { value: 0 },
   });
   // Soft shade in corners and under things (ambient occlusion). It is worked out from the depth picture at half size,
   // smoothed, and laid on in the final pass, where the depth decides which of the half size pixels belong to a pixel.
@@ -97,23 +117,51 @@ export function createPost(renderer, sky, { light = false } = {}) {
       for ( int y = - 1; y < 3; y ++ ) for ( int x = - 1; x < 3; x ++ ) { vec2 t = texture2D( map, vUv + vec2( x, y ) * px ).rg; float w = max( 0.0, 1.0 - abs( t.g - c.g ) / ( 0.06 * c.g + 0.05 ) ) + 0.0001; sum += t.r * w; all += w; }
       gl_FragColor = vec4( sum / all, c.g, 0.0, 1.0 ); }`, { map: { value: null }, px: v2() });
   const run = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(stage, flat); };
-  const probe = new THREE.Vector3();
+  const probe = new THREE.Vector3(), front = new THREE.Vector3();
+  // Smoke and the like is drawn at half size after the scene, so it can read the depth and costs a quarter of the pixels
+  const clouds = new THREE.WebGLRenderTarget(4, 4, half), wasClear = new THREE.Color();
+  // The picture before this one, for the motion blur
+  const was = new THREE.Matrix4(), wasAt = new THREE.Vector3(1e9, 0, 0), wasWay = new THREE.Vector3(), shift = new THREE.Matrix4(), box = new THREE.Matrix4(), size3 = new THREE.Vector3(), turned = new THREE.Quaternion(), lean = new THREE.Euler(0, 0, 0, 'YXZ');
+  function motion(camera, blur, dt, rush, car) {
+    const u = final.uniforms;
+    if (dt === undefined) { u.shutter.value = 0; u.blur.value = blur; } // an older caller: blur is the pull from the middle
+    else {
+      const jumped = camera.position.distanceTo(wasAt) > 130 * dt + 1.5 || front.dot(wasWay) < 0.85;
+      u.shutter.value = blur > 0 && !jumped ? Math.min(2, SHUTTER / Math.max(dt, 0.001)) * blur : 0; u.blur.value = 0.045 * blur * rush;
+      u.wasLens.value.copy(was).multiply(shift.makeTranslation(camera.position.x, camera.position.y, camera.position.z));
+    }
+    was.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); wasAt.copy(camera.position); wasWay.copy(front);
+    u.carOn.value = car && u.shutter.value + u.blur.value > 0 ? 1 : 0;
+    if (!u.carOn.value) return;
+    const tall = (car.car.tall + 0.22) / 2; // from just over the road to over the wing
+    size3.set(1.12, tall, car.car.length / 2 + 0.22); turned.setFromEuler(lean.set(car.pitch, car.h, car.roll));
+    box.compose(probe.set(0, tall + 0.02, 0).applyQuaternion(turned).add(car), turned, size3);
+    let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+    for (let i = 0; i < 8; i++) {
+      probe.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).applyMatrix4(box).applyMatrix4(camera.matrixWorldInverse);
+      if (probe.z > -0.3) { x0 = y0 = -1; x1 = y1 = 2; break; } // around the camera: anywhere
+      probe.applyMatrix4(camera.projectionMatrix); x0 = Math.min(x0, probe.x * 0.5 + 0.5); x1 = Math.max(x1, probe.x * 0.5 + 0.5); y0 = Math.min(y0, probe.y * 0.5 + 0.5); y1 = Math.max(y1, probe.y * 0.5 + 0.5);
+    }
+    u.carRect.value.set(x0, y0, x1, y1); u.carBack.value.copy(box).invert().multiply(camera.matrixWorld);
+  }
   let chosen = null, rayed = true, ao = 0;
   return {
     main, final,
     // 0 smooths edges in the final pass, 2 or 4 smooths them while drawing, null is the usual 2
     smoothing(n) { chosen = n; this.size(main.width, main.height, this.ratio); },
     // q.samples and q.ao as in the table of quality steps. Called from menus, never while driving.
-    setQuality(q) { ao = q.ao ?? 0; this.smoothing(q.samples ?? null); },
+    setQuality(q) { ao = q.ao ?? 0; final.uniforms.taps.value = q.detail >= 1 ? 8 : q.detail > 0.6 ? 6 : 5; this.smoothing(q.samples ?? null); },
     ratio: 1,
     size(w, h, ratio = 1) {
       this.ratio = ratio; main.samples = chosen ?? 2; main.dispose();
       final.uniforms.edges.value = main.samples ? 0 : 1; final.uniforms.px.value.set(1 / w, 1 / h);
       main.setSize(w, h);
-      down.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); up.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
+      down.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); up.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2)); clouds.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1));
       const s = ao ? [Math.max(2, w >> 1), Math.max(2, h >> 1)] : [2, 2]; shade.forEach((t) => t.setSize(...s)); final.uniforms.cornerPx.value.set(1 / s[0], 1 / s[1]); final.uniforms.cornerOn.value = ao ? 1 : 0;
     },
-    render(scene, camera, { blur = 0, wet = 0 } = {}) {
+    // blur: 0 to 1, the strength of the motion blur. dt: seconds since the last picture. rush: 0 to 1, adds streaks.
+    // car: the sim, whose car stays sharp. particles: what createParticles returns.
+    render(scene, camera, { blur = 0, wet = 0, dt, rush = 0, car = null, particles = null } = {}) {
       const u = final.uniforms, t = sky.grade;
       renderer.setRenderTarget(main); renderer.render(scene, camera);
       const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
@@ -121,11 +169,17 @@ export function createPost(renderer, sky, { light = false } = {}) {
         const a = corners.uniforms, up_ = Math.tan((camera.fov * Math.PI) / 360); a.deep.value = main.depthTexture; a.nearFar.value.set(camera.near, camera.far); a.lens.value.set(up_ * camera.aspect, up_); a.px.value.copy(u.cornerPx.value); a.turns.value = ao > 1 ? 16 : 9;
         run(corners, shade[0]); calm.uniforms.map.value = shade[0].texture; calm.uniforms.px.value.copy(u.cornerPx.value); run(calm, shade[1]); u.corner.value = shade[1].texture;
       }
+      u.cloudsOn.value = particles?.cloudy ? 1 : 0;
+      if (u.cloudsOn.value) {
+        const alpha = renderer.getClearAlpha(); renderer.getClearColor(wasClear); renderer.setClearColor(0, 0);
+        particles.look(main.depthTexture, camera); renderer.setRenderTarget(clouds); renderer.render(particles.clouds, camera);
+        renderer.setClearColor(wasClear, alpha); u.clouds.value = clouds.texture;
+      }
       bright.uniforms.map.value = main.texture; bright.uniforms.deep.value = main.depthTexture; bright.uniforms.px.value.set(1 / main.width, 1 / main.height); run(bright, down[0]);
       for (let i = 1; i < 4; i++) { shrink.uniforms.map.value = down[i - 1].texture; shrink.uniforms.px.value.set(1 / down[i - 1].width, 1 / down[i - 1].height); run(shrink, down[i]); }
       for (let i = 2; i >= 0; i--) { const from = i === 2 ? down[3] : up[i + 1]; grow.uniforms.map.value = from.texture; grow.uniforms.add.value = down[i].texture; grow.uniforms.px.value.set(1 / from.width, 1 / from.height); run(grow, up[i]); }
       probe.copy(sky.uniforms.sunDir.value).multiplyScalar(1000).add(camera.position).project(camera);
-      const facing = camera.getWorldDirection(new THREE.Vector3()).dot(sky.uniforms.sunDir.value), b = beam.uniforms;
+      const facing = camera.getWorldDirection(front).dot(sky.uniforms.sunDir.value), b = beam.uniforms;
       b.map.value = down[0].texture; b.sunAt.value.set(probe.x * 0.5 + 0.5, probe.y * 0.5 + 0.5); b.tint.value.copy(t.sun); b.aspect.value = camera.aspect;
       b.power.value = light ? 0 : t.rays * THREE.MathUtils.smoothstep(facing, 0.25, 0.7);
       if (b.power.value > 0 || rayed) run(beam, rays); // once more at zero, so the old rays are wiped
@@ -133,7 +187,7 @@ export function createPost(renderer, sky, { light = false } = {}) {
       u.map.value = main.texture; u.deep.value = main.depthTexture; u.glow.value = up[0].texture; u.beams.value = rays.texture;
       u.lensBack.value.copy(camera.projectionMatrixInverse); u.camWorld.value.copy(camera.matrixWorld); u.camAt.value.copy(camera.position); u.nearFar.value.set(camera.near, camera.far);
       u.shadowTint.value.copy(t.shadows); u.lightTint.value.copy(t.lights); u.lift.value.copy(t.lift); u.haze.value = t.haze; u.exposure.value = t.exposure; u.saturation.value = t.saturation; u.contrast.value = t.contrast;
-      u.blur.value = blur; u.wet.value = wet; u.aspect.value = camera.aspect;
+      motion(camera, blur, dt, rush, car); u.wet.value = wet; u.aspect.value = camera.aspect;
       run(final, null);
       renderer.shadowMap.autoUpdate = auto;
     },
