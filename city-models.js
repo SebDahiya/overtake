@@ -179,21 +179,46 @@ if ( vPane.x != 0.0 ) {
 `;
 // The shared surface material with windows drawn by the shader and lamps of traffic lights. base: what surfaceMaterial() returns, kept as it is.
 // An instanced attribute "state" (float: 1 red, 2 yellow, 3 green) says which lamp of a trafficLight() is on.
+// With the define CITY_FADE a model comes and goes softly, dot by dot, by its distance from the camera. The attribute range
+// holds [from, to] in metres; both levels of a model draw during the change and share the dots between them.
+export const FADE = 0.14, fadeReach = { value: 1 };
+const FADE_VERTEX = `
+#ifdef CITY_FADE
+  attribute vec2 range; uniform float fadeReach; flat varying vec2 vFade;
+  vec2 cityFade( vec3 at ) { float d = distance( at.xz, cameraPosition.xz ) / fadeReach; return vec2( range.x > 0.0 ? ( d / range.x - 1.0 ) / ${FADE} : 2.0, ( d / range.y - 1.0 ) / ${FADE} ); }
+#endif
+`, FADE_FRAGMENT = `
+#ifdef CITY_FADE
+  flat varying vec2 vFade;
+#endif
+`, FADE_CUT = `
+#ifdef CITY_FADE
+  if ( vFade.x < 1.0 || vFade.y > 0.0 ) { float dots = fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) * 0.98 + 0.01; if ( dots > vFade.x || dots <= vFade.y ) discard; }
+#endif
+`;
 export function cityMaterial(base, options = {}) {
   const kept = base.userData; base.userData = {}; const m = base.clone(); base.userData = kept; m.userData = { surface: kept.surface };
   m.name = 'city'; m.defines = { ...base.defines }; Object.assign(m, options);
   m.onBeforeCompile = (s, renderer) => {
     base.onBeforeCompile(s, renderer);
     const swap = (text, part, by) => { if (!text.includes(part)) throw new Error('city-models.js: shader part not found: ' + part); return text.replace(part, () => by); };
-    s.vertexShader = 'attribute vec4 grid; attribute float lamp, state; varying vec2 vGrid; flat varying vec4 vPane;\n' + swap(s.vertexShader, '#include <project_vertex>', `
+    // Many models in one mesh (BatchedMesh): the surfaces take their place in the world from there too
+    s.vertexShader = swap(s.vertexShader, 'surfaceWorld = modelMatrix * instanceMatrix;\n  #endif', 'surfaceWorld = modelMatrix * instanceMatrix;\n  #endif\n  #ifdef USE_BATCHING\n    surfaceWorld = modelMatrix * getBatchingMatrix( getIndirectIndex( gl_DrawID ) );\n  #endif');
+    s.vertexShader = FADE_VERTEX + 'attribute vec4 grid; attribute float lamp, state; varying vec2 vGrid; flat varying vec4 vPane;\n' + swap(s.vertexShader, '#include <project_vertex>', `
       vGrid = grid.xy; vec3 cityAt = modelMatrix[ 3 ].xyz;
       #ifdef USE_INSTANCING
         cityAt = ( modelMatrix * instanceMatrix[ 3 ] ).xyz;
       #endif
+      #ifdef USE_BATCHING
+        cityAt = ( modelMatrix * batchingMatrix[ 3 ] ).xyz;
+      #endif
+      #ifdef CITY_FADE
+        vFade = cityFade( cityAt );
+      #endif
       cityAt = floor( cityAt * 2.0 ); vPane = vec4( grid.zw, fract( dot( fract( cityAt * vec3( 0.1031, 0.1137, 0.0973 ) ), vec3( 7.13, 3.71, 11.9 ) ) ), lamp > 0.5 && lamp < 3.5 ? ( abs( lamp - state ) < 0.5 ? 1.0 : - 1.0 ) : lamp > 4.5 ? ( grid.z != 0.0 ? 5.0 + glow : 4.0 ) : lamp > 3.5 ? 2.0 + glow : 0.0 );
       ${/varying vec4 vSurfaceTurn/.test(s.vertexShader) ? 'if ( grid.z != 0.0 ) vSurfaceTurn.w = 0.0;' : ''}
       #include <project_vertex>`);
-    let f = swap(s.fragmentShader, 'void main() {', PANE_HEAD + 'void main() {');
+    let f = swap(s.fragmentShader, 'void main() {', FADE_FRAGMENT + PANE_HEAD + 'void main() {\n' + FADE_CUT);
     f = swap(f, '#include <color_fragment>', '#include <color_fragment>\n' + PANE);
     f = swap(f, '#include <metalnessmap_fragment>', 'roughnessFactor = mix( roughnessFactor, 0.12, cityPane );\n#include <metalnessmap_fragment>');
     f = swap(f, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -202,7 +227,7 @@ export function cityMaterial(base, options = {}) {
       else if ( vPane.w > 3.5 ) totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.93, 0.82 ) * mix( vGrid.y, vGrid.x, night );
       else if ( vPane.w > 1.5 ) totalEmissiveRadiance += diffuseColor.rgb * 3.5 * ( vPane.w - 2.0 ) * ( 1.0 - night ); // lamps indoors are on by day too
       else if ( vPane.w > 0.5 ) totalEmissiveRadiance += diffuseColor.rgb * 5.0; else if ( vPane.w < - 0.5 ) diffuseColor.rgb *= 0.16;`);
-    s.fragmentShader = f;
+    s.fragmentShader = f; s.uniforms.fadeReach = fadeReach;
   };
   m.customProgramCacheKey = () => 'city';
   return m;
@@ -212,8 +237,9 @@ export function signMaterial(options = {}) {
   const m = new THREE.MeshStandardMaterial({ map: signAtlas(), vertexColors: true, roughness: 0.5, metalness: 0, alphaTest: 0.4, ...options });
   m.name = 'signs';
   m.onBeforeCompile = (s) => {
-    s.vertexShader = 'attribute float glow; varying float vShine;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShine = glow;');
-    s.fragmentShader = 'varying float vShine;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vShine * ( 0.12 + 1.5 * night );');
+    s.uniforms.fadeReach = fadeReach;
+    s.vertexShader = FADE_VERTEX + 'attribute float glow; varying float vShine;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShine = glow;\n#if defined( CITY_FADE ) && defined( USE_BATCHING )\nvFade = cityFade( batchingMatrix[ 3 ].xyz );\n#endif');
+    s.fragmentShader = FADE_FRAGMENT + 'varying float vShine;\n' + s.fragmentShader.replace('void main() {', () => 'void main() {\n' + FADE_CUT).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vShine * ( 0.12 + 1.5 * night );');
     addLight(s);
   };
   m.customProgramCacheKey = () => 'signs';
