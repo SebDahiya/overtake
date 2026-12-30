@@ -3,11 +3,12 @@
 
 export const HALF = 1400, CELL = 5, N = 561; // height map: N by N points, CELL apart
 export const SEA = 0;
-export const BUILDINGS = [ // front faces +z
-  { name: 'house', w: 10, d: 10, houses: true }, { name: 'house', w: 10, d: 10, houses: true }, { name: 'house', w: 10, d: 10, houses: true },
-  { name: 'shop', w: 14, d: 11, floors: 2 }, { name: 'shop', w: 18, d: 12, floors: 3 },
-  { name: 'block', w: 16, d: 14, floors: 5 }, { name: 'block', w: 20, d: 14, floors: 7 }, { name: 'block', w: 15, d: 15, floors: 10 },
+export const BUILDINGS = [ // front faces +z. looks: how many different models share this footprint
+  { name: 'house', w: 10, d: 10, houses: true, looks: 2 }, { name: 'house', w: 10, d: 10, houses: true, looks: 2 }, { name: 'house', w: 10, d: 10, houses: true, looks: 2 },
+  { name: 'shop', w: 14, d: 11, floors: 2, looks: 2 }, { name: 'shop', w: 18, d: 12, floors: 3, looks: 2 },
+  { name: 'block', w: 16, d: 14, floors: 5, looks: 2 }, { name: 'block', w: 20, d: 14, floors: 7, looks: 1 }, { name: 'block', w: 15, d: 15, floors: 10, looks: 1 },
 ];
+export const FOUNDATION = 4.5; // every building model reaches this far below its floor, so none floats on a slope
 
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -182,6 +183,10 @@ export function createWorld(seed = 5) {
       const h = land(px, pz); low = Math.min(low, h); high = Math.max(high, h);
     }
     if (high - low > 3 || low < 3) return false;
+    for (let k = 0; k < 16; k++) { // the ground can also rise between the corners
+      const t = (k % 4) / 2 - 1, [u, v] = [[t, -1], [1, t], [-t, 1], [-1, -t]][k >> 2];
+      high = Math.max(high, land(x + (dz * u * b.w) / 2 + (dx * v * b.d) / 2, z - (dx * u * b.w) / 2 + (dz * v * b.d) / 2));
+    }
     const o = { type, x, z, y: high - 0.05, turn: Math.atan2(dx, dz), r, box: true, hw: b.w / 2, hd: b.d / 2 };
     buildings.push(o); block(o, r);
     return true;
@@ -254,6 +259,93 @@ export function createWorld(seed = 5) {
   }
   for (const o of [...lamps, ...signs]) { o.y = land(o.x, o.z); o.r = 0.12; block(o, 2); }
 
+  /* ---------- Small things. They use their own random numbers, so the rest of the island stays as it was ---------- */
+  const more = random(seed + 977), fences = [], benches = [], bins = [], bollards = [], stops = [], boards = [], boats = [], buoys = [], bushes = [];
+  for (const b of buildings) b.look = Math.floor(more() * BUILDINGS[b.type].looks);
+  // Metres from a place to the nearest solid thing, measured to its real shape
+  const room = (x, z) => solids(x, z).reduce((least, o) => {
+    if (o.wall) { const dx = o.x1 - o.x0, dz = o.z1 - o.z0, t = clamp(((x - o.x0) * dx + (z - o.z0) * dz) / (dx * dx + dz * dz), 0, 1); return Math.min(least, Math.hypot(x - o.x0 - dx * t, z - o.z0 - dz * t) - o.r); }
+    if (!o.box) return Math.min(least, Math.hypot(x - o.x, z - o.z) - o.r);
+    const c = Math.cos(o.turn), q = Math.sin(o.turn), dx = x - o.x, dz = z - o.z;
+    return Math.min(least, Math.hypot(Math.max(0, Math.abs(dx * c - dz * q) - o.hw), Math.max(0, Math.abs(dx * q + dz * c) - o.hd)));
+  }, 99);
+  // o is metres to the right of the middle of the road when looking along it
+  const beside = (e, s, o) => { const p = along(e, s); return { x: p.x - p.tz * o, z: p.z + p.tx * o, tx: p.tx, tz: p.tz }; };
+  const toRoad = (p, side) => Math.atan2(p.tz * side, -p.tx * side);
+  function stand(list, p, turn, r, extra = {}, shape = null) {
+    const c = road(p.x, p.z, 2), wide = shape ? shape.hd : r;
+    if ((c && c.d < wide + 0.25) || room(p.x, p.z) < wide + 0.1) return null;
+    if (shape) for (const k of [-1, 1]) if (room(p.x + Math.cos(turn) * shape.hw * k, p.z - Math.sin(turn) * shape.hw * k) < 0.3) return null;
+    const o = { x: p.x, z: p.z, y: ground(p.x, p.z), turn, r, ...extra };
+    list.push(o); block(shape ? Object.assign(o, shape) : o, 3);
+    return o;
+  }
+  for (const e of edges) if (e.kind === 'street') {
+    if (e.id % 3 === 1) for (let s = 34; s < 66; s += 4) if (stand(stops, beside(e, s, e.half + 2.6), toRoad(beside(e, s, 1), 1), 1.75, {}, { box: true, hw: 1.6, hd: 0.6 })) break;
+    for (const side of [-1, 1]) for (let s = 21; s < e.len - 18; s += 9 + more() * 22) {
+      const p = beside(e, s, (e.half + 2.85) * side), turn = toRoad(p, side);
+      if (more() < 0.6 && stand(benches, p, turn, 0.55) && more() < 0.7) stand(bins, beside(e, s + 1.7, (e.half + 2.85) * side), turn, 0.27);
+    }
+    // Bollards keep cars off the corners of the pavement
+    for (const at of [9.2, e.len - 9.2]) for (const side of [-1, 1]) if (more() < 0.4) for (let k = -1; k < 2; k++) stand(bollards, beside(e, at + k * 1.5, (e.half + 0.45) * side), 0, 0.11);
+  }
+  for (const e of edges) if (e.kind === 'coast') {
+    const m = along(e, 0), sea = m.x * -m.tz + m.z * m.tx > 0 ? 1 : -1;
+    for (let s = 60 + more() * 60; s < e.len - 40; s += 110 + more() * 130) {
+      const p = beside(e, s, (e.half + 3) * sea), turn = toRoad(p, sea) + Math.PI; // benches look at the sea
+      if (stand(benches, p, turn, 0.55)) stand(bins, beside(e, s + 2, (e.half + 3) * sea), turn, 0.27);
+    }
+  }
+  // Road signs. way 1 is for drivers going along the edge, -1 for the others. They stand on the right.
+  const board = (kind, e, s, way, off = 1.9) => { const p = beside(e, s, (e.half + off) * way); return stand(boards, p, Math.atan2(-p.tx * way, -p.tz * way), 0.12, { kind }); };
+  for (const e of edges) {
+    if (e.kind === 'street') { if (more() < 0.5) board('crossing', e, e.len - 17, 1, 0.8); if (more() < 0.5) board('crossing', e, 17, -1, 0.8); continue; }
+    const leaves = nodes[e.a].id < 25; // the 25 crossings of the town come first
+    if (leaves) { board('limit80', e, 34, 1); board('limit50', e, 40, -1); board('town', e, 62, -1, 2.6); }
+    if (e.kind === 'country') { if (!leaves) board('yield', e, 17, -1); board('yield', e, e.len - 17, 1); }
+    if (e.kind === 'coast') { board('ahead', e, e.len - 60, 1, 2.6); board('ahead', e, 60, -1, 2.6); board('limit80', e, 90, 1); }
+    // Bends: a warning before them, arrows on their outer side
+    for (let s = 60; s < e.len - 60; s += 12) {
+      const a = along(e, s - 22), b = along(e, s + 22), turn = Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz); // positive bends right
+      if (Math.abs(turn) < 0.42) continue;
+      for (const way of [1, -1]) {
+        const right = turn * way > 0;
+        if (s - 58 * way > 20 && s - 58 * way < e.len - 20) board(right ? 'bendRight' : 'bendLeft', e, s - 58 * way, way);
+        for (const k of [-9, 0, 9]) { const p = beside(e, s + k, (e.half + 2.3) * (turn > 0 ? -1 : 1)); stand(boards, p, Math.atan2(-p.tx * way, -p.tz * way) + (right ? 0.5 : -0.5), 0.12, { kind: right ? 'arrowRight' : 'arrowLeft' }); }
+      }
+      s += 110;
+    }
+  }
+  // Fences and field walls, along the country roads behind the first trees
+  for (const e of edges) if (e.kind === 'country') for (const side of [-1, 1]) for (let s = 40; s < e.len - 60; ) {
+    if (more() < 0.4) { s += 50; continue; }
+    const kind = more() < 0.45 ? 'stone' : 'wood', off = (e.half + 11.5 + more() * 3) * side, end = Math.min(e.len - 40, s + 60 + more() * 90), thick = kind === 'stone' ? 0.28 : 0.1;
+    let list = [];
+    const close = () => {
+      if (list.length > 3) {
+        fences.push({ kind, points: list });
+        for (let i = 0; i < list.length - 1; i++) { const [a, b] = [list[i], list[i + 1]]; block({ wall: true, x0: a[0], z0: a[2], x1: b[0], z1: b[2], x: (a[0] + b[0]) / 2, z: (a[2] + b[2]) / 2, r: thick }, 3); }
+      }
+      list = [];
+    };
+    for (; s < end; s += 3) {
+      const p = beside(e, s, off), y = land(p.x, p.z), last = list[list.length - 1], c = road(p.x, p.z, 2);
+      if (y < 3 || (c && c.d < 7) || room(p.x, p.z) < 0.9 || (last && Math.abs(y - last[1]) > 1.6)) { close(); continue; }
+      list.push([p.x, y, p.z]);
+    }
+    close(); s += 14 + more() * 60;
+  }
+  // Bushes are soft: you can drive through them
+  const bush = (x, z, size) => { const c = road(x, z); if ((!c || c.d > size + 0.5) && land(x, z) > 3.2 && room(x, z) > size * 0.5) bushes.push({ x, z, y: land(x, z) - 0.1, turn: more() * 6.28, size }); };
+  for (const b of buildings) if (b.type < 3) for (let k = 0; k < 4; k++) {
+    const u = (more() < 0.5 ? -1 : 1) * (b.hw + 0.7 + more()), v = (more() * 2 - 1) * b.hd, c = Math.cos(b.turn), q = Math.sin(b.turn);
+    bush(b.x + u * c + v * q, b.z - u * q + v * c, 0.6 + more() * 0.5);
+  }
+  for (let i = 0; i < trees.length; i += 5) { const t = trees[i], a = more() * 6.28, d = 2 + more() * 4; if (t.kind !== 2 && clear(t.x, t.z) > 5) bush(t.x + Math.cos(a) * d, t.z + Math.sin(a) * d, 0.6 + more() * 0.8); }
+  // Out at sea
+  for (let i = 0; i < 15; i++) { const a = ((i + more() * 0.7) / 15) * Math.PI * 2, r = ringR(a) + 210 + more() * 330; boats.push({ kind: i % 3 === 2 ? 'motor' : 'sail', x: r * Math.cos(a), z: r * Math.sin(a), y: SEA, turn: more() * 6.28, size: 0.9 + more() * 0.4 }); }
+  for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; let r = ringR(a) + 40; while (land(r * Math.cos(a), r * Math.sin(a)) > -5 && r < HALF) r += 4; buoys.push({ x: r * Math.cos(a), z: r * Math.sin(a), y: SEA, turn: more() * 6.28, size: 1, kind: i % 2 }); }
+
   const cans = [];
   for (const e of edges) for (let s = 60 + rand() * 40; s < e.len - 30; s += e.kind === 'street' ? 900 : 230 + rand() * 120) {
     if (e.kind === 'street' && rand() < 0.75) continue;
@@ -263,5 +355,5 @@ export function createWorld(seed = 5) {
 
   const e0 = edges.find((e) => e.kind === 'coast'), p0 = along(e0, 120);
   const start = { x: p0.x - p0.tz * 1.75, z: p0.z + p0.tx * 1.75, h: Math.atan2(-p0.tx, -p0.tz) };
-  return { nodes, edges, road, along, height, away, land, clear, ground, solids, buildings, trees, rocks, rails, lamps, signs, cans, start };
+  return { nodes, edges, road, along, height, away, land, clear, ground, solids, buildings, trees, rocks, rails, lamps, signs, cans, start, fences, benches, bins, bollards, stops, boards, boats, buoys, bushes };
 }
