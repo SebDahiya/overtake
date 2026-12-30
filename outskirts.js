@@ -103,7 +103,7 @@ export function pier(k) {
 }
 
 /* ---------- The beach and its promenade ---------- */
-const SANDS = ['beds', 'volley', 'beds', 'tower', 'rack', 'beds', 'kiosk', 'cats', 'beds', 'shower', 'tiki', 'volley', 'beds', 'tower', 'flag', 'beds', 'kiosk', 'rack', 'cats', 'tiki'];
+const WATERSIDE = ['beds', 'volley', 'beds', 'tower', 'beds', 'cats', 'beds', 'volley'], PROMENADE = ['palms', 'kiosk', 'palms', 'rack', 'flag', 'palms', 'tiki', 'shower', 'palms', 'flag', 'kiosk', 'palms', 'rack'];
 export function beachLife(k) {
   const { edges, nodes, beside, toRoad, spot, land, fromSea, slabs, claim, borders, umbrellas, area } = k; let turn = 0, count = 0;
   const shore = (e, s, hand, far, from) => { for (let d = from; d < 170; d += 3) { const p = beside(e, s, d * hand); if (fromSea(p.x, p.z) <= far) return p; } return null; };
@@ -120,9 +120,10 @@ export function beachLife(k) {
     }
     for (const o of walk) { claim(o); if (o.wall) { borders.push({ kind: 'lowwall', points: o.wall, tint: 0.9 }); const [p, q] = o.wall; k.wall([p[0], p[2]], [q[0], q[2]], 0.2, min(p[1], q[1]) - 1, max(p[1], q[1]) + 0.7).border = true; } }
     // One thing after the other on the sand
-    for (let s = a + 12; s < b - 8; s += inner ? 44 : 17) {
-      const kind = SANDS[turn++ % SANDS.length], close = (d) => beside(e, s, (half(e) + 6.6 + d) * hand), face = toRoad(beside(e, s, 1), hand), sea = face + PI; let p, o = null;
-      if (kind === 'beds') { p = shore(e, s, hand, 30 + 16 * hash(s, e.id), 26); if (p && area(p.x, p.z) === 'beach' && land(p.x, p.z) > 0.7) for (const row of [0, 6]) { o = put(k, 'beds', spot({ ...p, turn: sea }, 0, -row), sea, 6.6, 1.3, 0, { free: 0.6 }); if (o) { claim(o); for (const u of [-4.4, 0, 4.4]) { const q = spot(o, u, 0); umbrellas.push({ x: q.x, z: q.z, y: land(q.x, q.z), turn: sea, look: turn % 5 }); } } } }
+    for (const [row, step] of [[PROMENADE, 18], [WATERSIDE, 26]]) for (let s = a + 12; s < b - 8; s += inner ? 46 : step) {
+      const kind = row[turn++ % row.length], close = (d) => beside(e, s, (half(e) + 6.6 + d) * hand), face = toRoad(beside(e, s, 1), hand), sea = face + PI; let p, o = null;
+      if (kind === 'palms') { if (!inner) for (const [u, d] of [[-3, 2], [2.5, 6], [6, 1.5]]) { const q = beside(e, s + u, (half(e) + 7 + d) * hand); if (land(q.x, q.z) > 1.5 && k.room(q.x, q.z) > 1.6 && !k.onPad(q.x, q.z, 0.8)) k.plant(2, q.x, q.z, 0.85 + 0.4 * hash(q.x, q.z)); } continue; }
+      if (kind === 'beds') { p = shore(e, s, hand, 30 + 16 * hash(s, e.id), 26); if (p && area(p.x, p.z) === 'beach' && land(p.x, p.z) > 0.7) for (const line of [0, 6]) { o = put(k, 'beds', spot({ ...p, turn: sea }, 0, -line), sea, 6.6, 1.3, 0, { free: 0.6 }); if (o) { claim(o); for (const u of [-4.4, 0, 4.4]) { const q = spot(o, u, 0); umbrellas.push({ x: q.x, z: q.z, y: land(q.x, q.z), turn: sea, look: turn % 5 }); } } } }
       else if (kind === 'volley') { p = shore(e, s, hand, 66, 30); if (p && (o = put(k, 'volley', p, face + PI / 2, 4.6, 8, 0, { free: 0.8 }))) for (const u of [-4.7, 4.7]) { const q = spot(o, u, 0); k.block({ x: q.x, z: q.z, r: 0.1, y0: o.y - 1, y1: o.y + 2.6 }, 2); } }
       else if (kind === 'tower') { p = shore(e, s, hand, 38, 26); if (p) o = put(k, 'tower', p, sea, 1.7, 1.7, 5, { free: 1.4 }); }
       else if (kind === 'cats') { p = shore(e, s, hand, 17, 26); if (p && land(p.x, p.z) > 0.35) o = put(k, 'cats', p, sea, 4.6, 2, 0.9, { free: 1 }); }
@@ -196,18 +197,18 @@ export function countryside(k) {
   }
   // Fields beside the country roads and the highway
   let fields = 0, groves = 0, barns = 0; const SIZES = [[32, 21], [23, 15], [15, 11]], CROPS = ['vines', 'wheat', 'grove', 'lavender', 'vines', 'bales', 'wheat', 'grove'];
-  for (const e of edges) if (e.kind === 'country' || e.kind === 'highway' || (e.kind === 'street' && e.area === 'homes')) for (const hand of [-1, 1]) for (let s = 45; s < e.len - 40 && fields < 84; s += 26) {
-    if (e.bridge.some(([a, b]) => s > a - 10 && s < b + 10)) continue;
+  for (const e of edges) if (e.kind === 'country' || e.kind === 'highway' || (e.kind === 'street' && e.area === 'homes')) for (const hand of [-1, 1]) for (let s = 45; s < e.len - 40 && fields < 120; s += 26) {
+    if (e.kind !== 'highway' && e.bridge.some(([a, b]) => s > a - 10 && s < b + 10)) continue; // from the high parts of the highway one looks down on them
     for (const [hw, hd] of SIZES) {
-      const back = e.kind === 'highway' ? 11 : e.kind === 'street' ? 34 : 8, p = beside(e, s, (half(e) + back + 9 * hash(s, e.id) + hd) * hand), o = { x: p.x, z: p.z, turn: toRoad(p, hand), hw, hd }; if (k.area(o.x, o.z) === 'downtown' || k.area(o.x, o.z) === 'harbour' || fromSea(o.x, o.z) < 60 || land(o.x, o.z) > 60 || !fits(k, o, { gap: 1.2, side: 3, flat: 1.5, steep: 0.21 }) || (o.x > 480 && o.x < 900 && o.z > 560)) continue;
+      const back = e.kind === 'highway' ? 11 : e.kind === 'street' ? 34 : 8, p = beside(e, s, (half(e) + back + 9 * hash(s, e.id) + hd) * hand), o = { x: p.x, z: p.z, turn: toRoad(p, hand), hw, hd }; if (k.area(o.x, o.z) === 'downtown' || k.area(o.x, o.z) === 'harbour' || fromSea(o.x, o.z) < 60 || land(o.x, o.z) > 70 || !fits(k, o, { gap: 1.2, side: 3, flat: e.kind === 'country' ? 2.4 : 1.5, steep: e.kind === 'country' ? 0.32 : 0.21 }) || (o.x > 480 && o.x < 900 && o.z > 560)) continue;
       let crop = CROPS[floor(hash(e.id * 7 + hand, round(s)) * 8)]; if (crop === 'grove' && ++groves > 11) crop = 'vines'; fields++; claim(o);
       if (crop === 'grove') { for (let u = -hw + 3; u <= hw - 2; u += 5.6) for (let v = -hd + 3; v <= hd - 2; v += 5.6) { const q = spot(o, u, v); plant(0, q.x, q.z, 0.5 + 0.08 * hash(q.x, q.z)); } }
       else if (crop === 'bales') { for (let i = 0; i < 7; i++) { const q = spot(o, (hash(i, o.x) * 2 - 1) * (hw - 3), (hash(o.z, i) * 2 - 1) * (hd - 3)); put(k, 'bale', q, 6.3 * hash(i, o.z), 0.8, 0.75, 1.5, { free: 1.5, claimed: true }); } }
       else { // heights of the land under a grid over the field
-        const nu = ceil((2 * hw) / 5.5), nv = crop === 'wheat' ? ceil((2 * hd) / 5.5) : floor((2 * hd) / (crop === 'vines' ? 2.8 : 2)), tops = [], mid = land(o.x, o.z);
+        const nu = ceil((2 * hw) / 9), nv = crop === 'wheat' ? ceil((2 * hd) / 9) : floor((2 * hd) / (crop === 'vines' ? 3.9 : 3.3)), tops = [], mid = land(o.x, o.z);
         for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = spot(o, (i / nu - 0.5) * 2 * hw, (j / nv - 0.5) * 2 * hd); tops.push(land(q.x, q.z) - mid); }
         k.props.push({ kind: crop, ...o, y: mid, look: fields, nu, nv, tops });
-        if (crop === 'vines') for (let j = 0; j <= nv; j++) for (let i = 0; i < nu; i += 3) { const m = min(nu, i + 3), a = spot(o, (i / nu - 0.5) * 2 * hw, (j / nv - 0.5) * 2 * hd), b = spot(o, (m / nu - 0.5) * 2 * hw, (j / nv - 0.5) * 2 * hd), h = [i, m].map((c) => mid + tops[j * (nu + 1) + c]); k.wall([a.x, a.z], [b.x, b.z], 0.2, min(...h) - 1, max(...h) + 1.4); }
+        if (crop === 'vines') for (let j = 0; j <= nv; j++) for (let i = 0; i < nu; i += 2) { const m = min(nu, i + 2), a = spot(o, (i / nu - 0.5) * 2 * hw, (j / nv - 0.5) * 2 * hd), b = spot(o, (m / nu - 0.5) * 2 * hw, (j / nv - 0.5) * 2 * hd), h = [i, m].map((c) => mid + tops[j * (nu + 1) + c]); k.wall([a.x, a.z], [b.x, b.z], 0.2, min(...h) - 1, max(...h) + 1.4); }
       }
       // Now and then a barn and a wind pump at the edge of the field
       if (hw > 16 && barns < 12 && hash(o.x, o.z) < 0.45) for (const u of [-1, 1]) { const q = spot(o, u * (hw + 13), -hd * 0.2), b = k.build('barn', q.x, q.z, o.turn, 17, 12, 1, k.area(q.x, q.z), floor(hash(o.z, u) * 6)); if (!b) continue; b.edge = -1; barns++; put(k, 'pump', spot(o, u * (hw + 5), hd * 0.6), o.turn, 1, 1, 9, { free: 1 }); break; }
@@ -217,7 +218,12 @@ export function countryside(k) {
   // Rocks in groups beside the roads through the hills
   const rock = (x, z, size) => { const h = land(x, z), r = k.road(x, z, 2); if (h < 1.5 || (r && r.d < size + 1.8) || k.room(x, z) < size * 0.6 || k.onPad(x, z, 2)) return; const o = { x, z, y: h - 0.28 * size, turn: 6.28 * hash(x, z), size, r: 0.95 * size, kind: k.rocks.length % 2 }; k.rocks.push(o); k.block(o, 5); };
   for (const e of edges) if (e.kind === 'country' && (e.area === 'hills' || e.area === 'country')) for (let s = 30; s < e.len - 30; s += 34) for (const hand of [-1, 1]) {
-    const luck = hash(e.id + hand * 0.3, s); if (luck > 0.42) continue; const d = half(e) + 6.5 + 20 * luck; for (let i = 0, n = 2 + floor(luck * 9); i < n; i++) { const p = beside(e, s + 7 * (hash(i, s) - 0.5), (d + 6 * hash(s, i)) * hand); rock(p.x, p.z, i ? 0.7 + 1.3 * hash(s + i, e.id) : 2.2 + 1.8 * hash(s, e.id)); }
+    const luck = hash(e.id + hand * 0.3, s); if (luck > 0.55) continue; const d = half(e) + 6.5 + 20 * luck; for (let i = 0, n = 2 + floor(luck * 9); i < n; i++) { const p = beside(e, s + 7 * (hash(i, s) - 0.5), (d + 6 * hash(s, i)) * hand); rock(p.x, p.z, i ? 0.7 + 1.3 * hash(s + i, e.id) : 2.2 + 1.8 * hash(s, e.id)); }
+  }
+  // Small woods on the slopes beside the roads
+  for (const e of edges) if (e.kind === 'country' && (e.area === 'hills' || e.area === 'country')) for (let s = 40; s < e.len - 40; s += 48) for (const hand of [-1, 1]) {
+    const luck = hash(s * 0.7, e.id * 1.3 + hand); if (luck > 0.5) continue; const d = half(e) + 16 + 40 * luck, tall = hash(e.id, s) < 0.6 ? 1 : 0;
+    for (let i = 0; i < 9; i++) { const p = beside(e, s + 26 * (hash(i, s + hand) - 0.5), (d + 20 * hash(s + hand, i * 3)) * hand); if (land(p.x, p.z) > 3 && k.clear(p.x, p.z) > 8 && k.room(p.x, p.z) > 2.2 && !k.onPad(p.x, p.z, 2)) plant(tall, p.x, p.z, 0.9 + 0.8 * hash(i, e.id + s)); }
   }
   // Bus stops on the country roads near home
   for (const e of edges) if (e.kind === 'country' && e.area === 'homes' && e.len > 160) for (const hand of [-1, 1]) for (let s = 45 + 30 * hash(e.id, hand); s < e.len - 40; s += 9) { const p = beside(e, s, (e.half + 1.9) * hand); if (!k.entrance(e, s, hand, 9) && stand(k.stops, p, toRoad(p, hand), 1.75, 2.6, { edge: e.id }, { box: true, hw: 1.6, hd: 0.6 })) break; }
@@ -236,16 +242,15 @@ export function freeway(k) {
   }
   // Noise walls where people live beside the road, and bushes on the slopes
   for (const e of edges) if (!slow(e)) for (const hand of [-1, 1]) {
-    let list = []; const close = () => { if (list.length > 6) { borders.push({ kind: 'noise', points: list, tint: hash(e.id, list.length) }); for (let i = 0; i < list.length - 1; i++) { const [a, b] = [list[i], list[i + 1]]; k.wall([a[0], a[2]], [b[0], b[2]], 0.15, min(a[1], b[1]) - 1, max(a[1], b[1]) + 3.2); } } list = []; };
-    if (e.kind === 'highway') for (let s = 10; s < e.len - 8; s += 5) {
+    let list = []; const close = () => { if (list.length > 4) { borders.push({ kind: 'noise', points: list, tint: hash(e.id, list.length) }); for (let i = 0; i < list.length - 1; i++) { const [a, b] = [list[i], list[i + 1]]; k.wall([a[0], a[2]], [b[0], b[2]], 0.15, min(a[1], b[1]) - 1, max(a[1], b[1]) + 3.2); } } list = []; };
+    if (e.kind === 'highway') for (let s = 10; s < e.len - 8; s += 7) {
       const p = beside(e, s, (e.half + 2.3) * hand), y = land(p.x, p.z), r = k.road(p.x, p.z, 1), far = beside(e, s, (e.half + 40) * hand);
       if (k.aloft(e, s) || abs(y - p.y) > 1.6 || !r || r.d < 2 || k.room(p.x, p.z) < 0.6 || k.onPad(p.x, p.z, 1) || area(far.x, far.z) !== 'homes' || hash(floor(s / 95), e.id * hand) < 0.3) { close(); continue; }
       list.push([p.x, y - 0.05, p.z]);
     }
     close();
-    for (let s = 8; s < e.len - 8; s += 8) { const luck = hash(s, e.id * hand + 0.5); if (luck > 0.5 || noisy(e, s)) continue; for (let i = 0; i < 2; i++) { const p = beside(e, s + 3 * i, (e.half + 3.8 + 14 * hash(s, luck + i)) * hand); if (land(p.x, p.z) > p.y - 9) k.bush(p.x, p.z, 0.7 + 1.1 * hash(luck, s + i)); } }
+    for (let s = 8; s < e.len - 8; s += 8) { const luck = hash(s, e.id * hand + 0.5); if (luck > 0.36 || (e.kind === 'ramp' && e.area === 'downtown')) continue; for (let i = 0; i < 2; i++) { const p = beside(e, s + 3 * i, (e.half + 3.8 + 14 * hash(s, luck + i)) * hand); if (land(p.x, p.z) > p.y - 9) k.bush(p.x, p.z, 0.7 + 1.1 * hash(luck, s + i)); } }
   }
-  function noisy(e, s) { return e.kind === 'ramp' && e.area === 'downtown'; }
   // More big pictures, turned to those who come along
   for (const e of [...roads, ...edges.filter((q) => q.kind === 'country' && q.area === 'homes')]) { let last = -200; for (let s = 40; s < e.len - 40; s += 15) {
     if (s - last < (e.kind === 'highway' ? 170 : 260) || billboards.length >= 30) continue;
@@ -261,6 +266,6 @@ export function freeway(k) {
 /* ---------- Letter boxes and hydrants ---------- */
 export function kerbside(k) {
   const { edges, nodes, beside, toRoad, stand, props, slabs } = k;
-  for (const q of slabs) if (q.look === 'drive' && q.edge !== undefined && k.edges[q.edge].area !== 'downtown') { const e = edges[q.edge], p = beside(e, q.s + (q.hw + 0.95) * (hash(q.s, q.edge) < 0.5 ? 1 : -1), (half(e) + (e.walk ? 0.3 : 1.2)) * q.side); if (!k.entrance(e, k.road(p.x, p.z, 1)?.s ?? 0, q.side, 0.1)) stand(props, p, toRoad(p, q.side), 0.16, 1.2, { kind: 'letterbox', look: floor(hash(p.z, p.x) * 6), hw: 0.14, hd: 0.14 }); }
-  for (const e of edges) if (e.walk && (e.area === 'homes' || (e.kind === 'coast' && !INNER(middle(e)[0])))) for (let s = nodes[e.a].r + 18, i = e.id; s < e.len - nodes[e.b].r - 10; s += 74, i++) { const hand = i % 2 ? 1 : -1; if (k.entrance(e, s, hand, 2)) continue; const p = beside(e, s, (e.half + 0.45) * hand); stand(props, p, toRoad(p, hand), 0.18, 0.9, { kind: 'hydrant', look: 0, hw: 0.16, hd: 0.16 }); }
+  for (const q of slabs) if (q.look === 'drive' && q.edge !== undefined && k.edges[q.edge].area !== 'downtown' && k.area(q.x, q.z) !== 'downtown') { const e = edges[q.edge], p = beside(e, q.s + (q.hw + 0.95) * (hash(q.s, q.edge) < 0.5 ? 1 : -1), (half(e) + (e.walk ? 0.3 : 1.2)) * q.side); if (!k.entrance(e, k.road(p.x, p.z, 1)?.s ?? 0, q.side, 0.1)) k.area(p.x, p.z) !== 'downtown' && stand(props, p, toRoad(p, q.side), 0.16, 1.2, { kind: 'letterbox', look: floor(hash(p.z, p.x) * 6), hw: 0.14, hd: 0.14 }); }
+  for (const e of edges) if (e.walk && (e.area === 'homes' || (e.kind === 'coast' && !INNER(middle(e)[0])))) for (let s = nodes[e.a].r + 18, i = e.id; s < e.len - nodes[e.b].r - 10; s += 95, i++) { const hand = i % 2 ? 1 : -1; if (k.entrance(e, s, hand, 2)) continue; const p = beside(e, s, (e.half + 0.45) * hand); stand(props, p, toRoad(p, hand), 0.18, 0.9, { kind: 'hydrant', look: 0, hw: 0.16, hd: 0.16 }); }
 }

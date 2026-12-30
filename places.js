@@ -35,12 +35,13 @@ export function infill(k) {
 /* ---------- Tools for plots ---------- */
 // o: a plot { x, z, turn, hw, hd }. gap: room to solid things. flat: how far the land may leave its middle plane
 export function fits(k, o, { gap = 0.9, side = 1.4, flat = 0.35, own = null, zone = null, cars = false, steep = 0.09 } = {}) {
+  if (!cars && k.room(o.x, o.z) < min(o.hw, o.hd) * 0.7) return false; // something stands in the middle
   const nu = max(2, ceil(o.hw / 2.4)), nv = max(2, ceil(o.hd / 2.4)), c = Math.cos(o.turn), q = Math.sin(o.turn), p = { x: 0, z: 0 }, check = (i, j) => {
     const u = (i / nu - 0.5) * 2 * o.hw, v = (j / nv - 0.5) * 2 * o.hd; p.x = o.x + u * c + v * q; p.z = o.z - u * q + v * c;
     if (k.clear(p.x, p.z) < 14) { const r = k.road(p.x, p.z, 1); if (r && r.d < r.edge.walk + (slow(r.edge) ? (r.edge.id === own ? -0.4 : side) : 5)) return false; }
-    if (zone && k.area(p.x, p.z) !== zone) return false;
-    if (k.fromSea(p.x, p.z) < 16 || (p.x > 560 && p.x < 860 && p.z > 600 && k.water(p.x, p.z) < 17.5) || k.onPad(p.x, p.z, 1)) return false;
-    return cars ? true : k.room(p.x, p.z) >= gap;
+    if ((!cars && k.room(p.x, p.z) < gap) || k.onPad(p.x, p.z, 1)) return false; // what fails most often comes first
+    if (k.fromSea(p.x, p.z) < 16 || (p.x > 560 && p.x < 860 && p.z > 600 && k.water(p.x, p.z) < 17.5)) return false;
+    return !zone || k.area(p.x, p.z) === zone;
   };
   for (const [i, j] of [[nu >> 1, nv >> 1], [0, 0], [nu, 0], [0, nv], [nu, nv]]) if (!check(i, j)) return false;
   const h = (u, v) => k.land(o.x + u * c + v * q, o.z - u * q + v * c), y0 = h(0, 0), a = (h(o.hw, 0) - h(-o.hw, 0)) / 2, b = (h(0, o.hd) - h(0, -o.hd)) / 2;
@@ -163,7 +164,7 @@ export function yards(k) {
     for (const [hw, hd] of sizes) { const p = k.beside(e, s, (e.half + e.walk + (town ? 1.4 : 5) + hd) * hand), o = { x: p.x, z: p.z, turn: k.toRoad(p, hand), hw, hd }; if (use(o, town ? (type < 0.55 ? carPark : type < 0.8 ? green : square) : hd > 10 && type < 0.5 ? stacks : lorries, { zone: e.area })) { n++; s += 2 * hw - 6; break; } }
   }
   for (const [zone, x0, x1, z0, z1, step] of [['downtown', -640, 480, 250, 1240, 11], ['harbour', 770, 1650, 650, 1660, 13]]) for (let z = z0; z < z1; z += step) for (let x = x0; x < x1; x += step) {
-    if (k.clear(x, z) < 9 || k.room(x, z) < 5 || k.area(x, z) !== zone || k.taken(x, z, 1)) continue;
+    if (k.clear(x, z) < 9 || k.room(x, z) < (zone === 'harbour' ? 8 : 5) || k.area(x, z) !== zone || k.taken(x, z, 1)) continue;
     const town = zone === 'downtown', r = k.road(x, z, 3), c = r ? k.along(r.edge, r.s) : { tx: 0.9917, tz: 0.1288 }, turn = Math.atan2(-c.tz, c.tx), type = hash(x, z);
     if (!town && type > 0.62) continue; // open ground for turning
     for (const [hw, hd] of town ? (type < 0.35 ? LOTS : SPOTS) : HARD) if (use({ x, z, turn, hw, hd }, town ? (type < 0.35 ? carPark : type < 0.8 ? green : square) : type < 0.45 ? stacks : lorries, { zone })) break;

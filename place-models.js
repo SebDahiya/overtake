@@ -39,11 +39,11 @@ export function border(pen, kind, a, b, tint, ends = 3) {
   if (kind === 'hedge') { const h = 1 + 0.18 * chance(a[0], a[2]); pen.at(HEDGE[floor(tint * 2.99)], S.foliage); sweep(pen, [[0.36, -0.5], [0.44, 0.55], [0.3, h], [-0.3, h], [-0.44, 0.55], [-0.36, -0.5]], a, b, 0.72, ends); }
   else if (kind === 'lowwall') { pen.at(WALL[floor(tint * 2.99)], S.stone); sweep(pen, [[0.19, -0.6], [0.19, 0.6], [-0.19, 0.6], [-0.19, -0.6]], a, b, 0.72, ends); }
   else if (kind === 'mesh') { // a high fence of wire
-    pen.at(WIRE, S.metal); for (const y of [0.08, 0.9, 1.7, 2.5]) sweep(pen, [[0.025, y], [0.025, y + 0.05], [-0.025, y + 0.05], [-0.025, y]], a, b, 1, 0);
-    const l = hypot(b[0] - a[0], b[2] - a[2]); for (const t of [0, 0.5]) sweep(pen, [[0.045, -0.5], [0.045, 2.6], [-0.045, 2.6], [-0.045, -0.5]], mix(a, b, t), mix(a, b, t + 0.09 / l), 1);
+    pen.at(WIRE, S.metal); for (const y of [0.1, 1.3, 2.5]) sweep(pen, [[0.025, y], [0.025, y + 0.05], [-0.025, y + 0.05], [-0.025, y]], a, b, 1, 0);
+    const l = hypot(b[0] - a[0], b[2] - a[2]); for (const t of [0]) sweep(pen, [[0.045, -0.5], [0.045, 2.6], [-0.045, 2.6], [-0.045, -0.5]], mix(a, b, t), mix(a, b, t + 0.09 / l), 1);
   } else if (kind === 'noise') { // panels of concrete between posts, with a stripe of colour on top
-    const l = hypot(b[0] - a[0], b[2] - a[2]); pen.at(NOISE[floor(tint * 2.99)], S.stone); sweep(pen, [[0.1, -0.8], [0.1, 2.5], [-0.1, 2.5], [-0.1, -0.8]], a, b, 0.72, ends); pen.at(STRIPE[floor(tint * 9.99) % 3], S.paint); sweep(pen, [[0.08, 2.5], [0.08, 3.1], [-0.08, 3.1], [-0.08, 2.5]], a, b, 1, ends);
-    pen.at(CAP, S.stone); sweep(pen, [[0.2, -0.8], [0.2, 3.25], [-0.2, 3.25], [-0.2, -0.8]], a, mix(a, b, 0.32 / l), 1);
+    const l = hypot(b[0] - a[0], b[2] - a[2]); pen.at(NOISE[floor(tint * 2.99)], S.stone); sweep(pen, [[0.1, -0.8], [0.1, 2.5], [-0.1, 2.5], [-0.1, -0.8]], a, b, 0.72, 0); pen.at(STRIPE[floor(tint * 9.99) % 3], S.paint); sweep(pen, [[0.08, 2.5], [0.08, 3.1], [-0.08, 3.1], [-0.08, 2.5]], a, b, 1, ends);
+    pen.at(CAP, S.stone); sweep(pen, [[0.2, -0.8], [0.2, 3.25], [-0.2, 3.25], [-0.2, -0.8]], a, mix(a, b, 0.32 / l), 1, 0);
   } else { // white boards between posts
     pen.at(WHITE, S.bark); for (const y of [0.32, 0.82]) sweep(pen, [[0.03, y], [0.03, y + 0.2], [-0.03, y + 0.2], [-0.03, y]], a, b, 1, 0);
     const l = hypot(b[0] - a[0], b[2] - a[2]), t = 0.12 / l; sweep(pen, [[0.07, -0.5], [0.07, 1.16], [-0.07, 1.16], [-0.07, -0.5]], a, mix(a, b, t), 1); if (ends & 2) sweep(pen, [[0.07, -0.5], [0.07, 1.16], [-0.07, 1.16], [-0.07, -0.5]], mix(a, b, 1 - t), b, 1);
@@ -69,7 +69,7 @@ const boxes = (pen, o) => {
   // the same face seen from both sides
   const leaf = (a, b, d, e, colour, surface = S.plain, glow = 0) => { face(a, b, d, e, colour, surface, glow); face(b, a, e, d, colour, surface, glow); };
   // a parasol
-  const shade = (u, v, y, r, one, two) => { post(u, v, 0.04, 0, y + 0.4, CREAM, S.metal, 3); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.2832, b = ((i + 1) / 8) * 6.2832, k = i % 2 ? one : two; leaf([u + sin(a) * r, y, v + cos(a) * r], [u + sin(b) * r, y, v + cos(b) * r], [u, y + 0.5, v], [u, y + 0.5, v], k); } };
+  const shade = (u, v, y, r, one, two) => { post(u, v, 0.04, 0, y + 0.4, CREAM, S.metal, 3); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.2832, b = ((i + 1) / 6) * 6.2832, k = i % 2 ? one : two; leaf([u + sin(a) * r, y, v + cos(a) * r], [u + sin(b) * r, y, v + cos(b) * r], [u, y + 0.5, v], [u, y + 0.5, v], k); } };
   return { face, box, post, bar, leaf, shade };
 };
 const SHED = tones('#8d6844', '#6f8f8a', '#b5573f', '#d9d2c2'), ROOF = tones('#6a6f72', '#7a4a3a'), DARK = lin('#2b3236'), CLOTH = tones('#c8452f', '#2c7f86', '#d99a2b', '#3f7a4a'), CREAM = lin('#f3ecdc'), WARM = lin('#ffe3b0'), EARTH = lin('#4a3d30'), POT = tones('#b9b1a4', '#a86f55', '#8f8b84');
@@ -103,12 +103,12 @@ export const PROPS = {
     leaf([-0.6, -0.15, 4.6], [0.6, -0.15, 4.6], [0.6, y + 0.1, 1.68], [-0.6, y + 0.1, 1.68], CREAM, S.bark); post(1.5, -1.5, 0.05, y, y + 4.4, CREAM, S.metal, 4); leaf([1.5, y + 3.6, -1.5], [2.7, y + 3.7, -1.3], [2.7, y + 4.3, -1.3], [1.5, y + 4.3, -1.5], o.look % 3 ? RED : CLOTH[2]);
   },
   volley(pen, o) {
-    const { box, post, face } = boxes(pen, o); for (const s of [-1, 1]) post(s * 4.7, 0, 0.07, -0.5, 2.5, CLOTH[o.look % 4], S.paint, 6); box(-4.7, 4.7, 2.32, 2.42, -0.02, 0.02, CREAM); box(-4.7, 4.7, 1.45, 1.5, -0.015, 0.015, CREAM);
-    for (const y of [1.65, 1.88, 2.1]) box(-4.7, 4.7, y, y + 0.02, -0.01, 0.01, DARK); for (let i = 0; i < 16; i++) { const u = -4.4 + i * 0.586; box(u, u + 0.02, 1.5, 2.32, -0.01, 0.01, DARK); }
+    const { box, post, face, leaf } = boxes(pen, o); for (const s of [-1, 1]) post(s * 4.7, 0, 0.07, -0.5, 2.5, CLOTH[o.look % 4], S.paint, 6); box(-4.7, 4.7, 2.32, 2.42, -0.02, 0.02, CREAM); box(-4.7, 4.7, 1.45, 1.5, -0.015, 0.015, CREAM);
+    for (const y of [1.7, 1.9, 2.1]) leaf([-4.7, y, 0], [4.7, y, 0], [4.7, y + 0.025, 0], [-4.7, y + 0.025, 0], DARK); for (let i = 1; i < 16; i++) { const u = -4.7 + i * 0.5875; leaf([u, 1.5, 0], [u + 0.025, 1.5, 0], [u + 0.025, 2.32, 0], [u, 2.32, 0], DARK); }
     for (const s of [-1, 1]) { face([-4.1, 0.06, s * 8 + 0.05], [4.1, 0.06, s * 8 + 0.05], [4.1, 0.06, s * 8 - 0.05], [-4.1, 0.06, s * 8 - 0.05], BLUE, S.plain); face([s * 4.1 - 0.05, 0.06, 8], [s * 4.1 + 0.05, 0.06, 8], [s * 4.1 + 0.05, 0.06, -8], [s * 4.1 - 0.05, 0.06, -8], BLUE, S.plain); }
   },
   beds(pen, o) { // three pairs of beds. Their parasols come from the list of umbrellas
-    const { box, face } = boxes(pen, o), cloth = PASTEL[o.look % 6]; for (const m of [-4.4, 0, 4.4]) for (const s of [-1, 1]) { const u = m + s * 0.95; box(u - 0.33, u + 0.33, 0.26, 0.36, -0.5, 1, CREAM, S.paint, cloth); const a = [u - 0.33, 0.36, -0.45], b = [u + 0.33, 0.36, -0.45]; face(a, b, [u + 0.33, 0.85, -1], [u - 0.33, 0.85, -1], cloth, S.plain); face(b, a, [u - 0.33, 0.8, -1.05], [u + 0.33, 0.8, -1.05], CREAM, S.plain); for (const v of [-0.4, 0.9]) box(u - 0.3, u + 0.3, -0.2, 0.26, v - 0.03, v + 0.03, CREAM, S.paint); }
+    const { box, face } = boxes(pen, o), cloth = PASTEL[o.look % 6]; for (const m of [-4.4, 0, 4.4]) for (const s of [-1, 1]) { const u = m + s * 0.95; box(u - 0.33, u + 0.33, 0.1, 0.36, -0.5, 1, CREAM, S.paint, cloth); const a = [u - 0.33, 0.36, -0.45], b = [u + 0.33, 0.36, -0.45]; face(a, b, [u + 0.33, 0.85, -1], [u - 0.33, 0.85, -1], cloth, S.plain); face(b, a, [u - 0.33, 0.8, -1.05], [u + 0.33, 0.8, -1.05], CREAM, S.plain); }
   },
   rack(pen, o) { // boards for the waves, for hire
     const { box, face } = boxes(pen, o); for (const y of [0.5, 1.35]) box(-2, 2, y, y + 0.09, -0.1, 0.02, WOOD, S.bark); for (const s of [-1, 1]) box(s * 1.95 - 0.06, s * 1.95 + 0.06, -0.4, 1.6, -0.12, 0.02, WOOD, S.bark);
@@ -124,7 +124,7 @@ export const PROPS = {
     box(-0.5, 0.5, 0, 1.7, -0.5, 0.5, CREAM, S.paint, CREAM, 0.5);
   },
   terrace(pen, o) { // tables under parasols
-    const { box, post, shade } = boxes(pen, o), one = CLOTH[o.look % 4]; for (const u of [-1.9, 1.9]) { post(u, 0, 0.42, 0.7, 0.76, CREAM, S.paint, 8, 0); shade(u, 0, 2.15, 1.25, one, CREAM); for (const s of [-1, 1]) { box(u + s * 0.75 - 0.2, u + s * 0.75 + 0.2, -0.1, 0.45, -0.2, 0.2, PASTEL[(o.look + 1) % 6], S.paint); box(u + s * 0.95 - 0.03, u + s * 0.95 + 0.03, 0.45, 0.9, -0.2, 0.2, PASTEL[(o.look + 1) % 6], S.paint); } }
+    const { box, post, shade, leaf } = boxes(pen, o), one = CLOTH[o.look % 4]; for (const u of [-1.9, 1.9]) { post(u, 0, 0.42, 0.7, 0.76, CREAM, S.paint, 8, 0); shade(u, 0, 2.15, 1.25, one, CREAM); for (const s of [-1, 1]) { box(u + s * 0.75 - 0.2, u + s * 0.75 + 0.2, -0.1, 0.45, -0.2, 0.2, PASTEL[(o.look + 1) % 6], S.paint); leaf([u + s * 0.95, 0.45, -0.2], [u + s * 0.95, 0.45, 0.2], [u + s * 0.95, 0.9, 0.2], [u + s * 0.95, 0.9, -0.2], PASTEL[(o.look + 1) % 6], S.paint); } }
   },
   pier(pen, o) { // one bay. The boards rise by up from +v to -v
     const { face, box, post, bar } = boxes(pen, o), w = o.hw, d = o.hd, y = (v) => (o.up * (d - v)) / (2 * d), n = 3;
@@ -170,8 +170,8 @@ export const PROPS = {
     const { box, bar, leaf } = boxes(pen, o), H = 8.6; for (const u of [-1, 1]) for (const v of [-1, 1]) bar([u, -0.5, v], [u * 0.15, H, v * 0.15], 0.1, STEEL); for (const y of [2.2, 4.4, 6.4]) { const k = 1 - (y / H) * 0.85; for (const s of [-1, 1]) { bar([-k, y, s * k], [k, y, s * k], 0.06, STEEL); bar([s * k, y, -k], [s * k, y, k], 0.06, STEEL); } }
     for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.2832, b = a + 0.34, P = (r, t, z) => [sin(t) * r, H + cos(t) * r, z]; leaf(P(0.45, a, 0.5), P(1.7, a, 0.5), P(1.7, b, 0.62), P(0.45, b, 0.62), i % 6 ? STEEL : RED, S.metal); } leaf([0, H - 0.1, -0.2], [0, H - 0.4, -2], [0, H + 0.5, -2], [0, H + 0.1, -0.2], RED, S.metal); bar([0, H, -2], [0, H, 0.6], 0.07, DARK); box(1.6, 3.4, -0.3, 0.6, -0.6, 0.6, CAP, S.stone, WATER);
   },
-  vines(pen, o) { for (let j = 0; j <= o.nv; j++) row(pen, o, j, VINE[(j + o.look) % 3], [[0.3, 0.5], [0.36, 1.15], [0, 1.55], [-0.36, 1.15], [-0.3, 0.5]], true); },
-  lavender(pen, o) { for (let j = 0; j <= o.nv; j++) row(pen, o, j, LILAC[(j + o.look) % 3], [[0.62, -0.1], [0.42, 0.55], [-0.42, 0.55], [-0.62, -0.1]], false); },
+  vines(pen, o) { for (let j = 0; j <= o.nv; j++) row(pen, o, j, VINE[(j + o.look) % 3], [[0.42, 0.25], [0.26, 1.5], [-0.26, 1.5], [-0.42, 0.25]], true); },
+  lavender(pen, o) { for (let j = 0; j <= o.nv; j++) row(pen, o, j, LILAC[(j + o.look) % 3], [[0.8, -0.25], [0.5, 0.6], [-0.5, 0.6], [-0.8, -0.25]], false); },
   wheat(pen, o) { // one thick carpet of corn that follows the land
     const { hw, hd, nu, nv, tops } = o, c = cos(o.turn), s = sin(o.turn), P = (i, j, up) => { const u = (i / nu - 0.5) * 2 * hw, v = (j / nv - 0.5) * 2 * hd; return [o.x + u * c + v * s, o.y + tops[j * (nu + 1) + i] + up, o.z - u * s + v * c]; }, H = 0.85;
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { pen.at(WHEAT[floor(chance(i + o.look, j) * 3)], S.grass); pen.face(P(i, j + 1, H), P(i + 1, j + 1, H), P(i + 1, j, H), P(i, j, H)); } pen.at(WHEAT[1], S.grass);
@@ -185,7 +185,7 @@ export const PROPS = {
 
   /* At the kerb */
   letterbox(pen, o) { const { box } = boxes(pen, o), c = [CREAM, ...CLOTH, STEEL][o.look % 6]; box(-0.05, 0.05, -0.3, 0.95, -0.05, 0.05, WOOD, S.bark); box(-0.13, 0.13, 0.95, 1.2, -0.26, 0.24, c, S.paint); box(0.13, 0.15, 1.1, 1.32, -0.05, 0.05, RED, S.paint); },
-  hydrant(pen, o) { const { post, bar } = boxes(pen, o); post(0, 0, 0.16, -0.1, 0.08, RED, S.paint, 6); post(0, 0, 0.11, 0.08, 0.6, RED, S.paint, 6); post(0, 0, 0.14, 0.6, 0.78, CLOTH[2], S.paint, 6, 0.03); bar([-0.2, 0.45, 0], [0.2, 0.45, 0], 0.1, CLOTH[2], S.paint); bar([0, 0.4, 0], [0, 0.4, 0.2], 0.12, CLOTH[2], S.paint); },
+  hydrant(pen, o) { const { post, bar } = boxes(pen, o); post(0, 0, 0.13, -0.1, 0.6, RED, S.paint, 5, 0.11); post(0, 0, 0.14, 0.6, 0.78, CLOTH[2], S.paint, 5, 0.03); bar([-0.2, 0.45, 0], [0.2, 0.45, 0], 0.1, CLOTH[2], S.paint); },
 };
 const DULL = lin('#9aa1a3');
 // One row of plants over the land. shape goes from one foot over the top to the other

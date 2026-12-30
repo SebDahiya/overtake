@@ -194,9 +194,9 @@ export function createWorld(seed = 5) {
   }
   const quay = (x, z) => smooth(690, 760, x) * smooth(1250, 1330, z);
   const wild = (x, z) => clamp(smooth(-780, -1250, z + 60 * Math.sin(x / 300)) + 0.55 * smooth(1180, 1500, x) * smooth(900, 500, z) + 0.35 * smooth(-1300, -1650, x) * smooth(-300, -700, z), 0, 1); // where hills may stand
-  function lie(x, z, far) { // far: metres from the shore
-    const m = wild(x, z), n = noise(x / 660 + 3.1, z / 660), k = smooth(60, 420, far);
-    return mix(5, 3.4, quay(x, z)) + 4 * smooth(100, 500, far) + k * (2.5 * n * (1 - m) + m * (18 + 26 * n + 3 * noise(x / 230, z / 230 + 7)));
+  function lie(x, z, far, m = wild(x, z)) { // far: metres from the shore
+    const n = noise(x / 660 + 3.1, z / 660), k = smooth(60, 420, far);
+    return mix(5, 3.4, quay(x, z)) + 4 * smooth(100, 500, far) + k * (2.5 * n * (1 - m) + (m && k ? m * (18 + 26 * n + 3 * noise(x / 230, z / 230 + 7)) : 0));
   }
 
   /* ---------- Roads ---------- */
@@ -217,8 +217,9 @@ export function createWorld(seed = 5) {
   const HX = 40, HM = (2 * HALF) / HX, places = new Map(), over = [];
   curves.forEach((c, ci) => {
     for (let i = 0; i < c.n - 1; i++) {
-      const cells = new Set([0, 1, 2, 3].map((k) => Math.floor((c.x[i + (k & 1)] + HALF) / HX) + HM * Math.floor((c.z[i + (k >> 1)] + HALF) / HX)));
-      for (const cell of cells) {
+      const a0 = Math.floor((c.x[i] + HALF) / HX), a1 = Math.floor((c.x[i + 1] + HALF) / HX), b0 = Math.floor((c.z[i] + HALF) / HX), b1 = Math.floor((c.z[i + 1] + HALF) / HX);
+      for (let part = 0; part < 4; part++) {
+        if ((part & 1 && a1 === a0) || (part & 2 && b1 === b0)) continue; const cell = (part & 1 ? a1 : a0) + HM * (part & 2 ? b1 : b0);
         const list = places.get(cell) ?? places.set(cell, []).get(cell);
         for (const [o, k] of list) if (o !== ci) {
           const d = curves[o], ax = c.x[i], az = c.z[i], bx = c.x[i + 1] - ax, bz = c.z[i + 1] - az, ex = d.x[k + 1] - d.x[k], ez = d.z[k + 1] - d.z[k], det = bx * ez - bz * ex;
@@ -475,14 +476,14 @@ export function createWorld(seed = 5) {
   /* ---------- Heights ---------- */
   const away = new Float32Array(N * N).fill(200); // metres to the nearest road edge, bridges too
   const near = new Float32Array(N * N).fill(99), roadY = new Float32Array(N * N), least = new Float32Array(N * N).fill(999); // nearest road that lies on the ground, its height, and the lowest one close by
-  function stamp(e, i, k, r, lies) {
+  function stamp(e, i, k, r, lies, from = -99) { // from: places nearer to a road than this know better already
     const x0 = e.x[i], z0 = e.z[i], y0 = e.y[i], dx = e.x[k] - x0, dz = e.z[k] - z0, dy = e.y[k] - y0, l2 = dx * dx + dz * dz || 1, half = e.half, all = r + half;
     const i0 = Math.max(0, Math.ceil((Math.min(x0, x0 + dx) - all + HALF) / CELL)), i1 = Math.min(N - 1, Math.floor((Math.max(x0, x0 + dx) + all + HALF) / CELL));
     const j0 = Math.max(0, Math.ceil((Math.min(z0, z0 + dz) - all + HALF) / CELL)), j1 = Math.min(N - 1, Math.floor((Math.max(z0, z0 + dz) + all + HALF) / CELL));
     for (let j = j0; j <= j1; j++) for (let q = i0; q <= i1; q++) {
       const x = q * CELL - HALF - x0, z = j * CELL - HALF - z0, raw = (x * dx + z * dz) / l2, t = raw < 0 ? 0 : raw > 1 ? 1 : raw, px = x - dx * t, pz = z - dz * t, c = j * N + q, d2 = px * px + pz * pz;
       if (!lies) { const far = half + (away[c] > 9 ? away[c] : 9); if (d2 >= far * far) continue; } // nothing new here
-      else { const far = half + (near[c] > 9 ? near[c] : 9); if (d2 >= far * far) continue; }
+      else { if (near[c] < from) continue; const far = half + (near[c] > 9 ? near[c] : 9); if (d2 >= far * far) continue; }
       const d = Math.sqrt(d2) - half;
       if (d < away[c]) away[c] = d;
       if (!lies) { if (d < 9 && y0 + dy * t - 0.4 < least[c]) least[c] = y0 + dy * t - 0.4; continue; }
@@ -490,19 +491,25 @@ export function createWorld(seed = 5) {
       if (d < 9 && y0 + dy * t < least[c]) least[c] = y0 + dy * t;
     }
   }
+  // First exactly along the roads, then the wide surroundings in longer steps
+  const lain = [];
   for (const e of edges) {
-    const lies = new Uint8Array(e.n);
+    const lies = new Uint8Array(e.n); lain.push(lies);
     for (let i = 0; i < e.n; i++) lies[i] = (e.kind !== 'highway' && e.kind !== 'ramp') || e.y[i] - lie(e.x[i], e.z[i], fromSea(e.x[i], e.z[i])) < 3 ? 1 : 0;
-    for (let i = 0; i < e.n - 1; i++) stamp(e, i, i + 1, 60, lies[i] && lies[i + 1]);
+    for (let i = 0; i < e.n - 1; i++) stamp(e, i, i + 1, lies[i] && lies[i + 1] ? 13 : 60, lies[i] && lies[i + 1]);
     if (e.kind === 'country' || e.kind === 'highway' || e.kind === 'ramp') for (let i = 0; i < e.n - 1; i += 8) stamp(e, i, Math.min(e.n - 1, i + 8), 160, false);
+  }
+  for (const e of edges) for (let i = 0, lies = lain[e.id]; i < e.n - 1;) {
+    let k = i + 1; while (k < e.n - 1 && k < i + 3 && lies[i] && lies[k] && lies[k + 1]) k++;
+    if (lies[i] && lies[k]) stamp(e, i, k, 60, true, 12); i = k;
   }
   const height = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = i * CELL - HALF, z = j * CELL - HALF, k = j * N + i, far = fromSea(x, z), e = away[k];
-    let h = -15;
+    const k = j * N + i, x = i * CELL - HALF, z = j * CELL - HALF;
+    if (shore[(j >> 2) * DN + (i >> 2)] < -200) { height[k] = -15; continue; } // far out, without working out how far
+    const far = fromSea(x, z), e = away[k]; let h = -15;
     if (far > -140) {
-      h = lie(x, z, far);
-      const m = wild(x, z);
+      const m = wild(x, z); h = lie(x, z, far, m);
       if (m > 0.02 && e > 6) {
         const ridge = 1 - Math.abs(noise(x / 340, z / 340 + 40)), big = ridge * ridge * (0.35 + 0.65 * smooth(-0.35, 0.4, noise(x / 760 + 9, z / 760)));
         h += smooth(8, 160, e) * m * smooth(70, 230, far) * (120 * big + 9 * noise(x / 75, z / 75));
@@ -535,6 +542,14 @@ export function createWorld(seed = 5) {
       height[k] = h;
     }
   });
+  // From a viewpoint one sees the water: the land behind it falls towards the sea, in a wide opening
+  for (const p of seats) {
+    const c = Math.cos(p.turn), q = Math.sin(p.turn), i0 = Math.ceil((p.x - 190 + HALF) / CELL), j0 = Math.ceil((p.z - 190 + HALF) / CELL);
+    for (let j = Math.max(0, j0); j < Math.min(N, j0 + 63); j++) for (let i = Math.max(0, i0); i < Math.min(N, i0 + 63); i++) {
+      const k = j * N + i, dx = i * CELL - HALF - p.x, dz = j * CELL - HALF - p.z, back = -(dx * q + dz * c) - p.hd, side = Math.abs(dx * c - dz * q); if (back < 3 || near[k] < 12) continue;
+      height[k] = Math.min(height[k], p.y - 0.06 - back * 0.05 + 0.5 * Math.max(0, side - 18 - back * 0.55));
+    }
+  }
   // Height map between its points, split into the same triangles as the drawn ground
   function land(x, z) {
     const fx = clamp((x + HALF) / CELL, 0, N - 1.001), fz = clamp((z + HALF) / CELL, 0, N - 1.001);
@@ -704,6 +719,7 @@ export function createWorld(seed = 5) {
     const n = w < 9 ? 3 : Math.ceil(w / 9), m = d < 9 && w < 9 ? 3 : Math.ceil(d / 9);
     for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
       const u = (i / n - 0.5) * w, v = (j / m - 0.5) * d, p = spot(o, u, v), h = land(p.x, p.z); low = Math.min(low, h); high = Math.max(high, h);
+      if (taken(p.x, p.z, 1)) return null;
       if ((i % n && j % m) || clear(p.x, p.z) > 14) continue;
       const c = road(p.x, p.z); if (c && c.d < c.edge.walk + (c.edge.kind === 'highway' || c.edge.kind === 'ramp' ? 5 : 1)) return null;
     }
@@ -837,12 +853,12 @@ export function createWorld(seed = 5) {
     const x = (rand() * 2 - 1) * 2020, z = (rand() * 2 - 1) * 1980, e = clear(x, z);
     if (e < 4) continue;
     const h = land(x, z); if (h < 1.6) continue;
-    const zone = area(x, z), far = fromSea(x, z);
+    const zone = area(x, z);
     if (rand() > LIKES[zone] * (e > 120 && zone !== 'homes' ? 0.35 : 1) || e < (zone === 'homes' || zone === 'downtown' ? 5 : 7) || (e > 45 && zone === 'homes' && rand() < 0.5) || (z > 550 && x > 580 && x < 840 && water(x, z) < 18)) continue;
     if (Math.hypot(land(x + 4, z) - land(x - 4, z), land(x, z + 4) - land(x, z - 4)) / 8 > 0.75) continue;
     if ((zone === 'hills' || zone === 'country') && rand() > 0.04 + smooth(-0.08, 0.2, noise(x / 150 + 50, z / 150) + (h > 40 ? 0.12 : 0))) continue;
     if (room(x, z) < (zone === 'hills' ? 2.6 : 2.2) || onPad(x, z, 3)) continue;
-    const kind = zone === 'beach' || (far < 160 && z > 0 && x < 700) ? 2 : zone === 'downtown' ? (rand() < 0.3 ? 2 : 0) : h > 34 + 14 * noise(x / 90, z / 90) ? 1 : rand() < 0.1 ? 1 : zone === 'homes' && rand() < 0.12 ? 2 : 0;
+    const kind = zone === 'beach' || (z > 0 && x < 700 && fromSea(x, z) < 160) ? 2 : zone === 'downtown' ? (rand() < 0.3 ? 2 : 0) : h > 34 + 14 * noise(x / 90, z / 90) ? 1 : rand() < 0.1 ? 1 : zone === 'homes' && rand() < 0.12 ? 2 : 0;
     plant(kind, x, z, kind === 1 ? 1.1 + rand() * 0.9 : kind === 2 ? 0.9 + rand() * 0.5 : (zone === 'hills' || zone === 'country' ? 1.05 : 0.75) + rand() * 0.7);
   }
   for (let i = 0; i < 9000 && rocks.length < 760; i++) {
