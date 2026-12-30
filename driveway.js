@@ -27,6 +27,7 @@ export function createDriveway(scene, world, material) {
         const own = tunes[id]?.paint, answer = await fetch(`assets/cars/${id}.far`); if (!answer.ok) throw new Error(answer.status);
         const g = readLight(await answer.arrayBuffer(), own && own !== 'own' ? own : TRAFFIC[id][0]); if (want !== key) return g.dispose();
         if (stand[i]) { scene.remove(stand[i]); stand[i].geometry.dispose(); }
+        else world.occupy(places[i]); // the first car there makes the place solid
         const o = stand[i] = new THREE.Mesh(g, material), q = places[i]; o.castShadow = o.receiveShadow = true;
         o.position.set(q.x, world.ground(q.x, q.z), q.z); o.rotation.y = q.h; scene.add(o);
       } catch (e) { console.warn('A parked car did not load', id, e); }

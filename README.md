@@ -46,6 +46,7 @@ Every push to `main` goes live by itself through Vercel. Work on a branch and me
 | `flow.js` | The other traffic: lanes, traffic lights, overtaking |
 | `traffic.js` | Draws the other vehicles and parked cars |
 | `city.js`, `city-models.js` | Buildings, signs, lamps and traffic lights |
+| `places.js`, `place-models.js` | Car parks, gardens, quays, fences and signs to the petrol stations |
 | `driveway.js` | Two of your other cars on the parking places at home |
 | `stations.js`, `home.js` | Petrol stations, and the home with its garage |
 | `engines.js` | One engine sound for each car |

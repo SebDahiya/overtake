@@ -331,6 +331,7 @@ if (store.get('rain', false)) sky.setWeather(1, true);
 function advance(dt) {
   time += dt;
   sim.grip = 1 - 0.3 * light.wetness.value;
+  sim.night = light.night.value; // fewer cars at night
   sim.step(dt, input.read(sim)); input.vibrate(sim, sim.events);
   for (const e of sim.events.splice(0)) {
     if (e.type === 'crash') {

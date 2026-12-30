@@ -616,6 +616,7 @@ export function createWorld(seed = 5) {
   // The home: walls round the garage, open to the driveway
   box({ ...home.house, turn: home.turn }, home.y - 1, home.y + 7, { home: true });
   { const g = home.garage, t = 0.14; for (const [u, v, hw, hd] of [[-g.hw - t, 0, t, g.hd + t], [g.hw + t, 0, t, g.hd + t], [0, -g.hd - t, g.hw, t]]) box({ ...spot({ x: g.x, z: g.z, turn: home.turn }, u, v), turn: home.turn, hw, hd }, home.y - 1, home.y + 3.4, { home: true }); }
+  const occupy = (p) => box({ ...p, turn: home.turn, hw: 0.95, hd: 2.35 }, home.y - 1, home.y + 1.5, { home: true }); // one of the player's other cars now stands on this parking place
   for (const s of stations) {
     box({ ...s.shop, turn: s.turn }, s.y - 1, s.y + 4.5);
     for (const p of s.pumps) box({ ...p, turn: s.turn, hw: s.way === 'z' ? 0.62 : 1.9, hd: s.way === 'z' ? 1.9 : 0.62 }, s.y - 1, s.y + 2);
@@ -939,5 +940,5 @@ export function createWorld(seed = 5) {
   for (let i = 3; i < stream.n - 2; i += 2) { const p = { x: stream.x[i] - stream.tz[i] * 9, z: stream.z[i] + stream.tx[i] * 9 }, c = road(p.x, p.z); if ((!c || c.d > 8) && land(p.x, p.z) < -2.2) boats.push({ kind: i % 4 === 1 ? 'motor' : 'sail', x: p.x, z: p.z, y: SEA, turn: Math.atan2(-stream.tx[i], -stream.tz[i]), size: 0.8 }); }
   for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let r = 1200; while (land(r * c, r * s) > -5 && r < 2390) r += 6; if (r < 2390) buoys.push({ x: r * c, z: r * s, y: SEA, turn: more() * 6.28, size: 1, kind: i % 2 }); }
 
-  return { nodes, edges, road, along, laneAt, signalOf, height, away, land, clear, ground, solids, area, home, stations, start: home.start, buildings, trees, rocks, rails, dividers, pillars, arches, lamps, lights, signs, parked, poles, billboards, cans: [], fences, benches, bins, bollards, stops, boards, boats, buoys, bushes, umbrellas, containers, slabs, borders, props, fuelSigns: fuel, quays: quays.lines, taken, problems };
+  return { occupy, nodes, edges, road, along, laneAt, signalOf, height, away, land, clear, ground, solids, area, home, stations, start: home.start, buildings, trees, rocks, rails, dividers, pillars, arches, lamps, lights, signs, parked, poles, billboards, cans: [], fences, benches, bins, bollards, stops, boards, boats, buoys, bushes, umbrellas, containers, slabs, borders, props, fuelSigns: fuel, quays: quays.lines, taken, problems };
 }
