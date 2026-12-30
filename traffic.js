@@ -5,7 +5,7 @@
 // and door gaps are small sheets lying a few millimetres above the same surface, so they always follow its curves.
 // In this file f counts metres towards the front of the car. In the game the front is -z, so z = -f.
 import * as THREE from './vendor/three.min.js';
-import { addLight, light } from './light.js';
+import { addLight } from './light.js';
 import { SURFACE as S } from './textures.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, pow, sign, sin, sqrt } = Math;
@@ -542,6 +542,9 @@ function carMaterial(envMap) {
       else if ( vKind.z > 0.5 ) totalEmissiveRadiance += vec3( 1.0, 0.93, 0.8 ) * ( 0.12 + 8.0 * night );`);
     // The soft light of the sky comes from the hemisphere light already
     f = swap(f, '#include <lights_fragment_maps>', swap(THREE.ShaderChunk.lights_fragment_maps, 'iblIrradiance += getIBLIrradiance( geometryNormal );', ''));
+    // Pale paint close in front of the player's head lamps would burn out and hide the tail lights
+    f = swap(f, '#include <lights_fragment_end>', `#include <lights_fragment_end>
+      reflectedLight.directDiffuse /= 1.0 + 1.6 * min( headOn, 1.0 ) * night * max( reflectedLight.directDiffuse.r, reflectedLight.directDiffuse.g );`);
     shader.fragmentShader = f;
     addLight(shader);
   };
@@ -607,7 +610,7 @@ export function createTraffic(scene, { envMap = null } = {}) {
       }
       for (const o of all) { o.visible = o.count > 0; if (!o.visible) continue; send(o.instanceMatrix, o.count * 16); if (o.geometry.attributes.tint) send(o.geometry.attributes.tint, o.count * 4); }
     },
-    setEnv(map) { material.envMap = map; material.needsUpdate = true; },
+    setEnv(map) { if (material.envMap === map) return; material.envMap = map; material.needsUpdate = true; },
     setQuality({ detail = 0.75, shadowRanges = 2 } = {}) { nearTo = 14 + 24 * detail; middleTo = 50 + 60 * detail; shadowTo = shadowRanges > 1 ? 120 : 80; },
   };
 }

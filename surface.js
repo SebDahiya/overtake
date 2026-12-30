@@ -24,6 +24,7 @@ export const LOOK = {
 };
 const colour = (r, g, b) => ({ value: new THREE.Color(r, g, b) });
 const EVENING = {
+  cloudA: { value: null }, cloudB: { value: null }, cloudMix: { value: 0 }, skyRain: { value: 0 }, // no clouds
   sunDir: { value: new THREE.Vector3(-0.449, 0.292, 0.844) }, clock: { value: 0 },
   skyTop: colour(0.075, 0.2, 0.48), skyLow: colour(0.92, 0.6, 0.4), skyGlow: colour(1.5, 0.62, 0.2), cloudLit: colour(1.35, 0.86, 0.6), cloudDark: colour(0.42, 0.4, 0.52),
 };
@@ -241,7 +242,7 @@ export function surfaceMaterial(texture, { sky = EVENING, ...options } = {}, use
     surfaceRepeat: { value: TILE.map((t) => 1 / t) },
     surfaceLook: { value: names.map((n) => new THREE.Vector4(LOOK[n].normal, LOOK[n].shade, LOOK[n].rough, LOOK[n].vary)) },
   };
-  for (const k in EVENING) uniforms[k] = sky[k];
+  Object.assign(uniforms, EVENING, sky); // everything the sky code may ask for, also what is added there later
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, ...options });
   material.userData.surface = uniforms;
   if (use) material.defines = { ...material.defines, SURFACE_GROUND: '', ['SURFACE_' + use.toUpperCase()]: '' };
