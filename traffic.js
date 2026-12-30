@@ -215,7 +215,7 @@ function car(spec, level) {
   const band = level === 0 ? (j) => (j === 0 ? P : j === 1 || j === 4 ? K : j < 4 ? G : P) : level === 3 ? () => P : (j) => (j === 1 ? G : P);
   const hatch = cab.back === 'none';
   o.grid(cabin, loop.length, vs.length, (i, j) => [loop[i][0], vs[j]], (i, j) => {
-    const v = band(j), t = loop[i][1], rearCell = cos((loop[i][0] + loop[i + 1][0]) / 2) < -0.9;
+    const v = band(j), t = loop[i][1], rearCell = cos((loop[i][0] + loop[i + 1][0]) / 2) < -0.4;
     if (v === P || t === P || (hatch && rearCell && t !== K)) return PAINT;
     return v === K || t === K ? GLOSS : GLASS;
   }, -1);
@@ -778,33 +778,34 @@ export function createTraffic(scene, { envMap = null } = {}) {
   bodies.name = 'cars'; bodies.receiveShadow = true; shade.name = 'car shadows'; shade.castShadow = true; shade.renderOrder = 7;
   const known = new WeakMap(), view = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), M = new THREE.Matrix4(), Q = new THREE.Matrix4(), place = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), turn = new THREE.Euler(0, 0, 0, 'YXZ'), way = new THREE.Quaternion();
   let nearTo = 32, middleTo = 95, shadowTo = 120, pieces = 0, shadows = 0, usedPieces = 0, usedShadows = 0, time = 0, parked = [];
-  function piece(shape, matrix, k, stop, blink, lamps) {
+  // Fractions are handed on inside objects: as arguments each of them would leave a little garbage
+  function piece(shape, matrix, k, body, blink, lamps) {
     const i = pieces++, j = i * 8;
     bodies.setGeometryIdAt(i, shape); bodies.setMatrixAt(i, matrix); if (i >= usedPieces) bodies.setVisibleAt(i, true);
-    look[j] = k.paint.r; look[j + 1] = k.paint.g; look[j + 2] = k.paint.b; look[j + 3] = stop; look[j + 4] = blink; look[j + 5] = lamps;
+    look[j] = k.paint.r; look[j + 1] = k.paint.g; look[j + 2] = k.paint.b; look[j + 3] = body ? k.stop : 0; look[j + 4] = blink; look[j + 5] = lamps;
   }
-  // near and middle: how far these models go for this car
-  function show(k, m, x, y, z, d, seen, near, middle, blink, lamps) {
+  // l: 0 near, 1 middle, 2 far
+  function show(k, m, l, shadow, seen, blink, lamps) {
     const { f } = k;
-    if (d < shadowTo && shadows < SHADOWS) { const i = shadows++; shade.setGeometryIdAt(i, f.shell); shade.setMatrixAt(i, m); if (i >= usedShadows) shade.setVisibleAt(i, true); }
+    if (shadow && shadows < SHADOWS) { const i = shadows++; shade.setGeometryIdAt(i, f.shell); shade.setMatrixAt(i, m); if (i >= usedShadows) shade.setVisibleAt(i, true); }
     if (!seen || pieces + 5 > PIECES) return;
-    const l = d < near ? 0 : d < middle ? 1 : 2; piece(f.first + l, m, k, k.stop, blink, lamps);
+    piece(f.first + l, m, k, true, blink, lamps);
     if (l > 0) return;
     const s = sin(k.spin), q = cos(k.spin);
     for (let i = 0; i < f.axles.length; i++) { // turned round the axle, and by half round on the left side
       const a = f.axles[i];
-      Q.set(a.s, 0, 0, a.x, 0, q, a.s * s, f.r, 0, -s, a.s * q, -a.f, 0, 0, 0, 1); piece(f.first + 3, Q.premultiply(m), k, 0, 0, 0);
+      Q.set(a.s, 0, 0, a.x, 0, q, a.s * s, f.r, 0, -s, a.s * q, -a.f, 0, 0, 0, 1); piece(f.first + 3, Q.premultiply(m), k, false, 0, 0);
     }
   }
-  const visible = (f, x, y, z) => { ball.center.set(x, y + 0.9, z); ball.radius = f.reach + 0.4; return frustum.intersectsSphere(ball); };
+  const visible = (f, c) => { ball.center.set(c.x, c.y + 0.9, c.z); ball.radius = f.reach + 0.4; return frustum.intersectsSphere(ball); };
   const paintOf = (f, n) => f.paints[(((n * 2654435761) >>> 0) >>> 8) % f.paints.length];
-  const pose = (m, x, y, z, pitch, h, roll) => m.compose(place.set(x, y, z), way.setFromEuler(turn.set(pitch, h, roll, 'YXZ')), one);
+  const pose = (m, c) => m.compose(place.set(c.x, c.y ?? 0, c.z), way.setFromEuler(turn.set(c.pitch ?? 0, c.h, c.roll ?? 0, 'YXZ')), one);
   return {
     // Cars that stand still: { x, y, z, h, type, seed }. They are drawn near the camera only, with their lamps off.
     setParked(list) {
       parked = (list ?? []).filter((c) => CAST[c.type]).map((c) => {
         const looks = CAST[c.type], n = abs(Math.trunc(c.seed ?? 0)), f = fleet[looks[n % looks.length]];
-        return { f, x: c.x, y: c.y ?? 0, z: c.z, paint: paintOf(f, n + 1), spin: n % 6, stop: 0, m: pose(new THREE.Matrix4(), c.x, c.y ?? 0, c.z, c.pitch ?? 0, c.h, 0) };
+        return { f, x: c.x, y: c.y ?? 0, z: c.z, paint: paintOf(f, n + 1), spin: n % 6, stop: 0, m: pose(new THREE.Matrix4(), c) };
       });
     },
     update(cars, camera, dt = 0) {
@@ -817,16 +818,16 @@ export function createTraffic(scene, { envMap = null } = {}) {
         if (!k) { const f = fleet[looks[c.id % looks.length]]; known.set(c, (k = { f, paint: paintOf(f, c.id), spin: c.id % 6, stop: 0 })); } // both follow from the id, so they never change
         const { f } = k, v = c.loose ? -sin(c.h) * c.vx - cos(c.h) * c.vz : c.v;
         k.spin = (k.spin + (v * dt) / f.r) % (2 * PI); k.stop += ((c.braking ? 1 : 0) - k.stop) * min(1, dt * 14);
-        const dx = c.x - cx, dz = c.z - cz, d = sqrt(dx * dx + dz * dz), seen = visible(f, c.x, c.y, c.z);
+        const dx = c.x - cx, dz = c.z - cz, d = sqrt(dx * dx + dz * dz), seen = visible(f, c);
         if (!seen && d > shadowTo) continue;
         const on = c.blink && (time + (c.id % 7) / 7) % 1 < 0.55 ? c.blink : 0;
-        show(k, pose(M, c.x, c.y, c.z, c.pitch ?? 0, c.h, c.roll ?? 0), c.x, c.y, c.z, d, seen, nearTo, middleTo, on, 1);
+        show(k, pose(M, c), d < nearTo ? 0 : d < middleTo ? 1 : 2, d < shadowTo, seen, on, 1);
       }
       const reach = middleTo * 1.4, far2 = reach * reach;
       for (let i = 0; i < parked.length; i++) {
         const k = parked[i], dx = k.x - cx, dz = k.z - cz, d2 = dx * dx + dz * dz; if (d2 > far2) continue;
-        const d = sqrt(d2), seen = visible(k.f, k.x, k.y, k.z); if (!seen && d > 45) continue;
-        show(k, k.m, k.x, k.y, k.z, d, seen, nearTo * 0.7, middleTo * 0.6, 0, 0);
+        const d = sqrt(d2), seen = visible(k.f, k); if (!seen && d > 45) continue;
+        show(k, k.m, d < nearTo * 0.7 ? 0 : d < middleTo * 0.6 ? 1 : 2, d < shadowTo, seen, 0, 0);
       }
       for (let i = pieces; i < usedPieces; i++) bodies.setVisibleAt(i, false);
       for (let i = shadows; i < usedShadows; i++) shade.setVisibleAt(i, false);
