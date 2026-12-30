@@ -94,8 +94,9 @@ export function createPost(renderer, sky, { light = false } = {}) {
       if ( length( path / px ) > 1.5 ) {
         float j = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), n = 1.0; c = min( c, vec3( 8.0 ) );
         for ( float i = 0.0; i < taps; i ++ ) { vec2 p = vUv + path * ( ( i + j ) / taps - 0.5 );
-          if ( nearCar( p ) && onCar( p, 1.0 / max( nearness( p ), 1e-4 ) ) ) continue; // the sharp car leaves no trail
-          c += min( textureLod( map, p, 0.0 ).rgb, vec3( 8.0 ) ); n ++; }
+          vec4 q = textureLod( map, p, 0.0 );
+          if ( nearCar( p ) && onCar( p, 1.0 / max( nearness( q, p ), 1e-4 ) ) ) continue; // the sharp car leaves no trail
+          c += min( q.rgb, vec3( 8.0 ) ); n ++; }
         c *= ( 1.0 + gleam * blur * 3.0 ) / n;
       } else if ( edges > 0.5 ) c = smoothEdges( c );
       if ( w > 0.0 ) {
