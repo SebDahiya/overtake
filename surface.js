@@ -22,6 +22,11 @@ export const LOOK = {
   glass:   { normal: 0,   shade: 1.0, rough: 1.0, vary: 0 },
   bark:    { normal: 1.0, shade: 1.0, rough: 1.0, vary: 0 },
 };
+// A graphics card cannot skip a branch in which a texture picks its own mipmap level, so it works out both sides for every
+// pixel. The sky and the shadow pictures have one level only. Asking for that level gives the same colours and real branches.
+export const SKY_QUICK = 'vec4 skyPick( sampler2D m, vec2 p ) { return textureLod( m, p, 0.0 ); }\n' + SKY.replaceAll('texture2D(', 'skyPick(');
+const quickShadows = (f) => f.replace('#include <shadowmap_pars_fragment>', () => 'float shadePick( highp sampler2DShadow m, vec3 p ) { return textureLod( m, p, 0.0 ); }\n' + THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('texture( shadowMap,', 'shadePick( shadowMap,')).replaceAll('texture( farMap,', 'shadePick( farMap,')
+  .replace('sunShade( directionalLightShadow, litAt, litNormal )', '( dot( geometryNormal, directLight.direction ) > 0.0 ? sunShade( directionalLightShadow, litAt, litNormal ) : 1.0 )'); // what faces away from the sun needs no shadow
 const colour = (r, g, b) => ({ value: new THREE.Color(r, g, b) });
 const EVENING = {
   cloudA: { value: null }, cloudB: { value: null }, cloudMix: { value: 0 }, skyRain: { value: 0 }, // no clouds
@@ -100,7 +105,7 @@ uniform float surfaceRepeat[ ${LAYERS} ];
 #ifndef SURFACE_GROUND
   flat varying vec4 vSurfaceTurn;
 #endif
-${SKY}
+${SKY_QUICK}
 float surfaceHash( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1137, 0.0973 ) ); p += dot( p, p.yzx + 33.33 ); return fract( ( p.x + p.y ) * p.z ); }
 #ifdef SURFACE_GROUND
   // Rings where drops fall: one drop per cell, each cell in its own rhythm
@@ -262,7 +267,7 @@ export function surfaceMaterial(texture, { sky = EVENING, ...options } = {}, use
       swap(THREE.ShaderChunk.lights_fragment_maps, 'iblIrradiance += getIBLIrradiance( geometryNormal );', ''));
     f = swap(f, '#include <lights_fragment_end>', REFLECT);
     shader.fragmentShader = f;
-    addLight(shader);
+    addLight(shader); shader.fragmentShader = quickShadows(shader.fragmentShader);
   };
   material.customProgramCacheKey = () => 'surface';
   return material;

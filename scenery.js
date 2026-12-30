@@ -4,7 +4,7 @@ import { addLight, light } from './light.js';
 import { HALF, CELL, N, noise, smooth, random } from './world.js';
 import { SURFACE as S } from './textures.js';
 import { SOFT, roundTree, pineTree, palmTree, farTree, bush, rock, fence, boat, buoy, umbrella, container, pillar, pillarHead } from './scenery-models.js';
-import { SKY } from './sky.js';
+import { SKY_QUICK } from './surface.js';
 
 const lin = (hex) => new THREE.Color(hex);
 const GRASS = [lin('#5a7a32'), lin('#788a3e'), lin('#a0964f')], SAND = lin('#dcc28c'), WET = lin('#a88f63'), ROCK = lin('#857a6c'), VERGE = lin('#9a8a68'), HIGH = lin('#7d8450'), LAWN = lin('#557b33'), STONE = lin('#aca291'), SLAB = lin('#989083'), WHITE = lin('#ffffff');
@@ -50,10 +50,12 @@ float slabs( vec2 g, vec2 p, out float tone ) { // joints between stones, and a 
 }
 `;
 const PAINT = /* glsl */`
-  int id = int( mod( vKind + 0.5, 8.0 ) );
+  // What compares neighbouring pixels stays outside of the branches. Inside, it would force the card to work out every branch
+  int id = int( mod( vKind + 0.5, 8.0 ) ); float u = vWay.x, s = vWay.y;
+  vec2 p = max( vec2( length( vec2( dFdx( u ), dFdy( u ) ) ), length( vec2( dFdx( s ), dFdy( s ) ) ) ), 0.006 );
+  float big = texture( surfaceMap, vec3( surfaceSpot * 0.023, ${S.asphalt}.0 ) ).a, mid = texture( surfaceMap, vec3( surfaceSpot.yx * 0.071, ${S.stone}.0 ) ).a;
   if ( id > 0 ) {
-    float u = vWay.x, s = vWay.y, a = abs( u ); vec2 p = max( vec2( length( vec2( dFdx( u ), dFdy( u ) ) ), length( vec2( dFdx( s ), dFdy( s ) ) ) ), 0.006 );
-    float big = texture( surfaceMap, vec3( surfaceSpot * 0.023, ${S.asphalt}.0 ) ).a, mid = texture( surfaceMap, vec3( surfaceSpot.yx * 0.071, ${S.stone}.0 ) ).a, close = 1.0 - smoothstep( 0.02, 0.12, max( p.x, p.y ) );
+    float a = abs( u ), close = 1.0 - smoothstep( 0.02, 0.12, max( p.x, p.y ) );
     if ( id == 7 ) {
       float tone, joint = slabs( vec2( s / 1.2, ( a - 0.28 ) / 0.6 ), vec2( p.y / 1.2, p.x / 0.6 ), tone ), edge = step( a, 0.28 );
       float kerbs = bar( mod( s, 1.0 ), 0.5, 0.03, p.y ) * close;
@@ -112,8 +114,9 @@ const PAINT = /* glsl */`
   diffuseColor.rgb *= texture2D( dimMap, vDim ).r;`;
 const PAVED = /* glsl */`
   float paved = smoothstep( 1.25, 1.6, vSurfaceAt.w );
+  vec2 g = vec2( vDim.x * 0.9917 + vDim.y * 0.1288, vDim.y * 0.9917 - vDim.x * 0.1288 ) * ${(2 * HALF).toFixed(1)} / vec2( 1.8, 1.2 ), p = fwidth( g );
   if ( paved > 0.0 ) {
-    vec2 g = vec2( vDim.x * 0.9917 + vDim.y * 0.1288, vDim.y * 0.9917 - vDim.x * 0.1288 ) * ${(2 * HALF).toFixed(1)} / vec2( 1.8, 1.2 ), p = fwidth( g ); float tone, joint = slabs( g, p, tone );
+    float tone, joint = slabs( g, p, tone );
     diffuseColor.rgb *= mix( 1.0, ( 0.88 + 0.24 * tone ) * ( 1.0 - 0.4 * joint ), paved );
   }
   diffuseColor.rgb *= texture2D( dimMap, vDim ).r;`;
@@ -406,10 +409,10 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
     uniforms: { ...sky.uniforms, land: { value: heightMap }, tint: { value: tintMap }, night: light.night },
     vertexShader: 'varying vec3 vAt; void main() { vAt = ( modelMatrix * vec4( position, 1.0 ) ).xyz; gl_Position = projectionMatrix * viewMatrix * vec4( vAt, 1.0 ); }',
     // Waves smaller than a pixel are left out and counted as roughness instead, so far water is calm, not striped
-    fragmentShader: `varying vec3 vAt; uniform sampler2D land, tint; uniform vec3 sunColour; uniform float night; ${SKY}
+    fragmentShader: `varying vec3 vAt; uniform sampler2D land, tint; uniform vec3 sunColour; uniform float night; ${SKY_QUICK}
       void main() { vec3 toEye = cameraPosition - vAt; float far = length( toEye ); vec3 v = toEye / far;
         vec2 uv = vAt.xz / ${(2 * HALF).toFixed(1)} * ${((N - 1) / N).toFixed(8)} + 0.5; float deep = 14.0; vec3 floor_ = vec3( 0.0 );
-        if ( all( greaterThan( uv, vec2( 0.002 ) ) ) && all( lessThan( uv, vec2( 0.998 ) ) ) ) { deep = - texture2D( land, uv ).r; floor_ = texture2D( tint, uv ).rgb; floor_ *= floor_; }
+        if ( all( greaterThan( uv, vec2( 0.002 ) ) ) && all( lessThan( uv, vec2( 0.998 ) ) ) ) { deep = - textureLod( land, uv, 0.0 ).r; floor_ = textureLod( tint, uv, 0.0 ).rgb; floor_ *= floor_; }
         float foot = far * 0.0011 / max( v.y, 0.012 ), wind = skyNoise( vAt.xz * 0.0045 + clock * 0.01 ), calm = 0.55 + 0.75 * wind, lost = 0.0;
         vec2 g = vec2( 0.0 ), d = vec2( 0.8, 0.6 ), p = vAt.xz + 5.0 * vec2( skyNoise( vAt.xz * 0.021 ), skyNoise( vAt.zx * 0.021 + 7.0 ) ); float a = 0.02, f = 0.13;
         for ( int i = 0; i < 9; i ++ ) { float seen = 1.0 - smoothstep( 0.4, 1.8, foot * f );
@@ -429,7 +432,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
           float run = fract( deep * 0.62 + clock * 0.085 + shift ), crest = smoothstep( 0.0, 0.06, run ) * pow( 1.0 - run, 2.6 ), near = smoothstep( 2.6, 0.7, deep );
           float foam = near * smoothstep( 0.52 - crest * 0.5, 0.72 - crest * 0.42, lace ) * crest * 1.25 + smoothstep( 0.2, 0.0, deep + 0.09 * sin( clock * 0.8 + shift * 6.0 ) - lace * 0.12 );
           c = mix( c, vec3( 0.86, 0.9, 0.9 ) * ( 0.25 + 0.5 * skyLow + 0.5 * sunColour * max( sunDir.y, 0.15 ) ) * 1.15 * ( 1.0 - 0.85 * dark ), clamp( foam, 0.0, 1.0 ) * 0.85 ); }
-        gl_FragColor = vec4( c, 1.0 ); }`,
+        gl_FragColor = vec4( c, gl_FragCoord.w ); }`, // the distance, see post.js
   }));
   sea.renderOrder = 4; sea.frustumCulled = false; scene.add(sea);
 
@@ -489,7 +492,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
         vec3 p = position; p.y += beat * out_ * 0.55 + ( out_ > 0.6 ? 0.25 * cos( clock * 9.0 + who.w * 6.3 ) * rest : 0.0 ); p *= 1.15 * step( night, 0.75 );
         vInk = mix( vec3( 0.75 ), vec3( 0.2 ), smoothstep( 0.6, 1.0, out_ ) ) * ( 0.35 * skyLow + 0.3 * skyTop + 0.35 * sunColour );
         gl_Position = projectionMatrix * viewMatrix * vec4( at + side * ( p.x * 0.96 ) - ahead * p.z + vec3( 0.0, p.y + 0.3 * p.x * way, 0.0 ), 1.0 ); }`,
-    fragmentShader: 'varying vec3 vInk; void main() { gl_FragColor = vec4( vInk, 1.0 ); }',
+    fragmentShader: 'varying vec3 vInk; void main() { gl_FragColor = vec4( vInk, gl_FragCoord.w ); }',
   }));
   birds.frustumCulled = false; scene.add(birds);
 
