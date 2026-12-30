@@ -2,6 +2,8 @@
 // Cars look only at the car ahead in their lane and at the cars that asked to use the same crossing, never at all others.
 import * as W from './world.js';
 const { clamp, smooth } = W;
+const far2 = (x, z) => Math.sqrt(x * x + z * z); // Math.hypot makes garbage
+const empty = (list) => { while (list.length) list.pop(); }; // setting the length to 0 throws the memory away
 
 export const CARS = 60;
 // l, w, tall: size in metres. v: pace against the speed limit.
@@ -41,7 +43,7 @@ export function createFlow(world, rand = Math.random) {
     let near = 1e9;
     for (const h of list) for (let k = 0, n = Math.min(h.n - 1, Math.ceil(most / h.step)); k < n; k++) {
       const i = h.a === id ? k : h.n - 2 - k, dx = h.x[i + 1] - h.x[i], dz = h.z[i + 1] - h.z[i], t = clamp(((p.x - h.x[i]) * dx + (p.z - h.z[i]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-      near = Math.min(near, Math.hypot(p.x - h.x[i] - dx * t, p.z - h.z[i] - dz * t) - (h.kind === 'highway' ? 0 : h.half));
+      near = Math.min(near, far2(p.x - h.x[i] - dx * t, p.z - h.z[i] - dz * t) - (h.kind === 'highway' ? 0 : h.half));
     }
     return near;
   };
@@ -78,7 +80,7 @@ export function createFlow(world, rand = Math.random) {
   }
   function measure(p, limit, wide, last = Infinity) { // lengths, and how fast each place can be driven
     const { x, z, n } = p; p.cum = new Float32Array(n); p.cap = new Float32Array(n);
-    for (let i = 1; i < n; i++) p.cum[i] = p.cum[i - 1] + Math.max(1e-3, Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]));
+    for (let i = 1; i < n; i++) p.cum[i] = p.cum[i - 1] + Math.max(1e-3, far2(x[i] - x[i - 1], z[i] - z[i - 1]));
     p.len = p.cum[n - 1]; p.cars = []; p.live = false;
     for (let i = n - 1; i >= 0; i--) {
       const a = Math.max(0, i - wide), b = Math.min(n - 1, i + wide); let v = limit;
@@ -125,7 +127,7 @@ export function createFlow(world, rand = Math.random) {
   /* ---------- Crossings: every way through, and which of them touch ---------- */
   function connect(from, to, side, joint) {
     const e = from.n - 1, f = place(from, from.len, e), ax = from.x[e], az = from.z[e], ay = from.y[e], adx = f.dx, adz = f.dz, g = place(to, 0, 0), bdx = g.dx, bdz = g.dz;
-    const bx = to.x[0], bz = to.z[0], far = Math.hypot(bx - ax, bz - az), k = Math.max(far * 0.4, 2.5), n = clamp(Math.ceil(far / 2), 8, 60) + 1, p = { ...points(n), turn: true, from, next: to, side, joint, idx: joint.conns.length, foes: [], rel: [] };
+    const bx = to.x[0], bz = to.z[0], far = far2(bx - ax, bz - az), k = Math.max(far * 0.4, 2.5), n = clamp(Math.ceil(far / 2), 8, 60) + 1, p = { ...points(n), turn: true, from, next: to, side, joint, idx: joint.conns.length, foes: [], rel: [] };
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1), u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
       p.x[i] = a * ax + b * (ax + adx * k) + c * (bx - bdx * k) + d * bx; p.z[i] = a * az + b * (az + adz * k) + c * (bz - bdz * k) + d * bz;
@@ -197,7 +199,7 @@ export function createFlow(world, rand = Math.random) {
     for (const c of flow.cars) if (back(c.x, c.z)) behind++;
     want = Math.min(CARS, Math.round(metres / 48));
   }
-  const back = (x, z) => { const dx = x - player.x, dz = z - player.z; return -dx * Math.sin(player.h) - dz * Math.cos(player.h) < 0.3 * Math.hypot(dx, dz); }; // more than 72 degrees off the view
+  const back = (x, z) => { const dx = x - player.x, dz = z - player.z; return -dx * Math.sin(player.h) - dz * Math.cos(player.h) < 0.3 * far2(dx, dz); }; // more than 72 degrees off the view
   const hidden = (x, z, far) => far > (back(x, z) ? 125 : SIGHT);
   function pickKind(e, x, z) {
     const list = world.area?.(x, z) === 'harbour' && e.kind !== 'highway' ? MIX.harbour : MIX[e.kind === 'coast' ? 'avenue' : e.kind === 'ramp' ? 'highway' : e.kind] ?? MIX.street;
@@ -205,13 +207,13 @@ export function createFlow(world, rand = Math.random) {
   }
   function crowd(now) {
     for (let tries = 0; near.length && flow.cars.length < want && tries < (now ? 1500 : 3); tries++) {
-      const i = near[Math.floor(rand() * near.length)], far = Math.hypot(sx[i] - player.x, sz[i] - player.z);
+      const i = near[Math.floor(rand() * near.length)], far = far2(sx[i] - player.x, sz[i] - player.z);
       if (now ? far < 45 : !hidden(sx[i], sz[i], far - 20) || (back(sx[i], sz[i]) && (far > 260 || behind > 16))) continue;
       const e = edges[se[i]], w = wayOf(e, e.oneway || rand() < 0.5 ? 1 : -1);
       if (!w.joint.done) { prepare(w.joint); if (!now) return; }
       const s = ss[i] + rand() * 30 - 15, p = w.lanes[Math.floor(rand() * w.lanes.length)], d = clamp(((w.way > 0 ? s : e.len - s) - w.t0) / w.use, 0, 1) * p.len, type = pickKind(e, sx[i], sz[i]), k = KINDS[type];
       const q = place(p, d, Math.floor((d / p.len) * p.n)), v = p.cap[q.i] * 0.85;
-      if (d < 10 + v || p.len - d < 14 + (v * v) / 4 || Math.hypot(q.x - player.x, q.z - player.z) < 38) continue;
+      if (d < 10 + v || p.len - d < 14 + (v * v) / 4 || far2(q.x - player.x, q.z - player.z) < 38) continue;
       let free = true;
       for (const c of flow.cars) if (c.path === p || c.was === p ? Math.abs((c.path === p ? c.d : c.wd) - d) < 14 + v * 1.3 : Math.abs(c.x - q.x) + Math.abs(c.z - q.z) < 9 && Math.abs(c.y - q.y) < 3) { free = false; break; }
       if (!free) continue;
@@ -302,7 +304,7 @@ export function createFlow(world, rand = Math.random) {
     }
     // The player comes across fast: let them go
     if (!p.high && player.speed > 4) {
-      const n = j.node, dx = n.x - player.x, dz = n.z - player.z, far = Math.hypot(dx, dz), e = p.from.n - 1, fx = p.from.x[e] - p.from.x[e - 1], fz = p.from.z[e] - p.from.z[e - 1], l = Math.hypot(fx, fz) * player.speed;
+      const n = j.node, dx = n.x - player.x, dz = n.z - player.z, far = far2(dx, dz), e = p.from.n - 1, fx = p.from.x[e] - p.from.x[e - 1], fz = p.from.z[e] - p.from.z[e - 1], l = far2(fx, fz) * player.speed;
       if (far < 6 + player.speed * 2.2 && dx * player.vx + dz * player.vz > 0.8 * far * player.speed && (fx * player.vx + fz * player.vz) / l < 0.7 && Math.abs((n.y ?? player.y) - player.y) < 4) return false;
     }
     return true;
@@ -407,7 +409,7 @@ export function createFlow(world, rand = Math.random) {
       const p = c.path, e = p.turn ? null : p.way.edge, right = wide + c.need, left = wide - c.need, most = e ? e.half - Math.abs(p.o) - c.w / 2 + 0.3 : 3.5, over = e ? (e.oneway || e.median ? p.lane * 3.5 + 0.8 : 2 * p.o + 0.4) : 3.5;
       const canRight = right < most, canLeft = left > -over;
       let to = canRight && (!canLeft || right < -left) ? right : canLeft ? left : 0;
-      if (to < -1.2 && e && !e.oneway && !e.median) for (const q of flow.cars) if (!q.loose && q.path.way?.edge === e && q.path.way !== p.way && Math.hypot(q.x - c.x, q.z - c.z) < 55 && (q.x - c.x) * Math.sin(c.h) + (q.z - c.z) * Math.cos(c.h) < 4) { to = 0; break; }
+      if (to < -1.2 && e && !e.oneway && !e.median) for (const q of flow.cars) if (!q.loose && q.path.way?.edge === e && q.path.way !== p.way && far2(q.x - c.x, q.z - c.z) < 55 && (q.x - c.x) * Math.sin(c.h) + (q.z - c.z) * Math.cos(c.h) < 4) { to = 0; break; }
       if (to) { c.past = blocked; c.dodge = to; c.stuck = 0; blocks.push(c); }
     }
   }
@@ -483,16 +485,16 @@ export function createFlow(world, rand = Math.random) {
     // Out of sight cars go
     let kept = 0;
     for (let i = 0; i < cars.length; i++) {
-      const c = cars[i], far = Math.hypot(c.x - p.x, c.z - p.z), gone = hidden(c.x, c.z, far);
+      const c = cars[i], far = far2(c.x - p.x, c.z - p.z), gone = hidden(c.x, c.z, far);
       if (c.dead || far > REACH + 60 || (gone && far > 300 && back(c.x, c.z)) || (c.loose > 5 && gone) || (gone && c.still > 40)) c.dead = true;
       else cars[kept++] = c;
     }
-    cars.length = kept;
+    while (cars.length > kept) cars.pop();
     if ((look -= dt) <= 0) { look = 0.5; survey(); }
 
-    for (const q of live) { q.cars.length = 0; q.live = false; } live.length = 0;
-    for (const j of busy) { j.book.length = 0; j.live = false; } busy.length = 0;
-    you.x = p.x; you.y = p.y; you.z = p.z; you.h = p.h; you.vx = p.vx; you.vz = p.vz; you.l = p.car?.length ?? 4.6; blocks.length = 1;
+    for (const q of live) { empty(q.cars); q.live = false; } empty(live);
+    for (const j of busy) { empty(j.book); j.live = false; } empty(busy);
+    you.x = p.x; you.y = p.y; you.z = p.z; you.h = p.h; you.vx = p.vx; you.vz = p.vz; you.l = p.car?.length ?? 4.6; while (blocks.length > 1) blocks.pop();
     for (const c of cars) {
       if (c.loose) { slide(c, dt); blocks.push(c); continue; }
       if (c.past) blocks.push(c);

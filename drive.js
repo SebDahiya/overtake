@@ -63,7 +63,7 @@ export function createDrive(world, rand = Math.random) {
   }
   const room = () => { for (const c of s.cars) if (Math.hypot(c.x - s.x, c.z - s.z) < 14) c.dead = true; s.cars = s.cars.filter((c) => !c.dead); };
   s.reset = () => { // back on the closest road, in the right hand lane
-    const r = world.road(s.x, s.z, 2, s.y) ?? world.road(s.x, s.z, 60, s.y), e = r.edge, p = world.along(e, clamp(r.s, Math.min(14, e.len / 2), Math.max(e.len - 14, e.len / 2)));
+    const r = world.road(s.x, s.z, 2, s.y) ?? world.road(s.x, s.z, 2) ?? world.road(s.x, s.z, 60) ?? world.road(s.x, s.z, 400), e = r.edge, p = world.along(e, clamp(r.s, Math.min(14, e.len / 2), Math.max(e.len - 14, e.len / 2)));
     const way = e.oneway || -Math.sin(s.h) * p.tx - Math.cos(s.h) * p.tz >= 0 ? 1 : -1, o = (world.laneAt ? world.laneAt(e, way, e.lanes - 1) : e.oneway ? 0 : e.half / 2) * way;
     put(p.x - p.tz * o, p.z + p.tx * o, Math.atan2(-p.tx * way, -p.tz * way), p.y);
     room();
@@ -94,11 +94,11 @@ export function createDrive(world, rand = Math.random) {
   /* ---------- Petrol stations and the garage ---------- */
   const target = { station: null, far: 0, angle: 0 }, stations = world.stations ?? [], home = world.home;
   let been = false, full = false, hard = false; // been: already in the garage. full: filled up and still at the pump. hard: on the paved ground of a station or at home
-  const inside = (o, h, more) => { const dx = s.x - o.x, dz = s.z - o.z, c = Math.cos(h), q = Math.sin(h); return Math.abs(dx * c - dz * q) < o.hw + more && Math.abs(dx * q + dz * c) < o.hd + more; };
+  const inside = (o, h, more, wide = o.hw ?? 14, deep = o.hd ?? 14) => { const dx = s.x - o.x, dz = s.z - o.z, c = Math.cos(h), q = Math.sin(h); return Math.abs(dx * c - dz * q) < wide + more && Math.abs(dx * q + dz * c) < deep + more; };
   const parked = () => !!home?.garage && Math.abs(s.y - home.y) < 2.5 && inside(home.garage, home.garage.h ?? home.turn ?? 0, 0);
   function paved() {
     hard = false;
-    for (const o of stations) if (Math.abs(o.x - s.x) < 16 && Math.abs(o.z - s.z) < 16 && Math.abs(o.y - s.y) < 3) hard = true;
+    for (const o of stations) if (Math.abs(o.x - s.x) < 30 && Math.abs(o.z - s.z) < 30 && Math.abs(o.y - s.y) < 3 && inside(o, o.turn, 0.5)) hard = true;
     if (home?.garage && Math.abs(home.y - s.y) < 3) for (const o of [home.garage, home.start ?? world.start]) if (Math.hypot(o.x - s.x, o.z - s.z) < 7) hard = true;
   }
   function places(dt) {

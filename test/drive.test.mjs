@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, random, bed } from '../world.js';
+import { createWorld, random, bed, HALF } from '../world.js';
 import { createDrive } from '../drive.js';
 import { CARS } from '../cars.js';
 const TOP = CARS.porsche.top;
@@ -10,16 +10,16 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Follows the road it is on, in the right hand lane, and turns at crossings.
 export function pilot(s, st, rand, top = 30) {
-  const near = w.road(s.x, s.z, 3);
+  const near = w.road(s.x, s.z, 3, s.y);
   if (!st.edge) { st.edge = near.edge; const p = w.along(st.edge, near.s); st.way = -Math.sin(s.h) * p.tx - Math.cos(s.h) * p.tz > 0 ? 1 : -1; }
   let e = st.edge, best = 0, bd = 1e9;
   for (let i = 0; i < e.n; i++) { const d = (e.x[i] - s.x) ** 2 + (e.z[i] - s.z) ** 2; if (d < bd) { bd = d; best = i; } }
   let d = best * e.step + st.way * (7 + s.speed * 0.45);
   if (d > e.len - 3 || d < 3) {
-    const at = st.way > 0 ? e.b : e.a, go = w.nodes[at].edges.filter((i) => i !== e.id), n = w.edges[go[Math.floor(rand() * go.length)]];
+    const at = st.way > 0 ? e.b : e.a, go = w.nodes[at].edges.filter((i) => i !== e.id && !(w.edges[i].oneway && w.edges[i].a !== at)), n = w.edges[go[Math.floor(rand() * go.length)]];
     st.edge = e = n; st.way = n.a === at ? 1 : -1; d = st.way > 0 ? 10 : n.len - 10;
   }
-  const p = w.along(e, d), o = (e.half / 2) * st.way, tx = p.x - p.tz * o - s.x, tz = p.z + p.tx * o - s.z;
+  const p = w.along(e, d), o = (w.laneAt ? w.laneAt(e, st.way, e.lanes - 1) : e.half / 2) * st.way, tx = p.x - p.tz * o - s.x, tz = p.z + p.tx * o - s.z;
   const turn = wrap(Math.atan2(-tx, -tz) - s.h);
   let want = Math.min(top, Math.abs(turn) > 0.5 ? 7 : Math.abs(turn) > 0.16 ? 15 : top);
   if (Math.min(d, e.len - d) < 45 && (st.way > 0 ? e.len - d : d) < 45) want = Math.min(want, 12);
@@ -32,7 +32,8 @@ export function pilot(s, st, rand, top = 30) {
 
 test('the car speeds up, stops, and reverses', () => {
   const s = fresh(1); s.cars = [];
-  const e = w.edges.find((q) => q.kind === 'coast');
+  const e = w.edges.find((q) => q.kind === 'highway'); // the city has one, there the car can reach its top speed
+  if (e) { const p = w.along(e, 20), o = w.laneAt(e, 1, 1); s.place(p.x - p.tz * o, p.z + p.tx * o, Math.atan2(-p.tx, -p.tz)); }
   let to100 = 0, max = 0;
   const st = {}, r = random(1);
   for (let t = 0; t < 26; t += DT) { const p = pilot(s, st, r, 99); s.cars = []; s.step(DT, { ...p, gas: 1, brake: 0 }); if (!to100 && s.speed > 27.8) to100 = t; max = Math.max(max, s.speed); }
@@ -53,7 +54,7 @@ test('steering right turns right, and the handbrake slides', () => {
 });
 for (const seed of [1, 2, 3]) test(`a calm driver can tour the island, road ${seed}`, () => {
   const s = fresh(seed), st = {}, r = random(seed * 9);
-  let crash = 0, off = 0, n = 0, stuck = 0, away = 0, moving = 0, all = 0; const seen = new Set();
+  let idle = 0, crash = 0, off = 0, n = 0, stuck = 0, away = 0, moving = 0, all = 0; const seen = new Set();
   for (let t = 0; t < 150; t += DT, n++) {
     s.fuel = Math.max(s.fuel, 40);
     s.step(DT, pilot(s, st, r));
@@ -61,8 +62,9 @@ for (const seed of [1, 2, 3]) test(`a calm driver can tour the island, road ${se
     if (!s.onRoad) off++;
     seen.add(st.edge.id);
     for (const k of ['x', 'y', 'z', 'h', 'vx', 'vz', 'vy', 'score']) assert.ok(Number.isFinite(s[k]), k);
-    if (n % 30 === 0) for (const c of s.cars) { all++; if (c.v > 1) moving++; const q = w.road(c.x, c.z); if (!c.loose && (!q || q.d > 0.5)) away++; if (!c.loose) assert.ok(Math.abs(c.y - bed(c.x, c.z)) < 0.01); }
+    if (n % 30 === 0) for (const c of s.cars) { all++; if (c.v > 1) moving++; const q = w.road(c.x, c.z, 1, c.y); if (!c.loose && (!q || q.d > 0.5)) away++; if (!c.loose) assert.ok(w.edges[0].y ? Math.abs(c.y - w.ground(c.x, c.z, c.y)) < 0.2 : Math.abs(c.y - bed(c.x, c.z)) < 0.01); }
     if (s.speed < 0.5) stuck++;
+    idle = s.speed < 0.5 ? idle + DT : 0; if (idle > 12) { s.reset(); st.edge = null; idle = 0; } // this driver cannot go round a wreck, so it does what a player does
   }
   console.log({ seed, km: +(s.distance / 1000).toFixed(1), roads: seen.size, crash, offRoad: (100 * off / n).toFixed(1) + '%', stuck: (100 * stuck / n).toFixed(1) + '%', trafficMoving: (100 * moving / all).toFixed(0) + '%', trafficOffRoad: (100 * away / all).toFixed(1) + '%', cars: s.cars.length });
   assert.ok(s.distance > 1000 && crash <= 4);
@@ -75,7 +77,7 @@ test('hitting a house stops the car outside it, and the sea sends it back to a r
   for (let t = 0; t < 2; t += DT) { s.cars = []; s.step(DT, { gas: 1 }); }
   const dx = s.x - b.x, dz = s.z - b.z, lx = dx * Math.cos(b.turn) - dz * Math.sin(b.turn), lz = dx * Math.sin(b.turn) + dz * Math.cos(b.turn);
   assert.ok(Math.abs(lx) > b.hw || Math.abs(lz) > b.hd, 'inside the house');
-  s.x = 1300; s.z = 0; s.y = -2; s.vx = s.vz = 0;
+  s.x = HALF - 100; s.z = 0; s.y = -2; s.vx = s.vz = 0;
   for (let t = 0; t < 2; t += DT) s.step(DT, {});
   assert.ok(w.road(s.x, s.z).d < 0);
 });
