@@ -80,7 +80,7 @@ test('hitting a house stops the car outside it, and the sea sends it back to a r
   assert.ok(w.road(s.x, s.z).d < 0);
 });
 test('the tank runs dry and the run ends, then a new one starts', () => {
-  const s = fresh(5); s.fuel = 0.3;
+  const s = createDrive(w, random(5)); s.mode = 'fuel'; s.start(); s.fuel = 0.3;
   for (let t = 0; t < 40 && s.phase === 'playing'; t += DT) s.step(DT, { gas: 1 });
   assert.equal(s.phase, 'over'); s.start(); assert.equal(s.fuel, 100);
 });
