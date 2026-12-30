@@ -344,8 +344,8 @@ export function createDrive(world, rand = Math.random) {
     }
     if (help.stability && u < 0 && speed > 9 && !hand) turn += touch * w * 5 * (Math.sign(v || 1) * 1.6 - R); // helps the nose round after a spin
     if (dr > 0) { // holds the angle of the slide
-      const goal = -s.slideWay * (0.4 + 0.17 * st * s.slideWay), bend = (ay * Math.cos(beta) - ax * Math.sin(beta)) / Math.max(speed, 5);
-      turn += dr * touch * clamp(13 * (beta - goal) + 7 * (bend - R), -14, 14);
+      const goal = -s.slideWay * (0.42 + 0.2 * st * s.slideWay), bend = (ay * Math.cos(beta) - ax * Math.sin(beta)) / Math.max(speed, 5);
+      turn += dr * touch * clamp(20 * (beta - goal) + 8 * (bend - R), -20, 20);
     }
     R += turn * dt;
     if (s.press > 0) { const k = 1 - (1 - w) * touch; R = R * k + (1 - k) * ((u * Math.tan(d)) / BASE); v *= k + (1 - k) * Math.exp(-12 * dt); }
@@ -416,8 +416,8 @@ export function createDrive(world, rand = Math.random) {
     if (!s.air) { const k = 1 - Math.exp(-14 * dt); s.pitch += (plane.pitch - s.pitch) * k; s.roll += (plane.roll - s.roll) * k; }
     else if (s.air > 0.06) s.pitch += (clamp(s.vy * 0.02, -0.4, 0.3) - s.pitch) * (1 - Math.exp(-2 * dt));
     // The body leans on its springs: nose down under braking, outwards in a bend
-    s.tipPitch += (110 * (clamp(s.ax * 0.0028, -0.05, 0.05) - s.leanPitch) - 10 * s.tipPitch) * dt; s.leanPitch += s.tipPitch * dt;
-    s.tipRoll += (110 * (clamp(s.ay * 0.0036, -0.07, 0.07) - s.leanRoll) - 10 * s.tipRoll) * dt; s.leanRoll += s.tipRoll * dt;
+    s.tipPitch += (110 * (clamp(s.ax * 0.0038, -0.06, 0.06) - s.leanPitch) - 10 * s.tipPitch) * dt; s.leanPitch += s.tipPitch * dt;
+    s.tipRoll += (110 * (clamp(s.ay * 0.0048, -0.085, 0.085) - s.leanRoll) - 10 * s.tipRoll) * dt; s.leanRoll += s.tipRoll * dt;
     for (let i = 0; i < 4; i++) {
       const a = i < 2 ? FRONT : -REAR, b = i % 2 ? TRACK : -TRACK;
       const want = s.air ? -DROOP : clamp(under[i] - body - a * (s.pitch + s.leanPitch) - b * (s.roll + s.leanRoll), -DROOP, 0.1);

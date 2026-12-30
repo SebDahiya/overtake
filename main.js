@@ -289,18 +289,22 @@ function aim(dt) {
     camera.position.copy(eye); look.wide = 0;
   } else {
     const v = VIEWS[look.view], k = clamp(sim.speed / TOP, 0, 1), away = sim.speed > 5 && sim.ahead > 0 ? wrap(Math.atan2(-sim.vx, -sim.vz) - sim.h) : 0;
-    const want = sim.h + clamp(away, -0.7, 0.7) * 0.45;
+    const want = sim.h + clamp(away, -0.7, 0.7) * 0.6; // in a slide look where the car goes, so its side shows
     look.h += look.snap ? wrap(want - look.h) : wrap(want - look.h) * ease(look.view === 2 ? 22 : 5.5 + 3 * k, dt);
     look.y += look.snap ? sim.y - look.y : (sim.y - look.y) * ease(look.view === 2 ? 40 : 11, dt);
     look.wide += (k ** 1.4 * 21 + (sim.gas ? 2.5 * k : 0) - look.wide) * ease(3, dt);
+    // The camera has weight: it falls back when you speed up, closes in when you brake, and swings to the outside of a bend
+    const moves = calm.matches || look.view === 2 ? 0 : 1;
+    look.push = look.snap ? 0 : (look.push || 0) + (moves * clamp(sim.ax * (sim.ax > 0 ? 0.085 : 0.05), -0.75, 0.9) - (look.push || 0)) * ease(sim.ax > 0 ? 3.2 : 5, dt);
+    look.swing = look.snap ? 0 : (look.swing || 0) + (moves * clamp(-sim.ay * 0.028, -0.42, 0.42) - (look.swing || 0)) * ease(4, dt);
     if (look.snap) look.wide = 0;
     if (look.snap) look.fresh = true; // the view jumped: sort trees and buildings again at once
     look.snap = false;
-    fov = look.base + look.wide;
+    fov = look.base + look.wide + look.push * 4;
     const fx = -Math.sin(look.h), fz = -Math.cos(look.h);
-    let back = v.back * (look.view === 2 ? 1 : controls.distance) + (look.view === 2 ? 0 : (camera.aspect < 0.8 ? 1.4 : 0) - k * 0.5);
+    let back = v.back * (look.view === 2 ? 1 : controls.distance) + (look.view === 2 ? 0 : (camera.aspect < 0.8 ? 1.4 : 0) - k * 0.5 + look.push);
     if (back > 0) for (let d = 2.2; d <= back; d += 0.6) if (inside(sim.x - fx * d, sim.z - fz * d, look.y + v.up)) { back = Math.max(1.8, d - 0.7); break; }
-    eye.set(sim.x - fx * back, look.y + v.up, sim.z - fz * back);
+    eye.set(sim.x - fx * back - fz * look.swing, look.y + v.up, sim.z - fz * back + fx * look.swing);
     if (look.view !== 2) eye.y = Math.max(eye.y, world.land(eye.x, eye.z) + 0.75, world.ground(eye.x, eye.z) + 0.75, 0.6);
     const lift = Math.tan(clamp(sim.pitch, -0.4, 0.4)) * 7 * (look.view === 2 ? 1 : 0.55);
     aimAt.set(sim.x + fx * 7, look.y + v.aim + lift + (camera.aspect < 0.8 ? 0.4 : 0), sim.z + fz * 7);
