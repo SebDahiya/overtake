@@ -20,6 +20,10 @@ There is no build step. Serve the folder with any static server, for example `np
 - `npm test` checks the island, the driving and the surface maps
 - `node test/shots.mjs` opens the game in Chrome, drives it and saves pictures in `shots/`. Add an address to test the live site, or `views`, `tall` or `live` to run one part.
 
+## Publish
+
+Every push to `main` goes live by itself through Vercel. Work on a branch and merge once the tests pass.
+
 ## Files
 
 | File | What it does |
