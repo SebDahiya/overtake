@@ -19,6 +19,7 @@ test('the city is made quickly and has enough in it', () => {
   console.log({ ms: Math.round(took), roadKm: +(w.edges.reduce((s, e) => s + e.len, 0) / 1000).toFixed(1), buildings: kinds(w.buildings), areas: kinds(w.buildings, 'area'), trees: kinds(w.trees), stations: w.stations.length, parked: w.parked.length, lamps: w.lamps.length, rocks: w.rocks.length, top: Math.round(w.height.reduce((a, b) => Math.max(a, b))) });
   assert.ok(took < 1500, 'takes ' + took); assert.deepEqual(w.problems, []);
   assert.ok(w.buildings.length >= 900 && w.buildings.length <= 1500, 'buildings ' + w.buildings.length);
+  const models = new Set(w.buildings.map((b) => [b.kind, b.w, b.d, b.floors, b.look].join())); console.log({ differentModels: models.size }); assert.ok(models.size < 110, 'too many different models');
   assert.ok(w.trees.length > 5000 && w.trees.length <= 9000); assert.equal(w.cans.length, 0);
   for (const kind of ['house', 'shop', 'block', 'hotel', 'office', 'tower', 'warehouse', 'tank', 'crane', 'barn']) assert.ok(w.buildings.some((b) => b.kind === kind), 'no ' + kind);
 });
@@ -129,7 +130,7 @@ test('stations: at least 14, flat, with open entrances, and none is far away', (
     assert.ok(Math.abs(road.y - s.y) < 0.05); assert.equal(s.entrances.length, 2);
     const block = (x, z, wide) => w.solids(x, z).some((o) => { if (o.wall) { const dx = o.x1 - o.x0, dz = o.z1 - o.z0, t = Math.min(1, Math.max(0, ((x - o.x0) * dx + (z - o.z0) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - o.x0 - dx * t, z - o.z0 - dz * t) < o.r + wide; } if (o.box) { const [u, v] = turned(o, x, z); return Math.abs(u) < o.hw + wide && Math.abs(v) < o.hd + wide; } return Math.hypot(x - o.x, z - o.z) < o.r + wide; });
     for (const p of s.entrances) for (let t = -6; t < e.walk + e.half * 1.5; t += 1) { const x = p.x + Math.sin(s.turn) * t, z = p.z + Math.cos(s.turn) * t; assert.ok(!block(x, z, 1.1), 'an entrance is blocked'); if (t > 0) assert.ok(Math.abs(w.ground(x, z, s.y) - s.y) < 0.3, 'a step at an entrance ' + (w.ground(x, z, s.y) - s.y)); }
-    assert.ok(s.pumps.length >= 3); for (const p of s.pumps) { assert.ok(block(p.x, p.z, 0)); const [u, v] = turned(s, p.x, p.z); assert.ok(!block(...corner(s, u, v - 2.6), 0.95) || !block(...corner(s, u, v + 2.6), 0.95), 'no room beside a pump'); }
+    assert.ok(s.pumps.length >= 2); for (const p of s.pumps) { assert.ok(block(p.x, p.z, 0)); const [u, v] = turned(s, p.x, p.z), side = (k) => (s.way === 'x' ? corner(s, u, v + 3 * k) : corner(s, u + 3 * k, v)); for (const k of [-1, 1]) assert.ok(!block(...side(k), 0.98), 'no room beside a pump'); }
     for (const o of [s.shop, s.sign]) assert.ok(w.solids(o.x, o.z).length); assert.ok(Math.abs(turned(s, s.canopy.x, s.canopy.z)[0]) < s.hw);
     for (const [q, d] of [[2 * e.id, s.s], [2 * e.id + 1, e.len - s.s]]) if (!(e.oneway && q & 1) && d < (far.get(q) ?? 1e9)) { far.set(q, d); list.push(q); }
   }

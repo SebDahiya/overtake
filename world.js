@@ -43,11 +43,17 @@ const eastward = (u0, u1, v) => [grid(u0, v), grid((u0 + u1) / 2, v), grid(u1, v
 const HIGHWAY = [[-900, 240], [-500, 338], [-60, 398], [372, 458], [800, 455], [1200, 330], [1440, -80], [1420, -560], [1060, -870], [560, -930], [100, -830], [-380, -860], [-880, -910], [-1270, -640], [-1300, -130]];
 const VIADUCT = [[-900, 240], [800, 455]]; // from here to there the highway runs over the streets of the downtown
 const HOME = { x: -1790, z: -330, kind: 'country' };
-const STATION = [ // canopy, shop: middle and half sizes. pumps and sign: middle. All seen from the middle of the lot, v towards the road
-  { canopy: [0, 3.5, 11, 5.5], pumps: [[-6, 0.8], [6, 0.8], [-6, 6.2], [6, 6.2]], shop: [0, -9.3, 8, 4], sign: [-19.4, 12.4] },
-  { canopy: [6, 1, 9, 7], pumps: [[1, -2.2], [11, -2.2], [1, 4.2], [11, 4.2]], shop: [-14, -4, 5, 8], sign: [19.4, 12.4] },
-  { canopy: [-5, 2.5, 13, 4.5], pumps: [[-13, 2.5], [-5, 2.5], [3, 2.5]], shop: [13, -8.6, 7, 4.6], sign: [-19.4, 12.4] },
+const STATION = [ // canopy, shop: middle and half sizes. pumps and sign: middle. All seen from the middle of the lot, v towards the road. way: do cars stand along u or along v?
+  { hw: 17, hd: 13, way: 'z', canopy: [0, 2.5, 11, 5.5], pumps: [[-6, 2.5], [0, 2.5], [6, 2.5]], shop: [0, -9, 7, 3], sign: [14.8, 10.8] },
+  { hw: 18, hd: 12, way: 'x', canopy: [4.5, 0.5, 9.5, 7], pumps: [[0.5, 3.7], [8.5, 3.7], [0.5, -2.9], [8.5, -2.9]], shop: [-12, -3.5, 4, 6], sign: [-15.6, 9.8] },
+  { hw: 13, hd: 11, way: 'z', canopy: [-1, 3, 7, 4.2], pumps: [[-4, 3], [3, 3]], shop: [0.5, -7.2, 5.5, 2.8], sign: [11, 9] },
 ];
+// Buildings come in a limited number of sizes, so that the same model can be drawn many times: width, depth, floors
+const SIZES = {
+  house: [[9, 8, 1], [10, 9, 1], [12, 11, 1], [10, 10, 2], [12, 9, 2], [13.5, 10, 2], [11, 9, 2], [9.5, 10, 2]], shop: [[12, 11, 1], [14, 10, 2], [18, 12, 2], [22, 12, 3], [16, 12, 3], [12, 12, 4], [10, 8, 1]],
+  block: [[16, 14, 4], [20, 14, 5], [24, 15, 6], [28, 16, 7], [18, 16, 9], [22, 14, 3]], hotel: [[28, 16, 7], [34, 17, 9], [42, 18, 12], [30, 20, 15]], office: [[20, 18, 5], [26, 20, 8], [32, 22, 7], [24, 24, 13], [34, 24, 16]],
+  tower: [[26, 24, 18], [28, 26, 24], [36, 28, 28], [26, 26, 34], [32, 28, 40], [30, 30, 50]], warehouse: [[28, 20, 1], [36, 24, 1], [46, 26, 1], [32, 18, 2]], tank: [[14, 14, 1], [18, 18, 1]], barn: [[14, 11, 1], [17, 12, 1]], crane: [[14, 11, 10]],
+};
 const OUT = 46, RAMP = 290; // how far from the highway a ramp meets the road, and how long it is
 // Roads end where they meet another one: ends reach a little too far and are cut
 const ROADS = [
@@ -373,8 +379,9 @@ export function createWorld(seed = 5) {
     if (far < 160 && x < 640 && z > -100 && (x < 0 || z > 900)) return 'beach';
     if (x > 760 && z > 640 && (z > 870 || x < 1080) && x < 1660) return 'harbour';
     if (u > -350 && u < 660 && v > -30 && v < 800) return 'downtown';
-    if (wild(x, z) > 0.5) return 'hills';
-    if (x > 1350 || z < -880) return 'country';
+    const w = 90 * noise(x / 210 + 20, z / 210); // no straight borders
+    if (wild(x + w, z + w) > 0.5) return 'hills';
+    if (x + w > 1350 || z + w < -880) return 'country';
     return 'homes';
   }
   for (const e of edges) if (!e.area) e.area = area(e.x[e.n >> 1], e.z[e.n >> 1]);
@@ -428,7 +435,7 @@ export function createWorld(seed = 5) {
     const sites = [];
     for (const e of edges) if (e.len > 110 && (e.kind === 'avenue' || e.kind === 'coast' || e.kind === 'country' || (e.kind === 'street' && e.area !== 'downtown')) && !(e.kind === 'country' && e.area === 'hills' && e.len < 250)) {
       let found = 0;
-      for (const f of [0.5, 0.35, 0.65, 0.22, 0.78]) { if (found > 1) break; for (const hand of hash(e.id, 5) & 1 ? [1, -1] : [-1, 1]) { const at = plot(e, e.len * f, hand, 21, 14); if (at) { sites.push({ at, e, far: reach(e, e.len * f) }); found++; break; } } }
+      for (const f of [0.5, 0.35, 0.65, 0.22, 0.78]) { if (found > 1) break; for (const hand of hash(e.id, 5) & 1 ? [1, -1] : [-1, 1]) { const layout = hash(e.id, 9) % 3, at = plot(e, e.len * f, hand, STATION[layout].hw, STATION[layout].hd); if (at) { sites.push({ at, e, layout, far: reach(e, e.len * f) }); found++; break; } } }
     }
     const least_ = new Float64Array(m).fill(Infinity), worth = { avenue: 1.12, coast: 1.05, country: 1, street: 0.9 };
     while (stations.length < 24) {
@@ -439,10 +446,10 @@ export function createWorld(seed = 5) {
         gain *= worth[c.e.kind]; if (gain > most) { most = gain; best = c; }
       }
       if (!best || (stations.length >= 14 && most < 1)) break;
-      const { at, e } = best, id = stations.length, layout = id % 3, plan = STATION[layout], put = (p) => ({ ...spot(at, p[0], p[1]), hw: p[2], hd: p[3] });
+      const { at, e, layout } = best, id = stations.length, plan = STATION[layout], put = (p) => ({ ...spot(at, p[0], p[1]), hw: p[2], hd: p[3] });
       for (let q = 0; q < m; q++) least_[q] = Math.min(least_[q], best.far[q]);
-      const s = { id, ...at, layout, brand: hash(id, 11) % 3, area: e.area, canopy: put(plan.canopy), pumps: plan.pumps.map((p) => spot(at, ...p)), shop: put(plan.shop), sign: spot(at, ...plan.sign), entrances: [-1, 1].map((k) => spot(at, 14 * k, 14)) };
-      stations.push(s); pads.push(s); for (const k of [-1, 1]) enter(e, at.side, at.s + 14 * k - 5, at.s + 14 * k + 5);
+      const s = { id, ...at, layout, brand: hash(id, 11) % 3, area: e.area, canopy: put(plan.canopy), pumps: plan.pumps.map((p) => spot(at, ...p)), shop: put(plan.shop), sign: spot(at, ...plan.sign), way: plan.way, entrances: [-1, 1].map((k) => spot(at, at.hw * 0.66 * k, at.hd)) };
+      stations.push(s); pads.push(s); for (const k of [-1, 1]) enter(e, at.side, at.s + at.hw * 0.66 * k - 4.2, at.s + at.hw * 0.66 * k + 4.2);
     }
     if (stations.length === 24) problems.push(['stations do not reach', [...least_].filter((d, q) => d > REACH && !(q & 1 && edges[q >> 1].oneway)).length]);
   }
@@ -465,7 +472,7 @@ export function createWorld(seed = 5) {
   for (const e of edges) {
     const lies = new Uint8Array(e.n);
     for (let i = 0; i < e.n; i++) lies[i] = (e.kind !== 'highway' && e.kind !== 'ramp') || e.y[i] - lie(e.x[i], e.z[i], fromSea(e.x[i], e.z[i])) < 3 ? 1 : 0;
-    for (let i = 0; i < e.n - 1; i++) stamp(e, i, i + 1, 45, lies[i] && lies[i + 1]);
+    for (let i = 0; i < e.n - 1; i++) stamp(e, i, i + 1, 60, lies[i] && lies[i + 1]);
     if (e.kind === 'country' || e.kind === 'highway' || e.kind === 'ramp') for (let i = 0; i < e.n - 1; i += 8) stamp(e, i, Math.min(e.n - 1, i + 8), 160, false);
   }
   const height = new Float32Array(N * N);
@@ -573,7 +580,9 @@ export function createWorld(seed = 5) {
     }
     return least_;
   };
-  const onPad = (x, z, more = 0) => { const p = padNear(x, z); return !!p && inPad(p, x, z, more); };
+  // On a flat place, or straight across the road from the driveway of the home, where nothing should stand in the way
+  const opposite = { ...home.start, turn: home.turn }, gone = spot(opposite, 0, 32);
+  const onPad = (x, z, extra = 0) => { const p = padNear(x, z); return (!!p && inPad(p, x, z, extra)) || (Math.hypot(x - gone.x, z - gone.z) < 40 + extra && fromPad({ ...gone, turn: home.turn, hw: 9, hd: 26 }, x, z) <= extra); };
   const box = (o, y0, y1, extra) => block({ x: o.x, z: o.z, turn: o.turn, box: true, hw: o.hw, hd: o.hd, r: Math.hypot(o.hw, o.hd), y0, y1, ...extra }, Math.hypot(o.hw, o.hd) + 1);
   // o is metres to the right of the middle of the road when looking along it
   const beside = (e, s, o) => { const p = along(e, s); return { x: p.x - p.tz * o, z: p.z + p.tx * o, y: p.y, tx: p.tx, tz: p.tz }; };
@@ -586,7 +595,7 @@ export function createWorld(seed = 5) {
   { const g = home.garage, t = 0.15; for (const [u, v, hw, hd] of [[-g.hw - t, 0, t, g.hd + t], [g.hw + t, 0, t, g.hd + t], [0, -g.hd - t, g.hw, t]]) box({ ...spot({ x: g.x, z: g.z, turn: home.turn }, u, v), turn: home.turn, hw, hd }, home.y - 1, home.y + 3.4, { home: true }); }
   for (const s of stations) {
     box({ ...s.shop, turn: s.turn }, s.y - 1, s.y + 4.5);
-    for (const p of s.pumps) box({ ...p, turn: s.turn, hw: 0.75, hd: 0.4 }, s.y - 1, s.y + 2);
+    for (const p of s.pumps) box({ ...p, turn: s.turn, hw: s.way === 'z' ? 0.62 : 1.9, hd: s.way === 'z' ? 1.9 : 0.62 }, s.y - 1, s.y + 2);
     block({ x: s.sign.x, z: s.sign.z, r: 0.35, y0: s.y - 1, y1: s.y + 8 }, 2);
   }
 
@@ -595,7 +604,7 @@ export function createWorld(seed = 5) {
   const aloft = (e, s) => { for (const b of e.bridge) if (s > b[0] && s < b[1]) return true; return false; };
   for (const e of edges) {
     const fast = e.kind === 'highway' || e.kind === 'ramp', bends = Math.max(1, Math.round(10 / e.step));
-    const seaside = e.kind === 'country' && Math.abs(fromSea(e.x[e.n >> 1], e.z[e.n >> 1]) - fromSea(e.x[1], e.z[1])) < 90 && fromSea(e.x[e.n >> 1], e.z[e.n >> 1]) < 260;
+    const seaside = e.kind === 'country' && (e.area === 'hills' || e.area === 'country') && Math.abs(fromSea(e.x[e.n >> 1], e.z[e.n >> 1]) - fromSea(e.x[1], e.z[1])) < 90 && fromSea(e.x[e.n >> 1], e.z[e.n >> 1]) < 260;
     for (const hand of [-1, 1]) {
       const off = (e.half + e.walk + 0.45) * hand; let list = [];
       const close = () => { if (list.length > 1) { rails.push(list); for (let i = 0; i < list.length - 1; i++) { const a = list[i], b = list[i + 1]; wall(a, b, 0.2, Math.min(a[2], b[2]) - 1, Math.max(a[2], b[2]) + 1); } } list = []; };
@@ -632,8 +641,8 @@ export function createWorld(seed = 5) {
     if (e.kind === 'highway') {
       for (const way of [1, -1]) { // before each exit
         const at = nodes[way > 0 ? e.b : e.a]; if (e.len < 260 || !at.edges.some((id) => edges[id].kind === 'ramp' && edges[id].a === at.id)) continue;
-        const s = way > 0 ? e.len - 110 : 110, p = beside(e, s, (e.half / 2) * way); arches.push({ x: p.x, z: p.z, y: p.y, turn: Math.atan2(-p.tx * way, -p.tz * way), edge: e.id, s });
-        const q = beside(e, s, (e.half + 1.1) * way); block({ x: q.x, z: q.z, r: 0.3, y0: p.y - 1, y1: p.y + 7 }, 3);
+        const s = way > 0 ? e.len - 110 : 110, p = along(e, s); arches.push({ x: p.x, z: p.z, y: p.y, width: 2 * e.half + 2.2, turn: Math.atan2(-p.tx * way, -p.tz * way), edge: e.id, s });
+        for (const o of [-1, 1]) { const q = beside(e, s, (e.half + 1.1) * o); block({ x: q.x, z: q.z, r: 0.3, y0: p.y - 1, y1: p.y + 7 }, 3); }
       }
       for (let s = 25; s < e.len - 10; s += 45) { const p = along(e, s); lamps.push({ x: p.x, z: p.z, y: p.y, turn: Math.atan2(p.tz, -p.tx), r: 0.12, twin: true, edge: e.id }); } // on the divider, with an arm to each side
     }
@@ -654,8 +663,8 @@ export function createWorld(seed = 5) {
   };
   const TYPES = { house: 0, shop: 3, block: 5, hotel: 6, office: 6, tower: 7, warehouse: 4, tank: 3, crane: 7, barn: 3 };
   const HIGH = (b) => (b.kind === 'house' ? b.floors * 3 + 3 : b.kind === 'warehouse' || b.kind === 'barn' ? 11 : b.kind === 'tank' ? 12 : b.kind === 'crane' ? 30 : b.floors * 3.6 + 2);
-  function build(kind, x, z, turn, w, d, floors, zone) {
-    const o = { kind, type: TYPES[kind] + (kind === 'house' ? buildings.length % 3 : 0), x, z, y: 0, turn, w, d, floors, area: zone, look: Math.floor(rand() * 4), r: Math.hypot(w, d) / 2, box: true, hw: w / 2, hd: d / 2 };
+  function build(kind, x, z, turn, w, d, floors, zone, look = 0) {
+    const o = { kind, type: TYPES[kind] + (kind === 'house' ? buildings.length % 3 : 0), x, z, y: 0, turn, w, d, floors, area: zone, look, r: Math.hypot(w, d) / 2, box: true, hw: w / 2, hd: d / 2 };
     if (fromSea(x, z) < (kind === 'crane' ? 8 : 30) || onPad(x, z, o.r) || (x > 580 && x < 840 && z > 560 && water(x, z) < o.r + 6)) return null;
     for (let j = cellOf(z - o.r - 2); j <= cellOf(z + o.r + 2); j++) for (let i = cellOf(x - o.r - 2); i <= cellOf(x + o.r + 2); i++) for (const q of solid[j * HN + i]) {
       if (q.kind && q.w ? meets(o, q, kind === 'house' ? 1.6 : 0.6) : !q.wall && Math.hypot(q.x - x, q.z - z) < q.r + o.r) return null;
@@ -674,27 +683,24 @@ export function createWorld(seed = 5) {
   }
   const between = (a, b) => a + rand() * (b - a), whole = (a, b) => Math.floor(between(a, b + 1)), pick = (list) => list[Math.floor(rand() * list.length)];
   const HEART = grid(230, 430), big = (e) => e.kind === 'avenue' || e.kind === 'coast';
-  // What gets built here: kind, width, depth, floors, room to the pavement
+  // What gets built here: kind, the smallest and largest entry of its SIZES, room to the pavement
   function plan(e, p, zone) {
     const wide = big(e), heart = 1 - smooth(90, 500, Math.hypot(p.x - HEART[0], p.z - HEART[1])), r = rand();
     if (e.kind === 'coast') {
       const sea = fromSea(p.x, p.z) < fromSea(e.x[e.n >> 1], e.z[e.n >> 1]);
-      if (sea) return r < 0.12 ? ['shop', between(9, 14), 8, 1, 3] : null; // small places on the beach
-      if (r < 0.5) return ['hotel', between(26, 44), between(15, 20), whole(6, 15), between(4, 9)];
-      return r < 0.75 ? ['block', between(15, 22), between(13, 16), whole(4, 9), 1.5] : ['shop', between(10, 18), between(10, 13), whole(1, 3), 1.2];
+      if (sea) return r < 0.12 ? ['shop', 6, 6, 3] : null; // small places on the beach
+      return r < 0.5 ? ['hotel', 0, 3, between(4, 9)] : r < 0.75 ? ['block', 0, 4, 1.5] : ['shop', 0, 5, 1.2];
     }
     if (zone === 'downtown') {
-      const rest = rand(); if (r < 0.6 * heart ** 0.7) return ['tower', between(24, 38), between(24, 32), whole(16 + 8 * heart, 26 + 26 * heart), 2];
-      if (rest < 0.25 + 0.35 * heart) return ['office', between(20, 36), between(18, 26), whole(6, 9 + 9 * heart), 1.2];
-      return rest < 0.7 + 0.1 * heart ? ['block', between(16, 28), between(14, 20), whole(4, 10), 1.2] : ['shop', between(12, 22), between(10, 14), whole(2, 4), 1.1];
+      const rest = rand();
+      if (r < 0.6 * heart ** 0.7) return ['tower', Math.floor(heart * 2.5), 2 + Math.floor(heart * 3.4), 2];
+      if (rest < 0.25 + 0.35 * heart) return ['office', 0, 2 + Math.round(heart * 2), 1.2];
+      return rest < 0.7 + 0.1 * heart ? ['block', 0, 5, 1.2] : ['shop', 0, 5, 1.1];
     }
-    if (zone === 'harbour') {
-      if (wide && r < 0.4) return ['shop', between(12, 18), between(11, 14), whole(1, 2), 2];
-      return r < 0.72 ? ['warehouse', between(26, 48), between(18, 28), whole(1, 2), between(4, 10)] : r < 0.86 ? ['office', between(16, 24), 14, whole(2, 4), 3] : ['tank', 0, 0, 1, 7];
-    }
-    if (zone === 'beach' || (zone === 'homes' && wide)) return r < 0.42 ? ['shop', between(12, 24), between(11, 15), whole(1, 3), 1.2] : r < 0.8 ? ['block', between(16, 32), between(13, 17), whole(3, 7), 1.5] : ['house', between(9, 13), between(8, 11), 2, 5];
-    if (zone === 'homes') return r < 0.03 ? ['shop', between(10, 14), 10, 2, 1.1] : r < 0.07 ? ['block', between(14, 20), 13, whole(3, 4), 3] : ['house', between(8.5, 13.5), between(8, 11), whole(1, 2), pick([3.5, 5, 6.8, 6.8, 9])];
-    return r < 0.55 ? ['house', between(9, 13), between(8, 11), whole(1, 2), between(6, 14)] : ['barn', between(13, 18), between(10, 13), 1, between(8, 16)];
+    if (zone === 'harbour') return wide && r < 0.4 ? ['shop', 0, 2, 2] : r < 0.72 ? ['warehouse', 0, 3, between(4, 10)] : r < 0.86 ? ['office', 0, 0, 3] : ['tank', 0, 1, 7];
+    if (zone === 'beach' || (zone === 'homes' && wide)) return r < 0.42 ? ['shop', 0, 5, 1.2] : r < 0.8 ? ['block', 0, 5, 1.5] : ['house', 3, 5, 5];
+    if (zone === 'homes') return r < 0.03 ? ['shop', 0, 1, 1.1] : r < 0.07 ? ['block', 5, 5, 3] : ['house', 0, 7, pick([3.5, 5, 6.8, 6.8, 9])];
+    return r < 0.55 ? ['house', 0, 7, between(6, 14)] : ['barn', 0, 1, between(8, 16)];
   }
   const parked = [], CARS = ['kei', 'sedan', 'hatch', 'suv', 'van', 'pickup', 'hatch', 'suv', 'kei', 'sedan'];
   function park(x, z, y, h, types = CARS) {
@@ -703,19 +709,19 @@ export function createWorld(seed = 5) {
     parked.push(o); box({ x, z, turn: h, hw: 0.95, hd: 2.35 }, y - 1, y + 1.5, { car: o });
     return o;
   }
-  const DENSE = { downtown: 1, beach: 0.9, homes: 0.45, harbour: 0.5, country: 0.12, hills: 0.05 };
+  const DENSE = { downtown: 1, beach: 0.9, homes: 0.42, harbour: 0.46, country: 0.12, hills: 0.05 };
   // Cranes along the quay
   for (let x = 860; x < 1640; x += 118) { let z = 1750; while (fromSea(x, z) < 15 && z > 1300) z -= 3; const g = [fromSea(x + 12, z) - fromSea(x - 12, z), fromSea(x, z + 12) - fromSea(x, z - 12)]; build('crane', x, z, Math.atan2(-g[0], -g[1]), 14, 11, 10, 'harbour'); }
   for (const e of [...edges].sort((a, b) => (b.lanes - a.lanes) || a.id - b.id)) {
     if (e.kind === 'highway' || e.kind === 'ramp') continue;
     for (const hand of [-1, 1]) for (let s = nodes[e.a].r + 4; s < e.len - nodes[e.b].r - 4;) {
       const p = beside(e, s, (e.half + 12) * hand), zone = area(p.x, p.z), d = DENSE[zone === 'sea' ? 'hills' : zone];
-      if (rand() > d || (zone === 'downtown' && rand() < 0.08)) { s += zone === 'country' || zone === 'hills' ? between(25, 60) : between(6, 16); continue; }
+      if (rand() > d || (zone === 'downtown' && rand() < 0.08)) { s += zone === 'country' || zone === 'hills' ? between(25, 60) : between(8, 24); continue; }
       const what = plan(e, p, zone); if (!what) { s += 20; continue; }
-      let [kind, w, dd, floors, back] = what; if (kind === 'tank') w = dd = between(13, 20);
+      const [kind, from, to, back] = what, id = Math.min(SIZES[kind].length - 1, whole(from, to)), [w, dd, floors] = SIZES[kind][id];
       const c = beside(e, s + w / 2, (e.half + e.walk + back + dd / 2) * hand), turn = toRoad(c, hand);
       if (s + w > e.len - nodes[e.b].r - 3) { s += 5; continue; }
-      const b = build(kind, c.x, c.z, turn, w, dd, floors, zone);
+      const b = build(kind, c.x, c.z, turn, w, dd, floors, zone, id + (rand() < 0.5 ? 3 : 0));
       if (!b) { s += 5; continue; }
       b.edge = e.id;
       if (back > 6 && back < 7 && kind === 'house' && rand() < 0.75) { const q = beside(e, s + w * pick([0.25, 0.75]), (e.half + e.walk + 3.4) * hand); if (!entrance(e, s, hand, 9)) park(q.x, q.z, land(q.x, q.z), turn + (rand() < 0.7 ? 0 : Math.PI)); }
@@ -777,13 +783,13 @@ export function createWorld(seed = 5) {
     if ((!c || c.d > 2.6) && room(p.x, p.z) > 1.8 && clear(p.x, p.z) > 2 && land(p.x, p.z) > 2 && !onPad(p.x, p.z, 2)) plant(land(p.x, p.z) > 32 || rand() < 0.15 ? 1 : fromSea(p.x, p.z) < 130 && p.z > -500 ? 2 : 0, p.x, p.z, 0.8 + rand() * 0.8);
   }
   // Woods in the hills, trees in gardens, parks and yards, palms on the beach
-  const LIKES = { hills: 1, country: 0.75, homes: 0.62, downtown: 0.5, beach: 0.16, harbour: 0.05, sea: 0 };
-  for (let i = 0; i < 60000 && trees.length < 8800; i++) {
+  const LIKES = { hills: 1, country: 0.8, homes: 0.34, downtown: 0.4, beach: 0.16, harbour: 0.05, sea: 0 };
+  for (let i = 0; i < 90000 && trees.length < 8800; i++) {
     const x = (rand() * 2 - 1) * 2020, z = (rand() * 2 - 1) * 1980, e = clear(x, z);
     if (e < 4) continue;
     const h = land(x, z); if (h < 1.6) continue;
     const zone = area(x, z), far = fromSea(x, z);
-    if (rand() > LIKES[zone] * (e > 120 && zone !== 'homes' ? 0.3 : 1) || e < (zone === 'homes' || zone === 'downtown' ? 5 : 7) || (e > 45 && zone === 'homes' && rand() < 0.5) || (z > 550 && x > 580 && x < 840 && water(x, z) < 10)) continue;
+    if (rand() > LIKES[zone] * (e > 120 && zone !== 'homes' ? 0.35 : 1) || e < (zone === 'homes' || zone === 'downtown' ? 5 : 7) || (e > 45 && zone === 'homes' && rand() < 0.5) || (z > 550 && x > 580 && x < 840 && water(x, z) < 10)) continue;
     if (Math.hypot(land(x + 4, z) - land(x - 4, z), land(x, z + 4) - land(x, z - 4)) / 8 > 0.75) continue;
     if ((zone === 'hills' || zone === 'country') && rand() > smooth(-0.3, 0.4, noise(x / 170 + 50, z / 170) + (h > 40 ? 0.15 : 0))) continue;
     if (room(x, z) < (zone === 'hills' ? 2.6 : 2.2) || onPad(x, z, 3)) continue;
@@ -799,7 +805,7 @@ export function createWorld(seed = 5) {
   }
 
   /* ---------- Small things. They use their own random numbers, so changes here leave the city as it is ---------- */
-  const more = random(seed + 977), fences = [], benches = [], bins = [], bollards = [], stops = [], boards = [], boats = [], buoys = [], bushes = [], billboards = [], poles = [];
+  const more = random(seed + 977), fences = [], benches = [], bins = [], bollards = [], stops = [], boards = [], boats = [], buoys = [], bushes = [], umbrellas = [], containers = [], billboards = [], poles = [];
   for (const e of edges) if (e.walk) {
     const a = nodes[e.a].r, b = nodes[e.b].r, back = e.walk - 0.35;
     if (e.lanes > 1 || e.id % 6 === 1) for (const hand of [-1, 1]) for (let s = a + 24; s < Math.min(e.len - b - 20, a + 70); s += 4) if (!entrance(e, s, hand, 8) && stand(stops, beside(e, s, (e.half + e.walk - 0.5) * hand), toRoad(beside(e, s, 1), hand), 1.75, 2.6, { edge: e.id }, { box: true, hw: 1.6, hd: 0.6 })) break;
@@ -876,10 +882,24 @@ export function createWorld(seed = 5) {
   const bush = (x, z, size) => { const c = road(x, z); if ((!c || c.d > size + c.edge.walk + 0.3) && land(x, z) > 3 && room(x, z) > size * 0.5 && !onPad(x, z, 1)) bushes.push({ x, z, y: land(x, z) - 0.1, turn: more() * 6.28, size }); };
   for (const b of buildings) if (b.kind === 'house' || b.kind === 'hotel') for (let k = 0; k < 2; k++) { const q = spot(b, (more() < 0.5 ? -1 : 1) * (b.hw + 0.7 + more()), (more() * 2 - 1) * b.hd); bush(q.x, q.z, 0.6 + more() * 0.5); }
   for (let i = 0; i < trees.length; i += 5) { const t = trees[i], a = more() * 6.28, d = 2 + more() * 4; if (t.kind !== 2 && clear(t.x, t.z) > 5) bush(t.x + Math.cos(a) * d, t.z + Math.sin(a) * d, 0.6 + more() * 0.8); }
+  // Umbrellas on the sand, in loose rows. Soft, like bushes
+  for (let i = 0; i < 1500 && umbrellas.length < 260; i++) {
+    const x = -1950 + more() * 2560, z = more() * 1450, far = fromSea(x, z);
+    if (far < 14 || far > 58 || area(x, z) !== 'beach' || noise(x / 120, z / 120 + 8) < -0.05 || room(x, z) < 2 || umbrellas.some((o) => Math.hypot(o.x - x, o.z - z) < 5)) continue;
+    umbrellas.push({ x, z, y: land(x, z), turn: more() * 6.28, look: Math.floor(more() * 5) });
+  }
+  // Stacks of containers in the harbour, all in line with the closest road
+  for (let i = 0; i < 1600 && containers.length < 110; i++) {
+    const x = 780 + more() * 860, z = 900 + more() * 760; if (area(x, z) !== 'harbour' || fromSea(x, z) < 14) continue;
+    const c = road(x, z, 3); if (!c || c.d < c.edge.walk + 9) continue;
+    const p = along(c.edge, c.s), turn = Math.atan2(p.tx, p.tz) + Math.PI / 2, o = { x, z, y: land(x, z), turn, hw: 6.1, hd: 1.25, r: 6.3, high: 1 + Math.floor(more() * 3), look: Math.floor(more() * 6) };
+    if ([-1, -0.5, 0, 0.5, 1].some((k) => { const q = spot(o, k * 6.1, 0), h = land(q.x, q.z), d = road(q.x, q.z); return room(q.x, q.z) < 1.9 || onPad(q.x, q.z, 3) || Math.abs(h - o.y) > 0.4 || (d && d.d < d.edge.walk + 3); })) continue;
+    containers.push(o); box(o, o.y - 1, o.y + 2.6 * o.high);
+  }
   // Out at sea, and boats at rest in the canal
   for (let i = 0; i < 26; i++) { const a = ((i + more() * 0.7) / 26) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let r = 1200; while (fromSea(r * c, r * s) > -150 && r < 2380) r += 20; r = Math.min(2330, r + more() * 250); if (land(r * c, r * s) < -4) boats.push({ kind: i % 3 === 2 ? 'motor' : 'sail', x: r * c, z: r * s, y: SEA, turn: more() * 6.28, size: 0.9 + more() * 0.4 }); }
   for (let i = 3; i < stream.n - 2; i += 2) { const p = { x: stream.x[i] - stream.tz[i] * 9, z: stream.z[i] + stream.tx[i] * 9 }, c = road(p.x, p.z); if ((!c || c.d > 8) && land(p.x, p.z) < -2.2) boats.push({ kind: i % 4 === 1 ? 'motor' : 'sail', x: p.x, z: p.z, y: SEA, turn: Math.atan2(-stream.tx[i], -stream.tz[i]), size: 0.8 }); }
   for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let r = 1200; while (land(r * c, r * s) > -5 && r < 2390) r += 6; if (r < 2390) buoys.push({ x: r * c, z: r * s, y: SEA, turn: more() * 6.28, size: 1, kind: i % 2 }); }
 
-  return { nodes, edges, road, along, laneAt, signalOf, height, away, land, clear, ground, solids, area, home, stations, start: home.start, buildings, trees, rocks, rails, dividers, pillars, arches, lamps, lights, signs, parked, poles, billboards, cans: [], fences, benches, bins, bollards, stops, boards, boats, buoys, bushes, problems };
+  return { nodes, edges, road, along, laneAt, signalOf, height, away, land, clear, ground, solids, area, home, stations, start: home.start, buildings, trees, rocks, rails, dividers, pillars, arches, lamps, lights, signs, parked, poles, billboards, cans: [], fences, benches, bins, bollards, stops, boards, boats, buoys, bushes, umbrellas, containers, problems };
 }
