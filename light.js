@@ -13,9 +13,23 @@ export const light = {
   farMap: { value: null },
   farMatrix: { value: new THREE.Matrix4() },
   farTexel: { value: 1 / 1024 },
+  // The light that street lamps, shop windows and neon throw on the city, painted once by lightCity() in city-models.js.
+  // rgb is the square root of the light, a the height of the ground. Until then it is black and changes nothing.
+  cityLamps: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) },
+  citySpan: { value: 1 / 4800 }, // 1 / metres that the picture covers, with 0, 0 in its middle
   roofLight: { value: new THREE.Color(0, 0, 0) },   // light from lamps right above the player's car. Only its own materials read it.
 };
 export const LIGHT_HEAD = 'uniform float night, wetness, rainfall, headOn; uniform vec3 headAt, headDir;\n';
+
+export const CITY_LOW = -10, CITY_TALL = 200; // heights that fit into the a of the picture, metres
+// Light of the city at a place in the world. It is strong near the ground and fades up the walls. Needs the uniform night.
+export const CITY_LIGHT = `
+uniform sampler2D cityLamps; uniform float citySpan;
+vec3 cityLight( vec3 at ) {
+  if ( night < 0.02 ) return vec3( 0.0 );
+  vec4 c = textureLod( cityLamps, at.xz * citySpan + 0.5, 0.0 );
+  return c.rgb * c.rgb * ( 1.15 * night * exp2( - max( 0.0, at.y - ${CITY_LOW}.0 - c.a * ${CITY_TALL}.0 - 0.8 ) * 0.13 ) );
+}`;
 
 // How much light the two headlights of the player throw on a point in the world. One formula for the pair:
 // two soft lobes side by side, a low beam that ends just under the horizon, and a weak wide spill.
@@ -28,12 +42,14 @@ vec3 headBeam( vec3 at ) {
   vec2 u = vec2( x - 0.62, x + 0.62 ) / z - vec2( 0.05, - 0.05 );
   float lobes = dot( exp( - u * u * 34.0 ), vec2( 1.0 ) ) + 0.28 * exp( - wide * wide * 2.5 );
   float shape = lobes * ( 0.05 + 0.95 * smoothstep( 0.05, - 0.035, v ) ) * ( 0.12 + 0.88 * smoothstep( - 0.42, - 0.03, v ) ) * smoothstep( 0.2, 2.0, z );
-  return vec3( 1.0, 0.92, 0.78 ) * ( headOn * shape * smoothstep( 120.0, 60.0, l ) / ( 1.0 + l * l / 1100.0 ) );
+  shape *= headOn * smoothstep( 120.0, 60.0, l ) / ( 1.0 + l * l / 1700.0 );
+  return vec3( 1.0, 0.94, 0.84 ) * shape / ( 1.0 + 1.1 * shape ); // the middle does not burn out, the edges stay
 }`;
 
 const TOOLS = `
 #include <shadowmap_pars_fragment>
 ${HEAD_BEAM}
+${CITY_LIGHT}
 #ifdef UNDER_LAMPS
 uniform vec3 roofLight;
 #endif
@@ -64,23 +80,30 @@ float sunShade( DirectionalLightShadow s, vec3 at, vec3 n ) {
 `;
 
 const PLAIN = 'getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )';
+// The moon behind rain clouds is so weak that nobody sees its shadows. Below the first number they are left out, and sky.js does not draw them.
+export const DIM = [0.1, 0.2];
 const LIGHTS = `
+vec3 cityHere = vec3( 0.0 );
 vec3 litNormal = normal * mat3( viewMatrix ), litAt = cameraPosition - vViewPosition * mat3( viewMatrix ); // both in the world
-${THREE.ShaderChunk.lights_fragment_begin.replace(PLAIN, 'sunShade( directionalLightShadow, litAt, litNormal )')}
+${THREE.ShaderChunk.lights_fragment_begin.replace(PLAIN, `( directLight.color.g > ${DIM[0]} ? mix( 1.0, sunShade( directionalLightShadow, litAt, litNormal ), smoothstep( ${DIM[0]}, ${DIM[1]}, directLight.color.g ) ) : 1.0 )`)}
 #if defined( RE_Direct )
 if ( headOn > 0.0 ) {
   directLight.color = headBeam( litAt );
   if ( directLight.color.r > 0.002 ) {
     // The lamps are low, so a flat road would hardly be lit. Light from a little higher up looks right.
     vec3 from = headAt + vec3( 0.0, 0.7 + 0.13 * distance( headAt, litAt ), 0.0 );
-    directLight.direction = normalize( ( viewMatrix * vec4( from - litAt, 0.0 ) ).xyz ); directLight.color *= 20.0; directLight.visible = true;
+    directLight.direction = normalize( ( viewMatrix * vec4( from - litAt, 0.0 ) ).xyz ); directLight.color *= mix( 11.0, 22.0, smoothstep( 5.0, 32.0, distance( headAt, litAt ) ) ); // less on what stands right in front
+     directLight.visible = true;
     RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   }
 }
 #endif
 #ifdef UNDER_LAMPS
+reflectedLight.indirectDiffuse += 0.4 * cityLight( litAt ) * diffuseColor.rgb * ( 0.5 + 0.5 * litNormal.y ); // the rest comes from roofLight
 reflectedLight.indirectDiffuse += roofLight * diffuseColor.rgb * ( 0.3 + 0.7 * smoothstep( - 0.2, 1.0, litNormal.y ) );
 reflectedLight.indirectSpecular += roofLight * 0.16 * pow( clamp( reflect( - normalize( vViewPosition * mat3( viewMatrix ) ), litNormal ).y, 0.0, 1.0 ), 6.0 );
+#else
+cityHere = cityLight( litAt ); reflectedLight.indirectDiffuse += cityHere * diffuseColor.rgb * ( 0.5 + 0.5 * litNormal.y );
 #endif
 // A mirror of the sun on smooth paint can be a thousand times too bright and burn out everything round it
 reflectedLight.directSpecular *= 7.0 / ( 7.0 + max( reflectedLight.directSpecular.r, max( reflectedLight.directSpecular.g, reflectedLight.directSpecular.b ) ) );

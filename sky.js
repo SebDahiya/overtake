@@ -1,7 +1,7 @@
 // Sky, clouds, sun, moon and rain, and the four times of day. The same sky colours are used for the dome, the sea,
 // the haze in the distance and the reflections on the car, so they always agree.
 import * as THREE from './vendor/three.min.js';
-import { light, HEAD_BEAM } from './light.js';
+import { light, HEAD_BEAM, DIM } from './light.js';
 import { skyTable, WIDE as AIR_W, TALL as AIR_H } from './atmosphere.js';
 
 const c = (r, g, b) => new THREE.Color(r, g, b);
@@ -10,9 +10,9 @@ const c = (r, g, b) => new THREE.Color(r, g, b);
 export const TIMES = {
   evening: {
     name: 'Evening', high: 17, round: 118, night: 0.1, air: [13, 11.5, 13.5], dust: 0.007,
-    sun: c(1.0, 0.63, 0.33), sunPower: 6.2, skyLight: c(0.56, 0.7, 1.0), groundLight: c(0.36, 0.33, 0.18), soft: 1.9,
+    sun: c(1.0, 0.63, 0.33), sunPower: 6.2, skyLight: c(0.56, 0.7, 1.0), groundLight: c(0.36, 0.33, 0.18), soft: 2.15,
     top: c(0.075, 0.2, 0.48), low: c(0.92, 0.6, 0.4), glow: c(1.5, 0.62, 0.2), cloudLit: c(1.45, 0.92, 0.6), cloudDark: c(0.44, 0.4, 0.5), haze: 1 / 1500,
-    exposure: 0.9, shadows: c(0.86, 0.98, 1.16), lights: c(1.06, 1.0, 0.9), lift: c(0.004, 0.006, 0.014), saturation: 1.12, contrast: 1.1, rays: 0.55, cloud: 0.5,
+    exposure: 0.94, shadows: c(0.86, 0.98, 1.16), lights: c(1.06, 1.0, 0.9), lift: c(0.004, 0.006, 0.014), saturation: 1.12, contrast: 1.1, rays: 0.55, cloud: 0.5,
   },
   noon: {
     name: 'Noon', high: 52, round: 140, night: 0, air: [8.5, 11.5, 15.5], dust: 0.004,
@@ -192,6 +192,7 @@ export function createSky(renderer, scene) {
   renderer.shadowMap.render = (lights, what, camera) => {
     const map = renderer.shadowMap;
     if (what !== scene || !lights.length || !map.enabled || (!map.autoUpdate && !map.needsUpdate)) return real(lights, what, camera);
+    if (sun.shadow.map && sun.intensity * sun.color.g < DIM[0] && (light.farMap.value || !light.farOn.value)) { wait = 0; return; } // too dark for shadows, light.js leaves them out
     if (light.farOn.value) { camera.getWorldDirection(face).setY(0).normalize(); place(sun, NEAR, spot.copy(camera.position).addScaledVector(face, NEAR.ahead)); }
     real(lights, what, camera);
     if (!light.farOn.value || (--wait > 0 && wasAt.distanceToSquared(camera.position) < 100)) return;

@@ -87,3 +87,11 @@ test('the whole city is built at once and draws only what is near, without new m
   assert.ok(most > 100 && most < 1500, `${most} models at most`); assert.equal(scene.children.length, meshes);
   city.showStation(world.stations[0], true); city.update(camera, 0.1, 1); city.showStation(null); city.update(camera, 0.1, 1);
 });
+test('the light of the city: bright under lamps, dark at sea, other colours in other places', async () => {
+  const { lightCity } = await import('../city-models.js'), { light } = await import('../light.js'), { createWorld } = await import('../world.js'), w = createWorld(), pools = { geometry: { instanceCount: 9 } };
+  const map = lightCity(w, pools), { data, width: n } = map.image, at = (x, z) => { const o = (Math.floor((z / 4800 + 0.5) * n) * n + Math.floor((x / 4800 + 0.5) * n)) * 4; return [...data.slice(o, o + 3)]; };
+  assert.equal(light.cityLamps.value, map); assert.equal(pools.geometry.instanceCount, 0); assert.deepEqual(at(-2350, 2350), [0, 0, 0]);
+  const mean = (area) => { const s = [0, 0, 0]; let k = 0; for (const l of w.lamps) if (w.edges[l.edge]?.area === area) { at(l.x, l.z).forEach((v, i) => { s[i] += v; }); k++; } return s.map((v) => v / k); };
+  const homes = mean('homes'), town = mean('downtown'), harbour = mean('harbour'); for (const m of [homes, town, harbour]) assert.ok(Math.max(...m) > 60, String(m));
+  assert.ok(homes[0] > homes[2] * 1.2 && harbour[0] > harbour[2] * 1.3 && town[2] > town[0], `${homes} / ${town} / ${harbour}`);
+});

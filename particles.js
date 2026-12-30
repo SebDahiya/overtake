@@ -4,15 +4,15 @@
 // because then they can read the depth and fade out softly where they touch the ground, a wall or a car.
 // Bright and hard things (sparks, leaves, flames) are one mesh in the main scene.
 import * as THREE from './vendor/three.min.js';
-import { HEAD_BEAM, light as shared } from './light.js';
+import { HEAD_BEAM, CITY_LIGHT, light as shared } from './light.js';
 
 const WORDS = 12; // numbers for each particle: place and birth, speed and life, kind, chance, size, ground
 // drag: how quickly the air stops it. pull: metres a second per second upwards. grow: how many sizes it gains.
 // loose: random speed sideways and up. life and size: least and most.
 const CLOUDS = {
-  smoke: { id: 0, tone: [0.9, 0.89, 0.88], thick: 0.27, drag: 1.5, pull: 0.75, grow: 3.4, loose: [1.3, 0.5], life: [1.5, 2.7], size: [0.38, 0.6] },
+  smoke: { id: 0, tone: [0.9, 0.89, 0.88], thick: 0.08, drag: 1.7, pull: 0.55, grow: 2.6, loose: [0.8, 0.45], life: [0.8, 1.7], size: [0.17, 0.32] },
   dust: { id: 1, tone: [0.6, 0.47, 0.31], thick: 0.46, drag: 1.7, pull: -0.25, grow: 3.2, loose: [1.5, 0.7], life: [0.9, 1.9], size: [0.35, 0.6] },
-  spray: { id: 2, tone: [0.85, 0.92, 1], thick: 0.3, drag: 1.9, pull: -5, grow: 2.6, loose: [0.9, 0.8], life: [0.45, 0.85], size: [0.28, 0.5] },
+  spray: { id: 2, tone: [0.85, 0.92, 1], thick: 0.13, drag: 1.7, pull: -4.4, grow: 2.7, loose: [0.7, 0.9], life: [0.35, 0.75], size: [0.14, 0.28] },
   exhaust: { id: 3, tone: [0.5, 0.5, 0.53], thick: 0.26, drag: 2.4, pull: 0.5, grow: 3, loose: [0.4, 0.2], life: [0.35, 0.7], size: [0.1, 0.16] },
 };
 const BITS = {
@@ -64,13 +64,13 @@ function lumps() {
 export function createParticles(scene, { light = shared, quality = null, sky = null, world = null, rand = Math.random } = {}) {
   const now = { value: 0 }, sunLight = { value: new THREE.Color(0.8, 0.75, 0.7) }, skyLight = { value: new THREE.Color(0.4, 0.45, 0.55) }, lowLight = { value: new THREE.Color(0.2, 0.2, 0.18) };
   const u = {
-    now, sunLight, skyLight, lowLight, headOn: light.headOn, headAt: light.headAt, headDir: light.headDir, tailOn: { value: 0 }, deep: { value: null }, px: { value: new THREE.Vector2() }, nearFar: { value: new THREE.Vector2(0.4, 5000) }, noise: { value: lumps() },
+    now, sunLight, skyLight, lowLight, headOn: light.headOn, headAt: light.headAt, headDir: light.headDir, night: light.night, cityLamps: light.cityLamps, citySpan: light.citySpan, tailOn: { value: 0 }, deep: { value: null }, px: { value: new THREE.Vector2() }, nearFar: { value: new THREE.Vector2(0.4, 5000) }, noise: { value: lumps() },
     sunView: { value: new THREE.Vector3(0, 1, 0) }, upView: { value: new THREE.Vector3(0, 1, 0) }, tone: { value: list(CLOUDS, (k) => new THREE.Vector4(...k.tone, k.thick)) }, ways: { value: list(CLOUDS, (k) => new THREE.Vector3(k.drag, k.pull, k.grow)) },
   };
   const soft = ring(384, new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: `${MOVE} uniform float headOn, tailOn; uniform vec3 headAt, headDir; uniform vec4 tone[ 4 ]; uniform vec3 ways[ 4 ];
-      varying vec2 vAt, vRoll; varying vec4 vPuff, vTone; varying vec3 vLamp; ${HEAD_BEAM}
+    vertexShader: `${MOVE} uniform float headOn, tailOn, night; uniform vec3 headAt, headDir; uniform vec4 tone[ 4 ]; uniform vec3 ways[ 4 ];
+      varying vec2 vAt, vRoll; varying vec4 vPuff, vTone; varying vec3 vLamp; ${HEAD_BEAM} ${CITY_LIGHT}
       void main() {
         float t = now - birth.w, k = t / max( flight.w, 0.001 ); int id = int( kind.x + 0.5 );
         if ( k < 0.0 || k >= 1.0 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); return; }
@@ -82,8 +82,10 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
         float turn = kind.y * 6.2832 + ( kind.y - 0.5 ) * 5.0 * ( 1.0 - exp( - 1.4 * t ) ); // rolls, and slows down
         vAt = position.xy; vRoll = vec2( cos( turn ), sin( turn ) ); vPuff = vec4( z, size, kind.y, t ); vTone = vec4( tone[ id ].rgb, tone[ id ].a * fade );
         vec3 back = p - headAt + headDir * 4.4; float l = dot( back, back );
-        vLamp = headBeam( p ) * 0.4 + vec3( 1.0, 0.07, 0.03 ) * tailOn / ( 1.0 + l * 0.55 );
-        eye.xy += position.xy * size; gl_Position = projectionMatrix * eye; }`,
+        vLamp = headBeam( p ) * 0.4 + cityLight( p ) * 0.32 + vec3( 1.0, 0.07, 0.03 ) * tailOn / ( 1.0 + l * 0.55 );
+        // Torn out along its way: the quicker it flies, the longer it is, also away from the eye
+        vec3 run = mat3( viewMatrix ) * flight.xyz; run *= min( 1.3, 0.16 * length( run ) ) / max( length( run ), 0.01 ); float lie = dot( position.xy, normalize( run.xy + vec2( 1e-4, 0.0 ) ) );
+        eye.xy += position.xy * size; eye.xyz += run * lie * size; eye.z = min( eye.z, - 0.45 ); gl_Position = projectionMatrix * eye; }`,
     fragmentShader: `uniform sampler2D deep, noise; uniform vec2 nearFar, px; uniform vec3 sunLight, skyLight, lowLight, sunView, upView; varying vec2 vAt, vRoll; varying vec4 vPuff, vTone; varying vec3 vLamp;
       void main() {
         float r = dot( vAt, vAt ); if ( r > 1.0 ) discard;
@@ -152,8 +154,8 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
       const wet = light.wetness.value, fx = -Math.sin(sim.h), fz = -Math.cos(sim.h), v = sim.speed, down = !sim.air && !(sim.wet > 0), w = sim.wheels;
       due.tail = sim.brake > 0 || sim.hand ? 1 : 0.3;
       const start = sim.gas > 0.5 && sim.ahead < 9 && sim.ahead > 0.2 ? 0.7 : 0, lock = (sim.hand || sim.brake > 0.5) && v > 8 ? 0.3 : 0, k = down ? Math.max(sim.slip, start, lock) : 0;
-      if (sim.onRoad) due.puffs += dt * (k > 0.1 ? k * 70 * (1 - 0.75 * wet) : 0); else if (down) due.dusty += dt * Math.min(46, v * 1.9);
-      while (due.puffs > 1) { due.puffs--; at(sim, soft, CLOUDS.smoke, rand() < 0.5 ? -0.8 : 0.8, -1.35, 0.22, 0.3, 1.2, 0.75 + 0.6 * k, rand() * dt); }
+      if (sim.onRoad) due.puffs += dt * (k > 0.1 ? k * 95 * (1 - 0.75 * wet) : 0); else if (down) due.dusty += dt * Math.min(46, v * 1.9);
+      while (due.puffs > 1) { due.puffs--; at(sim, soft, CLOUDS.smoke, rand() < 0.5 ? -0.8 : 0.8, -1.35, 0.22, 0.42, 1.2, 0.8 + 0.45 * k, rand() * dt); }
       while (due.dusty > 1) { due.dusty--; const g = w?.[2].surface === 'grass' && rand() < 0.35; at(sim, soft, CLOUDS.dust, rand() < 0.5 ? -0.8 : 0.8, -1.4, 0.2, 0.4, 1, (g ? 0.6 : 0.8) + v * 0.012, rand() * dt); }
       if (wet > 0.12 && down && sim.onRoad && v > 7) due.drops += dt * wet * Math.min(80, (v - 5) * 2.1);
       while (due.drops > 1) { due.drops--; at(sim, soft, CLOUDS.spray, (rand() < 0.5 ? -0.82 : 0.82) + some() * 0.3, rand() < 0.75 ? -1.5 : 1.2, 0.18, 0.55, 0, 0.8 + v * 0.014, rand() * dt); }
@@ -176,7 +178,7 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
     update(dt, camera) {
       now.value += dt;
       if (sky?.sun) { // the same light that falls on the road
-        sunLight.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * 0.3); skyLight.value.copy(sky.hemi.color).multiplyScalar(sky.hemi.intensity * (0.36 - 0.16 * light.night.value)); lowLight.value.copy(sky.hemi.groundColor).multiplyScalar(sky.hemi.intensity * 0.3).lerp(skyLight.value, 0.25);
+        sunLight.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * 0.3); skyLight.value.copy(sky.hemi.color).multiplyScalar(sky.hemi.intensity * (0.36 - 0.2 * light.night.value)); lowLight.value.copy(sky.hemi.groundColor).multiplyScalar(sky.hemi.intensity * 0.3).lerp(skyLight.value, 0.25);
       }
       u.tailOn.value = light.headOn.value * due.tail * (0.04 + 0.12 * light.night.value);
       soft.send(now.value); hard.send(now.value);
