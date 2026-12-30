@@ -148,7 +148,7 @@ export function createCity(world, { scene, material, sky, weak = false }) {
   group(lamps.filter((l) => !l.twin), [[single, 70], [farLamp(false), 800]]); group(lamps.filter((l) => l.twin), [[double, 70], [farLamp(true), 1100]]);
   const lights = world.lights ?? [], short = (o) => (world.edges[o.edge]?.half ?? 8) < 7;
   for (const [arm, list] of [[4, lights.filter(short)], [6, lights.filter((o) => !short(o))]]) group(list, [[trafficLight(arm, 0).geometry, 55], [trafficLight(arm, 1).geometry, 420]], { state: true, detail: false });
-  group(world.benches ?? [], [[kit(PUT.benches), 130]]); group(world.bins ?? [], [[kit(PUT.bins), 110]]); group(world.bollards ?? [], [[kit(PUT.bollards), 90]]); group(world.stops ?? [], [[kit(PUT.stops), 260]]);
+  group(world.benches ?? [], [[kit(PUT.benches), 90]]); group(world.bins ?? [], [[kit(PUT.bins), 110]]); group(world.bollards ?? [], [[kit(PUT.bollards), 90]]); group(world.stops ?? [], [[kit(PUT.stops), 260]]);
 
   /* ---------- Light on the ground at night ---------- */
   const seen = { fadeReach, ...light }, flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);

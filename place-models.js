@@ -35,7 +35,7 @@ const HEDGE = tones('#4b6b2c', '#587a30', '#446528'), WALL = tones('#b8ad9a', '#
 const mix = (a, b, t) => [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * t);
 export function border(pen, kind, a, b, tint, ends = 3) {
   if (kind === 'hedge') { const h = 1 + 0.18 * chance(a[0], a[2]); pen.at(HEDGE[floor(tint * 2.99)], S.foliage); sweep(pen, [[0.36, -0.5], [0.44, 0.55], [0.3, h], [-0.3, h], [-0.44, 0.55], [-0.36, -0.5]], a, b, 0.72, ends); }
-  else if (kind === 'lowwall') { pen.at(WALL[floor(tint * 2.99)], S.stone); sweep(pen, [[0.16, -0.6], [0.16, 0.5]], a, b); sweep(pen, [[-0.16, 0.5], [-0.16, -0.6]], a, b); if (ends) sweep(pen, [[0.16, -0.6], [0.16, 0.5], [-0.16, 0.5], [-0.16, -0.6]], a, b, 0.72, ends); pen.at(CAP, S.stone); sweep(pen, [[0.21, 0.48], [0.21, 0.6], [-0.21, 0.6], [-0.21, 0.48]], a, b, 1, ends); }
+  else if (kind === 'lowwall') { pen.at(WALL[floor(tint * 2.99)], S.stone); sweep(pen, [[0.19, -0.6], [0.19, 0.6], [-0.19, 0.6], [-0.19, -0.6]], a, b, 0.72, ends); }
   else { // white boards between posts
     pen.at(WHITE, S.bark); for (const y of [0.32, 0.82]) sweep(pen, [[0.03, y], [0.03, y + 0.2], [-0.03, y + 0.2], [-0.03, y]], a, b, 1, 0);
     const l = hypot(b[0] - a[0], b[2] - a[2]), t = 0.12 / l; sweep(pen, [[0.07, -0.5], [0.07, 1.16], [-0.07, 1.16], [-0.07, -0.5]], a, mix(a, b, t), 1); if (ends & 2) sweep(pen, [[0.07, -0.5], [0.07, 1.16], [-0.07, 1.16], [-0.07, -0.5]], mix(a, b, 1 - t), b, 1);

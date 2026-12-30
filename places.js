@@ -69,8 +69,9 @@ function border(k, o, kind, [u0, v0], [u1, v1], { high = 1.1, thick = 0.25, hole
   for (let i = 0; i <= n; i++) {
     const u = mix(u0, u1, i / n), v = mix(v0, v1, i / n), p = k.spot(o, u, v), last = list.at(-1), y = k.land(p.x, p.z);
     const good = (x, z) => { if (hypot(x - k.gone.x, z - k.gone.z) < 27) return false; const r = k.clear(x, z) < 14 ? k.road(x, z, 1) : null; return !(r && r.d < r.edge.walk + 0.35) && !k.taken(x, z, 0.35) && !k.onPad(x, z, 1.2) && k.fromSea(x, z) > 20 && k.room(x, z) > free; };
-    if (!good(p.x, p.z) || holes.some(([a, b, r]) => hypot(a - u, b - v) < r)) { close(); continue; }
-    if (last && !good((last[0] + p.x) / 2, (last[2] + p.z) / 2)) close();
+    const inHole = (t) => { const x = mix(u0, u1, t), y = mix(v0, v1, t); return holes.some(([a, b, r]) => hypot(a - x, b - y) < r); };
+    if (!good(p.x, p.z) || inHole(i / n)) { close(); continue; }
+    if (last && (!good((last[0] + p.x) / 2, (last[2] + p.z) / 2) || inHole((i - 0.5) / n))) close();
     list.push([p.x, y, p.z]);
   }
   close();
