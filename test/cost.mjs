@@ -2,7 +2,8 @@
 // node test/cost.mjs [places] [parts]    without a word it does both
 // It first measures the same picture four times and stops when the times differ too much, because then
 // another program is using the graphics card or the laptop is slowing itself down. FORCE=1 goes on anyway.
-// Every part is compared in the order normal, changed, changed, normal, so a slow drift cancels out.
+// Every part is switched on and off six times in turn and timed by the graphics card itself. "saves" is the middle
+// result in milliseconds and "between" leaves out the best and the worst pair. If that range crosses 0, it is noise.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -56,10 +57,14 @@ try {
     };
     const inst = () => g.scene.children.filter((o) => o.isInstancedMesh);
     const samples = (n) => { post.main.samples = n; post.main.dispose(); }, usual = post.main.samples;
+    const now = [post.main.texture.format, post.main.texture.type], format = (old) => { [post.main.texture.format, post.main.texture.type] = old ? [g.THREE.RGBAFormat, g.THREE.HalfFloatType] : now; post.main.dispose(); };
+    const smooth = (n) => (post.smoothing ? post.smoothing(n) : samples(n ?? usual));
     const PARTS = {
       same: [() => {}, () => {}], // nothing changed: shows how far the numbers can be trusted
       noEdgeSmoothing: [() => samples(0), () => samples(usual)],
+      smoothingInFinalPass: [() => smooth(0), () => smooth(null)],
       fourTimesSmoothing: [() => samples(4), () => samples(usual)],
+      sixteenBitColour: [() => format(true), () => format(false)],
       noShadowPass: [() => { renderer.shadowMap.autoUpdate = false; }, () => { renderer.shadowMap.autoUpdate = true; }],
       noGrass: [() => { scenery.grass.visible = false; }, () => { scenery.grass.visible = true; }],
       scale85: [() => post.size(1632, 775, 1.25), () => post.size(1920, 912, 1.25)],
@@ -68,7 +73,7 @@ try {
       parts: Object.keys(PARTS), usual,
       async warm() { const end = performance.now() + 4000; while (performance.now() < end) for (const p in PLACES) { go(p); await block(12); } },
       async steady() { // spread: slowest against fastest of four equal blocks, in percent
-        const ms = []; for (let k = 0; k < 4; k++) { go('town'); ms.push(middle((await block(30)).wall)); }
+        const ms = []; for (let k = 0; k < 4; k++) { go('town'); const b = await block(30); ms.push(middle(b.gpu.length ? b.gpu : b.wall)); }
         return { town: ms.map((v) => +v.toFixed(1)), spread: Math.round((Math.max(...ms) / Math.min(...ms) - 1) * 100) };
       },
       async place(name) {
@@ -78,9 +83,15 @@ try {
         return { wall: f(middle(a.wall)), wall90: f(middle(a.wall, 0.9)), gpu: a.gpu.length ? f(middle(a.gpu)) : null, cpu: f(middle(a.cpu)), calls: i.calls, triangles: i.triangles };
       },
       async part(name) {
-        const [change, undo] = PARTS[name], base = [], with_ = [];
-        for (const changed of [false, true, true, false]) { if (changed) change(); go('town'); (changed ? with_ : base).push(middle((await block(30)).wall)); if (changed) undo(); }
-        return { saves: +((base[0] + base[1] - with_[0] - with_[1]) / 2).toFixed(1), drift: +Math.abs(base[0] - base[1]).toFixed(1), normal: +((base[0] + base[1]) / 2).toFixed(1) };
+        const [change, undo] = PARTS[name], pairs = [], both = { normal: [], changed: [] };
+        go('town');
+        for (let k = 0; k < 6; k++) { // normal first, then changed first, and so on
+          const t = {};
+          for (const changed of k % 2 ? [true, false] : [false, true]) { if (changed) change(); const b = await block(20); t[changed] = middle(b.gpu.length ? b.gpu : b.wall); both[changed ? 'changed' : 'normal'].push(t[changed]); if (changed) undo(); }
+          pairs.push(t.false - t.true);
+        }
+        const f = (v) => +v.toFixed(1), sorted = [...pairs].sort((a, b) => a - b);
+        return { saves: f((sorted[2] + sorted[3]) / 2), between: [f(sorted[1]), f(sorted[4])], normal: f(middle(both.normal)), changed: f(middle(both.changed)) };
       },
     };
   });
@@ -88,7 +99,7 @@ try {
   await page.evaluate(() => __cost.warm());
   const check = await page.evaluate(() => __cost.steady()), steady = check.spread <= 10;
   console.log({ steady, ...check });
-  if (!steady) { process.exitCode = 1; console.log('These times cannot be trusted. Close other programs that use the graphics card, such as browser tabs with video or 3D, and try again.'); }
+  if (!steady) { if (!process.env.FORCE) process.exitCode = 1; console.log('These times cannot be trusted. Close other programs that use the graphics card, such as browser tabs with video or 3D, and try again.'); }
   if (steady || process.env.FORCE) {
   if (on('places')) for (const p of ['coast', 'town', 'hills']) console.log(p, await page.evaluate((n) => __cost.place(n), p));
   if (on('parts')) for (const p of await page.evaluate(() => __cost.parts)) console.log(p, await page.evaluate((n) => __cost.part(n), p));
