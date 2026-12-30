@@ -379,8 +379,7 @@ const TAXI = {
   ...SALOON, h: 1.48, rim: { rim: 0.6, steel: true, colour: GREY },
   face(k) {
     const { o, both, angleAt, level } = k; SALOON.face(k);
-    both(angleAt(0.96), angleAt(-0.86), 0.68, 0.84, YELLOW, 0.004, 6); // the band runs over the doors and round the tail
-    both(angleAt(1.76), angleAt(2.06), 0.68, 0.8, YELLOW, 0.004, 3); both(angleAt(-1.74), angleAt(-1.98), 0.68, 0.84, YELLOW, 0.004, 3);
+    both(angleAt(1.7), angleAt(-1.95), 0.7, 0.82, YELLOW, 0.007, 6); // the band runs just above the arches
     const near = level === 0; if (level < 2) o.box(0, 1.475, -0.3, 0.44, 0.03, 0.14, BLACK);
     o.pebble(0, 1.55, -0.3, 0.52, 0.15, 0.17, LIT, 5, near ? 10 : 6, near ? 6 : 3);
   },
@@ -451,7 +450,7 @@ const KEI = {
     tailLamp(k, Y(0.72), Z(-0.93), slope(0.58, 0.58), slope(0.9, 0.9), { style: 'upright' });
     plate(k, false, 0.5, 0.3); plate(k, true, 0.64, 0.3); sheet(Y(0.86), backwards(Y(0.86)), 0.19, 0.3, SILL, 0.005, 9); bootGap(k, 0.44, 0.44);
     if (near) both(Y(0.88), Y(0.7), 0.36, 0.39, RED, 0.006, 3);
-    spoilerLip(k, 0.5, 0.02);
+    spoilerLip(k, 0.5, 0.0, 0.18);
   },
 };
 const VAN = {
@@ -467,7 +466,7 @@ const VAN = {
     tailLamp(k, Y(0.74), Z(-0.87), slope(0.72, 0.72), slope(1.08, 1.08), { style: 'upright' });
     plate(k, false, 0.52); plate(k, true, 0.78, 0.26); sheet(Y(0.92), backwards(Y(0.92)), 0.26, 0.46, SILL, 0.008, 9); bootGap(k, 0.52, 0.52);
     if (near) { both(Y(0.88), Y(0.72), 0.48, 0.51, RED, 0.008, 3); for (const s of [-1, 1]) sheet(s * k.angleAt(0.2), s * k.angleAt(-2.05), 1.0, 1.02, DARK, 0.002, 6); }
-    spoilerLip(k, 0.62, 0.02);
+    spoilerLip(k, 0.62, 0.0, 0.18);
   },
 };
 // The one for work: no windows behind the front doors
@@ -483,7 +482,6 @@ const PANEL = {
       sheet(PI - 0.006, PI + 0.006, 0.52, 1.1, DARK, 0.003, 2);
       const back = (x0, x1, y0, y1, m, lift) => { const F = (x, v) => { const a = byX(abs(x), 6.6, true), p = cabin(x < 0 ? 2 * PI - a : a, v); return [p[0], p[1], p[2]]; }; o.grid(F, 4, 3, (i, j) => [lerp(x0, x1, i / 3), lerp(y0, y1, j / 2)], () => m, 1, lift); };
       back(-0.006, 0.006, 0.02, 0.96, DARK, 0.004); for (const s of [-1, 1]) back(s > 0 ? 0.08 : -0.66, s > 0 ? 0.66 : -0.08, 0.24, 0.8, GLASS, 0.006);
-      if (near) for (const s of [-1, 1]) for (const y of [0.62, 1.0]) o.box(s * 0.86, y, -2.44, 0.05, 0.07, 0.04, GREY);
       if (near) o.box(0.09, 0.92, -2.45, 0.05, 0.16, 0.03, BLACK);
     }
   },
@@ -509,11 +507,11 @@ function turned(q) {
   for (const v of [q.pos, q.nor]) for (let i = 0; i < v.length; i += 3) { const x = v[i]; v[i] = -v[i + 2]; v[i + 2] = x; }
   return q;
 }
-function spoilerLip({ o, level, cabin }, wide, up) { // over the back window
+function spoilerLip({ o, level, cabin }, wide, up, long = 0.26) { // over the back window
   if (level === 2) return;
   const p = cabin(PI, 1), y = p[1] + 0.05 + up, z = p[2];
-  o.pebble(0, y, -(z + 0.03), wide * 2, 0.04, 0.26, PAINT, 5, 10, 4);
-  o.box(0, y - 0.028, -(z + 0.12), 0.3, 0.012, 0.02, STOPS);
+  o.pebble(0, y, -(z + long / 2 - 0.1), wide * 2, 0.04, long, PAINT, 5, 10, 4);
+  o.box(0, y - 0.028, -(z + long - 0.14), 0.3, 0.012, 0.02, STOPS);
 }
 
 /* ---------- The bus ---------- */
@@ -572,7 +570,6 @@ function bus(spec, level) {
   sheet(-0.96, 0.96, 0.36, 0.68, SILL, 0.02, true); if (level < 2) sheet(-0.21, 0.21, 0.5, 0.62, PLATE, 0.028, true, 3);
   if (near) { // posts of the doors, mirrors
     for (const [a, b] of doors) for (const f of [a, (a + b) / 2, b]) o.box(1.232, 1.42, f, 0.03, 1.86, 0.05, BLACK);
-    for (const s of [-1, 1]) for (const y of [0.92]) o.box(s * 1.252, y, -0.62 + (s > 0 ? -0.6 : 0), 0.008, 0.03, s > 0 ? 2.2 : 3.3, SEAM);
   }
   if (level < 2) for (const s of [-1, 1]) { o.pebble(s * 1.34, 2.1, 5.2, 0.15, 0.42, 0.13, BLACK, 4, near ? 10 : 6, near ? 6 : 3); if (near) o.limb([s * 1.02, 2.5, 4.95], [s * 1.34, 2.3, 5.2], 0.02, 0.02, BLACK, 5); }
   if (level === 2) for (const f of spec.wheels) for (const s of [-1, 1]) { const q = new Shape(); q.lathe([[-0.16, r, TYRE], [0.12, r, TYRE], [0.12, r * 0.6, GREY], [0.06, 0]], 8); o.put(q, s * 1.09, r, f, s < 0); }
@@ -591,7 +588,7 @@ function scooter(spec, level) {
   o.box(0, 0.33, 0.14, 0.34, 0.09, 0.6, m.B); blob(0, 0.56, -0.42, 0.36, 0.44, 0.86, m.P, 3); blob(0, 0.8, -0.36, 0.31, 0.13, 0.76, m.B, 3.4);
   limb([0.13, 0.3, -0.55], [0.13, 0.42, -0.9], 0.045, 0.05, level < 3 ? GREY : PAINT); blob(0, 0.36, -0.42, 0.2, 0.22, 0.44, m.B);
   if (level < 3) {
-    blob(0, 0.98, 0.52, 0.19, 0.13, 0.12, BULB); blob(0, 0.7, -0.84, 0.2, 0.09, 0.08, TAILS); blob(0, 0.63, -0.85, 0.13, 0.05, 0.06, STOPS);
+    blob(0, 0.98, 0.53, 0.2, 0.14, 0.13, BULB); blob(0, 0.7, -0.84, 0.2, 0.09, 0.08, TAILS); blob(0, 0.63, -0.85, 0.13, 0.05, 0.06, STOPS);
     if (level < 2) for (const s of [-1, 1]) { blob(s * 0.17, 0.68, -0.8, 0.09, 0.07, 0.07, AMBER); blob(s * 0.19, 0.86, 0.5, 0.08, 0.07, 0.07, AMBER); }
     if (level < 2) { o.box(0, 0.5, -0.9, 0.17, 0.14, 0.012, PLATE); limb([0, 0.6, -0.8], [0, 0.46, -0.93], 0.03, 0.03, BLACK); }
     limb([-0.33, 1.04, 0.36], [0.33, 1.04, 0.36], 0.018, 0.018, BLACK);
@@ -763,7 +760,7 @@ const PIECES = 640, SHADOWS = 160, FLASH = 1.5; // the most at the same time, an
 export function createTraffic(scene, { envMap = null } = {}) {
   const look = new Float32Array(PIECES * 8), data = new THREE.DataTexture(look, 2, PIECES, THREE.RGBAFormat, THREE.FloatType); // red, green, blue, brakes; blinker, lamps, 0, 0
   data.needsUpdate = true;
-  const material = carMaterial(envMap, data), hidden = shadowOnly();
+  const material = carMaterial(envMap, data), hidden = shadowOnly(); material.userData.look = look;
   const batch = (list, most, m) => {
     const points = list.reduce((n, g) => n + g.attributes.position.count, 0), corners = list.reduce((n, g) => n + g.index.count, 0), o = new THREE.BatchedMesh(most, points, corners, m);
     o.frustumCulled = o.perObjectFrustumCulled = o.sortObjects = o.matrixAutoUpdate = false;
