@@ -259,6 +259,45 @@ function makeMaterial(name, old, envMap) {
   return plain(new THREE.MeshStandardMaterial({ color: old.color, metalness: Math.min(0.6, old.metalness ?? 0), roughness: Math.max(0.3, old.roughness ?? 0.6), envMap }));
 }
 
+// The cars made by tools/build-car.py name their materials "kind~number".
+const KINDS = {
+  paint: { ...FINISH.paint, metalness: 0.3 }, glass: FINISH.window, lens: FINISH.glass,
+  gloss: { roughness: 0.32, metalness: 0.15, envMapIntensity: 0.9 }, chrome: { metalness: 1, roughness: 0.14, envMapIntensity: 1.4 }, rim: { metalness: 0.75, roughness: 0.4, envMapIntensity: 0.8 },
+  caliper: { metalness: 0.1, roughness: 0.4 }, badge: { roughness: 0.3, metalness: 0.2 }, rubber: { roughness: 0.85, envMapIntensity: 0.45 }, part: { roughness: 0.55, metalness: 0.1, envMapIntensity: 0.8 },
+  lamp: { roughness: 0.16, metalness: 0.2, envMapIntensity: 1.2, emissive: '#ffffff', emissiveIntensity: 0.25 }, tail: { roughness: 0.22, metalness: 0.1, emissive: '#ff1408', emissiveIntensity: 0.4 },
+  decal: { roughness: 0.4, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 },
+};
+// The bodies are thin shells, so anything seen from its inner side (wheel arches, small gaps) is drawn dark
+// lift: metres that black trim is moved outwards, so the paint under it does not poke through
+function darkInside(material, lift = 0) {
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, r) => { before.call(material, shader, r); if (lift) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normal * ${lift.toFixed(4)};`); shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb *= 0.04;'); };
+  material.customProgramCacheKey = () => key + ' dark inside ' + lift;
+  return material;
+}
+export function finishModel(car, envMap, { lift = 0 } = {}) {
+  const made = {}, wheels = [], front = [];
+  car.traverse((o) => {
+    if (o.name.startsWith('wheel_') && !o.parent.name.startsWith('wheel_')) wheels.push(o);
+    if (!o.isMesh) return;
+    const old = o.material, kind = old.name.split('~')[0], { kind: detail, ...look } = KINDS[kind] ?? KINDS.part;
+    o.castShadow = kind !== 'decal' && kind !== 'lens'; o.receiveShadow = kind !== 'lens';
+    if (made[old.name]) { o.material = made[old.name]; return; }
+    const own = kind !== 'glass' && kind !== 'lens';
+    const m = new THREE[look.clearcoat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial']({ ...look, ...(own ? { color: old.color, map: old.map } : {}), envMap, side: THREE.DoubleSide });
+    if (kind === 'lamp' || kind === 'tail') m.emissiveMap = old.map;
+    if (m.map) m.map.anisotropy = 4;
+    o.material = made[old.name] = Object.assign(darkInside(detail ? detailed(m, detail) : plain(m), kind === 'part' ? lift : 0), { name: old.name });
+  });
+  // The front wheels hang in a hub that steers, and spin inside it
+  for (const w of wheels) {
+    const size = new THREE.Box3().setFromObject(w); w.userData.radius = (size.max.y - size.min.y) / 2;
+    if (!w.name.includes('front')) continue;
+    const hub = new THREE.Group(); hub.position.copy(w.position); w.position.set(0, 0, 0); w.parent.add(hub); hub.add(w); front.push({ hub, spin: w });
+  }
+  return { wheels, front, tail: Object.values(made).filter((m) => m.name.startsWith('tail')), headLamps: Object.values(made).filter((m) => m.name.startsWith('lamp')), materials: Object.values(made) };
+}
+
 /* ---------- A simple shape for the shadow ---------- */
 // The car is cut across at some places. From the middle of each cut, rays go out all round to the outermost point,
 // and the shape is drawn a little inside that. The wheels are plain discs. Everything is closed.

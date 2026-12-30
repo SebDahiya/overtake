@@ -584,9 +584,10 @@ export function createTraffic(scene, { envMap = null } = {}) {
       for (const o of all) o.count = 0;
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       for (const c of cars) {
+        if (!CAST[c.type]) continue; // drawn by main.js from a loaded model
         let k = known.get(c);
         if (!k) { // which car it is and its colour follow from the id, so they never change
-          const list = CAST[c.type] ?? CAST.sedan, f = fleet[list[c.id % list.length]];
+          const list = CAST[c.type], f = fleet[list[c.id % list.length]];
           known.set(c, (k = { f, paint: f.paints[((c.id * 7) >> 1) % f.paints.length], spin: c.id, stop: 0 }));
         }
         const { f } = k, v = c.loose ? -sin(c.h) * c.vx - cos(c.h) * c.vz : c.v;

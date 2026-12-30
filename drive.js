@@ -1,16 +1,23 @@
 // The rules: how the car drives, what the traffic does, fuel and points. No drawing in here.
 // Heading 0 looks along -z. Forward is (-sin h, -cos h), right is (cos h, -sin h).
 import { clamp, smooth, bed, HALF } from './world.js';
+import { CARS as GARAGE } from './cars.js';
 
-export const TOP = 74, CARS = 42;
+export const CARS = 42;
 export const KINDS = {
+  fortuner: { l: 4.8, v: 1 }, scorpio: { l: 4.7, v: 1.03 }, xuv700: { l: 4.7, v: 1.06 }, purosangue: { l: 5, v: 1.15 }, '812comp': { l: 4.7, v: 1.22 }, '599xx': { l: 4.7, v: 1.25 },
   sedan: { l: 4.8, v: 1 }, coupe: { l: 4.4, v: 1.12 }, muscle: { l: 4.6, v: 1.2 }, truck: { l: 7.4, v: 0.85 },
 };
-const PICK = ['sedan', 'sedan', 'coupe', 'sedan', 'coupe', 'muscle', 'truck'];
+const PICK = ['fortuner', 'scorpio', 'xuv700', 'fortuner', 'scorpio', 'xuv700', 'purosangue', '812comp', 'truck', 'sedan', 'coupe', 'sedan', 'coupe', 'truck', '599xx'];
 const toward = (v, t, d) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
 const TRIM = 11; // traffic leaves its lane this far from a crossing and turns
 
 /* ---------- Numbers of the car. Forces are per kilogram, so they read as m/s² ---------- */
+// These are the numbers of the Porsche. The other cars in cars.js are worked out from them by comparing the two entries.
+function numbers(c) {
+  const p = GARAGE.porsche, fast = c.top / p.top, strong = c.pull / p.pull, power = strong * fast;
+  return { fast, pull: strong, power, drag: power / fast ** 3, brake: (12 + c.turn * 0.7) / (12 + p.turn * 0.7), road: c.turn / p.turn, off: c.offTurn / p.offTurn, thick: p.offTop / c.offTop };
+}
 const G = 9.81, FRONT = 1.3, REAR = 1.15, BASE = FRONT + REAR, TRACK = 0.8; // centre of mass to each axle, and to each side
 const TALL = 0.5, INERTIA = 1.6; // height of the mass, and how hard the car is to turn
 const STIFF = 11, SHAPE = 1.4, PEAK = Math.tan(Math.PI / 2 / SHAPE) / STIFF; // tyre curve, and the slip angle with the most grip
@@ -30,12 +37,13 @@ const tyre = (a) => Math.sin(SHAPE * Math.atan(STIFF * a));
 export function createDrive(world, rand = Math.random) {
   const wheel = () => ({ spin: 0, travel: 0, load: 1, slip: 0, surface: 'road' });
   const s = {
-    phase: 'ready', x: 0, z: 0, y: 0, h: 0, vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, ahead: 0, side: 0, speed: 0,
+    phase: 'ready', car: GARAGE.porsche, x: 0, z: 0, y: 0, h: 0, vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, ahead: 0, side: 0, speed: 0,
     pitch: 0, roll: 0, air: 0, onRoad: true, slip: 0, gas: 0, brake: 0, hand: false,
     fuel: 100, score: 0, distance: 0, passed: 0, wet: 0, drift: 0, hurt: 0, cars: [], events: [], can: null, id: 0,
     assists: { abs: true, traction: true, stability: true, drift: true }, sensitivity: 1, grip: 1,
     wheels: [wheel(), wheel(), wheel(), wheel()], // front left, front right, rear left, rear right
   };
+  let own = numbers(s.car), owner = s.car;
   const say = (type, more = {}) => s.events.push({ type, ...more });
 
   const rest = { // everything the car carries from one moment to the next
@@ -179,7 +187,7 @@ export function createDrive(world, rand = Math.random) {
   }
   function contacts() {
     const R = 0.98;
-    for (const at of [1.3, -1.3]) {
+    for (const at of [s.car.nose, -s.car.nose]) {
       let px = s.x - Math.sin(s.h) * at, pz = s.z - Math.cos(s.h) * at;
       for (const o of world.solids(px, pz)) {
         let nx, nz, deep;
@@ -255,11 +263,11 @@ export function createDrive(world, rand = Math.random) {
     else if (s.gear < 1) s.gear = 1;
     s.eager += (gas - s.eager) * (1 - Math.exp(-1.2 * dt)); // the last seconds of gas decide when to change up, so tapping it does not hunt
     if (s.gear > 0 && !s.shift && !s.air && s.sliding < 0.3 && !s.hand) {
-      const at = u / TOPS[s.gear - 1], up = 0.62 + 0.36 * Math.max(s.eager, s.speed < 12 ? gas : 0), down = s.gear > 1 ? u / TOPS[s.gear - 2] : 9;
+      const at = u / (TOPS[s.gear - 1] * own.fast), up = 0.62 + 0.36 * Math.max(s.eager, s.speed < 12 ? gas : 0), down = s.gear > 1 ? u / (TOPS[s.gear - 2] * own.fast) : 9;
       if (at > up && s.gear < 6 && !brake) { s.gear++; s.shift = SHIFT; }
       else if (down < (brake ? 0.6 : up - 0.2)) { s.gear--; s.shift = SHIFT; }
     }
-    const turns = s.gear === 0 ? 0 : Math.abs(u) / (s.gear < 0 ? 14 : TOPS[s.gear - 1]), free = s.air > 0.06 || spinning;
+    const turns = s.gear === 0 ? 0 : Math.abs(u) / (s.gear < 0 ? 14 : TOPS[s.gear - 1] * own.fast), free = s.air > 0.06 || spinning;
     const want = clamp(Math.max(IDLE + (s.gear === 1 || s.gear < 0 ? 2300 * Math.max(gas, s.gear < 0 ? s.brake : 0) * Math.max(0, 1 - turns * 2.2) : 0), turns * REDLINE + (free ? 1800 * gas : 0)), IDLE, REDLINE + 150);
     s.rpm += (want - s.rpm) * (1 - Math.exp(-(s.shift ? 18 : 14) * dt));
     s.load += ((s.shift ? 0.15 : s.gear < 0 ? s.brake : gas) - s.load) * (1 - Math.exp(-16 * dt));
@@ -287,7 +295,7 @@ export function createDrive(world, rand = Math.random) {
     const st = s.steer;
 
     // Grip under each axle. Speeding up moves weight to the back, braking to the front, a crest takes it away.
-    const damp = clamp(s.grip, 0.2, 1), hold = (i) => GROUND[w4[i].surface].grip * (w4[i].surface === 'road' ? damp : 0.5 + 0.5 * damp);
+    const damp = clamp(s.grip, 0.2, 1), hold = (i) => GROUND[w4[i].surface].grip * (w4[i].surface === 'road' ? own.road : own.off) * (w4[i].surface === 'road' ? damp : 0.5 + 0.5 * damp);
     const muF = (hold(0) + hold(1)) / 2, muR = ((hold(2) + hold(3)) / 2) * 1.065, touch = Math.min(1, s.press * 1.4);
     const capF = muF * Math.max(0.5, (G * REAR - TALL * s.ax) / BASE) * s.press + 1e-3, dr = help.drift ? s.sliding : 0;
     const capR = muR * Math.max(0.5, (G * FRONT + TALL * s.ax) / BASE) * s.press * (1 - 0.12 * dr) + 1e-3;
@@ -307,9 +315,9 @@ export function createDrive(world, rand = Math.random) {
     // Along the car: pull, brakes, reverse
     s.waited = brake && u < 0.6 ? s.waited + dt : 0;
     const back = brake && (s.waited > 0.25 || u < -0.6) && u > -10; // stand still for a moment, then reverse
-    let pull = gas ? (u < -0.6 ? BRAKE * 0.8 : Math.min(PULL, POWER / Math.max(u, 1)) * (1 - 0.45 * dr) * (s.shift ? 0.35 : 1)) * gas : 0;
+    let pull = gas ? (u < -0.6 ? BRAKE * 0.8 : Math.min(PULL * own.pull, (POWER * own.power) / Math.max(u, 1)) * (1 - 0.45 * dr) * (s.shift ? 0.35 : 1)) * gas : 0;
     if (back) pull -= 7 * brake * Math.max(0, 1 + u / 9);
-    const split = dr > 0.3 || !help.traction ? 0.1 : 0.35, stop = brake && !back ? brake * BRAKE * Math.sign(u) * Math.min(1, fast / 0.5) : 0, calm = help.stability ? 1 - 0.9 * smooth(0.05, 0.15, Math.abs(beta)) : 1;
+    const split = dr > 0.3 || !help.traction ? 0.1 : 0.35, stop = brake && !back ? brake * BRAKE * own.brake * Math.sign(u) * Math.min(1, fast / 0.5) : 0, calm = help.stability ? 1 - 0.9 * smooth(0.05, 0.15, Math.abs(beta)) : 1;
     let xf = pull * split - stop * BIAS, xr = pull * (1 - split) - stop * (1 - BIAS) * calm, lockF = 0, lockR = 0;
     const turned = Math.min(1, Math.abs(d) / Math.max(0.02, lim)); // turning needs part of the grip
     s.abs = false;
@@ -332,10 +340,10 @@ export function createDrive(world, rand = Math.random) {
     const yf = w * capF * tyre(af) * (lockF ? 0.25 : Math.sqrt(1 - Math.min(0.96, (xf / capF) ** 2)));
     const yr = w * capR * tyre(ar) * (lockR ? 0.25 : Math.sqrt(1 - Math.min(0.96, (xr / capR) ** 2))) * (hand ? 0.55 : spinning ? 0.5 : 1);
     let roll = 0, thick = 0, rough = 0;
-    for (let i = 0; i < 4; i++) { const q = GROUND[w4[i].surface]; roll += q.roll / 4; thick += q.thick / 4; rough += q.rough / 4; }
+    for (let i = 0; i < 4; i++) { const q = GROUND[w4[i].surface]; roll += q.roll / 4; thick += (q.thick * own.thick) / 4; rough += q.rough / 4; }
     const slow = Math.min((roll + thick * fast + (dry ? 3 : gas || brake ? 0 : 1.2)) * touch, fast * 3);
     const hill = fast > 0.6 || gas || brake > 0 && back ? Math.sin(s.pitch) * (7 + 8 * Math.abs(Math.sin(s.pitch))) * touch : 0; // steep hills cost more than roads
-    const ax = xf * cd - yf * sd + xr - DRAG * u * fast - Math.sign(u) * slow - hill, ay = yf * cd + yr + xf * sd;
+    const ax = xf * cd - yf * sd + xr - DRAG * own.drag * u * fast - Math.sign(u) * slow - hill, ay = yf * cd + yr + xf * sd;
     let turn = (FRONT * (yf * cd + xf * sd) - REAR * yr) / INERTIA;
     if (help.stability && dr < 0.05 && u > 0) { // brakes single wheels to follow the steering
       const most = (muF * G) / ue, plan = st * Math.min((u * Math.tan(lim)) / BASE, most), side = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.08);
@@ -416,8 +424,8 @@ export function createDrive(world, rand = Math.random) {
     if (!s.air) { const k = 1 - Math.exp(-14 * dt); s.pitch += (plane.pitch - s.pitch) * k; s.roll += (plane.roll - s.roll) * k; }
     else if (s.air > 0.06) s.pitch += (clamp(s.vy * 0.02, -0.4, 0.3) - s.pitch) * (1 - Math.exp(-2 * dt));
     // The body leans on its springs: nose down under braking, outwards in a bend
-    s.tipPitch += (110 * (clamp(s.ax * 0.0038, -0.06, 0.06) - s.leanPitch) - 10 * s.tipPitch) * dt; s.leanPitch += s.tipPitch * dt;
-    s.tipRoll += (110 * (clamp(s.ay * 0.0048, -0.085, 0.085) - s.leanRoll) - 10 * s.tipRoll) * dt; s.leanRoll += s.tipRoll * dt;
+    s.tipPitch += (110 * (clamp(s.ax * 0.0038, -0.06, 0.06) * s.car.lean - s.leanPitch) - 10 * s.tipPitch) * dt; s.leanPitch += s.tipPitch * dt;
+    s.tipRoll += (110 * (clamp(s.ay * 0.0048, -0.085, 0.085) * s.car.lean - s.leanRoll) - 10 * s.tipRoll) * dt; s.leanRoll += s.tipRoll * dt;
     for (let i = 0; i < 4; i++) {
       const a = i < 2 ? FRONT : -REAR, b = i % 2 ? TRACK : -TRACK;
       const want = s.air ? -DROOP : clamp(under[i] - body - a * (s.pitch + s.leanPitch) - b * (s.roll + s.leanRoll), -DROOP, 0.1);
@@ -427,6 +435,7 @@ export function createDrive(world, rand = Math.random) {
 
   // input: steer -1 to 1, gas and brake 0 to 1, hand true or false, analog true when steer comes from a stick, a finger or tilt
   s.step = (dt, input = {}) => {
+    if (owner !== s.car) { owner = s.car; own = numbers(owner); }
     s.hurt = Math.max(0, s.hurt - dt);
     const n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n;
     for (let i = 0; i < n; i++) car(h, input);

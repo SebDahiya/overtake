@@ -271,7 +271,7 @@ export function createSound(ctx, destination = ctx.destination) {
 
     const n = clamp((rpm - IDLE) / (LIMIT - IDLE), 0, 1.1), heard = rpm * (1 + 0.07 * blip) + (n < 0.03 ? 9 * Math.sin(clock * 5.1) + 6 * Math.sin(clock * 8.7) : 0);
     const up1 = ease(1700, 2700, rpm), up2 = ease(4000, 5600, rpm), mix = [1 - up1, up1 * (1 - up2), up2], open = load ** 0.7;
-    set.revs(heard);
+    set.revs(heard * clamp(num(s.note, 1), 0.5, 2)); // each car has its own voice
     for (let i = 0; i < 3; i++) { bands[i][0](mix[i]); bands[i][1](mix[i]); }
     set.engine((cut ? 0.55 : 1 + 0.12 * blip) * ease(150, 650, rpm) * (0.2 + 0.11 * n) * (0.62 + 0.38 * open));
     set.load(0.12 + 0.88 * open); set.lift(0.85 * (1 - 0.8 * open));

@@ -1,0 +1,235 @@
+# Turns a downloaded car into two game models.
+# blender -b --python tools/build-car.py -- <name> <source.glb> <assets/cars folder>
+#   <name>.glb   what the player drives: body and four wheels, about 40,000 faces
+#   <name>.far   light version for traffic: one mesh with colours, about 5,000 faces
+import bpy, bmesh, sys, re, math, struct, json, time, numpy as np
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+name, src, out = sys.argv[sys.argv.index('--') + 1:][:3]
+T0 = time.time()
+
+FERRARI = dict(front=-1, wheel=r'3DWheel|Wheel1A_3D|Combined_Wheels', caliper=r'Calliper',
+    kinds=[(r'Paint|phong[12]', 'paint'), (r'WindowInside|LicensePlate|ManufacturerPlate|SeatBelt|LightEmissive', 'drop'), (r'Window', 'glass'), (r'Light', 'lamp'), (r'Wheel', 'rim'),
+           (r'Calliper', 'caliper'), (r'Carbon|Coloured|SpecularTint', 'gloss'), (r'Badge', 'badge')])
+CARS = {
+    '599xx': {**FERRARI, 'length': 4.70},
+    '812comp': {**FERRARI, 'length': 4.70, 'color': {'paint': (0.014, 0.07, 0.05)}},
+    'purosangue': {**FERRARI, 'length': 4.97},
+    'xuv700': dict(length=4.70, tyres=2, front=1, wheel=r'wheel_\d', lensBelow=0.62, color={'paint': (0.5, 0.51, 0.52)}, kinds=[(r'^material_0$', 'paint'), (r'^Material_4$', 'lamp'), (r'^Material_39$', 'glass'), (r'^Material_47', 'rubber'), (r'^Material_4[56]$', 'rim'), (r'^Material_(38|40|41|6|7|18|19|20|21|24|37|9)$', 'drop')], tint={'Material_29': (.02, .02, .022)}),
+    'scorpio': dict(length=4.66, keep=220000, faces=40000, front=1, wheel=r'wheel_rf(\.\d+)?_dummy', lensBelow=0.62, color={'paint': (0.018, 0.062, 0.035), 'tail': (0.5, 0.01, 0.01), 'lens': (0.5, 0.5, 0.5)},
+        kinds=[(r'^primary', 'paint'), (r'_int_|movsteer|^glass\.00[124]', 'drop'), (r'^glass\.003|^breaklight', 'tail'), (r'^glass', 'glass'), (r'^(right|indicator|foglight_[rl]|revlight)', 'lamp')]),
+    'fortuner': dict(length=4.80, keep=240000, faces=42000, tyres=2, front=-1, wheel=r'Group00[5678]\b', lensBelow=0.66, color={'paint': (0.46, 0.46, 0.45), 'tail': (0.5, 0.01, 0.01), 'lens': (0.5, 0.5, 0.5)},
+        kinds=[(r'^carpaint', 'paint'), (r'_int$|^leather|^seat|_egg$|^stitch|^decal_int|^glass_decal|^Material_(28|25|166|167)$', 'drop'), (r'^r_tailight|^r_glass', 'tail'), (r'^windows_glass|^Material_8$', 'glass'), (r'^ind', 'lamp'), (r'^chrome', 'chrome'), (r'^material$', 'rim'), (r'^tire', 'rubber')]),
+    'sf26': dict(length=5.45, front=-1, wheel=None, wheelMat=r'^tyre|wheel_hub|^discs', faces=60000, big=1024, kinds=[(r'^tyre', 'rubber'), (r'wheel_hub|^discs', 'part'), (r'paints', 'paint'), (r'decals|^numbers', 'decal'), (r'rear_light', 'lamp'), (r'CLEARLED|CLARED|plastic_int|kers|lcd|black_s|_sw|chrome_ao', 'drop'), (r'mirrorl$', 'chrome'), (r'^glass$', 'drop')]),
+}
+car = CARS[name]
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=src)
+
+def pixels(img, limit=256):
+    im = img.copy(); w, h = im.size
+    if max(w, h) > limit: im.scale(max(1, w * limit // max(w, h)), max(1, h * limit // max(w, h)))
+    a = np.array(im.pixels[:], np.float32).reshape(im.size[1], im.size[0], 4); bpy.data.images.remove(im); return a
+
+# What each material is, and its colour. A texture that is one flat colour becomes just that colour.
+info = {}
+for m in list(bpy.data.materials):
+    if not m.node_tree: continue
+    b = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+    if not b: continue
+    col, img = list(b.inputs['Base Color'].default_value)[:3], None
+    todo, seen = [l.from_node for l in b.inputs['Base Color'].links], set()
+    while todo:
+        n = todo.pop()
+        if n in seen: continue
+        seen.add(n)
+        if n.type == 'TEX_IMAGE' and n.image: img = n.image
+        if n.type in ('MIX', 'MIX_RGB'):
+            for i in n.inputs:
+                if i.type == 'RGBA' and not i.is_linked and min(i.default_value[:3]) < 0.999: col = [c * k for c, k in zip([1, 1, 1], i.default_value[:3])]
+        todo += [l.from_node for i in n.inputs for l in i.links]
+    if any(b.inputs['Base Color'].links) and col == list(b.inputs['Base Color'].default_value)[:3]: col = [1, 1, 1]
+    kind = next((k for r, k in car['kinds'] if re.search(r, m.name)), 'part')
+    px = pixels(img) if img else None
+    if px is not None:
+        solid = px[px[..., 3] > 0.5][:, :3] if (px[..., 3] > 0.5).any() else px[..., :3].reshape(-1, 3)
+        if solid.std(0).max() < 0.035 and kind not in ('decal', 'lamp'):
+            c = solid.mean(0); c = np.where(c < 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4); col = [float(a * k) for a, k in zip(col, c)]; img = px = None
+    if kind in car.get('color', {}) and m.name.find('phong') < 0: col = list(car['color'][kind]); img = px = None
+    if m.name in car.get('tint', {}): col = list(car['tint'][m.name]); img = px = None
+    info[m.name] = dict(kind=kind, color=col, img=img, px=px, rough=b.inputs['Roughness'].default_value, metal=b.inputs['Metallic'].default_value)
+
+def tagline(o):
+    t = []
+    while o: t.append(o.name); o = o.parent
+    return ' '.join(t)
+
+objs = [o for o in bpy.data.objects if o.type == 'MESH' and len(o.data.polygons)]
+tags = {o: tagline(o) for o in objs}
+world = {o: o.matrix_world.copy() for o in objs}
+lo, hi = np.full(3, 1e9), np.full(3, -1e9)
+def co(me):
+    a = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', a); return a.reshape(-1, 3)
+for o in objs:
+    if o.data.users > 1: o.data = o.data.copy()
+    o.parent = None; o.matrix_world = Matrix(); o.data.transform(world[o]); p = co(o.data); lo = np.minimum(lo, p.min(0)); hi = np.maximum(hi, p.max(0))
+S = car['length'] / (hi[1] - lo[1])
+M = Matrix.Rotation(math.pi if car['front'] < 0 else 0, 4, 'Z') @ Matrix.Scale(S, 4) @ Matrix.Translation(Vector((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])))
+H = (hi[2] - lo[2]) * S
+groups, before = {}, 0
+for o in objs:
+    mat = o.data.materials[0].name if o.data.materials and o.data.materials[0] else ''
+    i = info.get(mat, dict(kind='part')); before += len(o.data.polygons)
+    if i['kind'] == 'drop': continue
+    o.data.transform(M)
+    wheel = bool((car.get('wheel') and re.search(car['wheel'], tags[o])) or (car.get('wheelMat') and re.search(car['wheelMat'], mat)))
+    if wheel and car.get('caliper') and re.search(car['caliper'], tags[o] + mat): wheel = False
+    groups.setdefault((mat, wheel), []).append(o)
+parts = []
+for (mat, wheel), obs in groups.items():
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in obs: o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    if len(obs) > 1: bpy.ops.object.join()
+    o = obs[0]; me = o.data
+    if me.has_custom_normals: bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0003); bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS'); bm.to_mesh(me); bm.free()
+    parts.append(dict(o=o, mat=mat, wheel=wheel, **info.get(mat, dict(kind='part', color=[.1, .1, .1], img=None, px=None, rough=.6, metal=0))))
+
+def shrink(o, ratio):
+    if ratio >= 0.98 or len(o.data.polygons) < 24: return
+    d = o.modifiers.new('d', 'DECIMATE'); d.ratio = ratio; d.use_collapse_triangulate = True
+    bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier='d')
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS'); bm.to_mesh(o.data); bm.free() # tiny pieces shrink to loose points
+total = lambda ps: sum(len(p['o'].data.polygons) for p in ps)
+first = total(parts)
+for p in parts: shrink(p['o'], car.get('keep', 110000) / first)
+
+# Lamp covers share their material with the windows on some cars: low loose pieces are lamp covers.
+if car.get('lensBelow'):
+    for p in [p for p in parts if p['kind'] == 'glass']:
+        o = p['o']; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+        bpy.ops.mesh.separate(type='LOOSE'); pieces = list(bpy.context.selected_objects); low = [q for q in pieces if co(q.data)[:, 2].mean() < car['lensBelow'] * H]; high = [q for q in pieces if q not in low]; parts.remove(p)
+        for kind, list_ in (('lens', low), ('glass', high)):
+            if not list_: continue
+            bpy.ops.object.select_all(action='DESELECT')
+            for q in list_: q.select_set(True)
+            bpy.context.view_layer.objects.active = list_[0]
+            if len(list_) > 1: bpy.ops.object.join()
+            parts.append({**p, 'o': list_[0], 'kind': kind})
+
+# Drop every face that cannot be seen from outside
+V, F, own, base = [], [], [], 0
+for k, p in enumerate(parts):
+    me = p['o'].data; c = co(me); f = np.empty(len(me.polygons) * 3, np.int32); me.polygons.foreach_get('vertices', f); f = f.reshape(-1, 3); p['c'], p['f'] = c, f
+    if p['kind'] in ('lens', 'decal'): continue
+    V.append(c); F.append(f + base); base += len(c)
+V, F = np.vstack(V), np.vstack(F)
+tree = BVHTree.FromPolygons(V.tolist(), F.tolist(), epsilon=0)
+dirs = []
+for i in range(46):
+    z = 1 - 1.32 * (i + .5) / 46; r = math.sqrt(1 - z * z); a = i * 2.39996; dirs.append(Vector((r * math.cos(a), r * math.sin(a), z)))
+cast = tree.ray_cast
+def seen(v0, v1, v2):
+    n = (v1 - v0).cross(v2 - v0); n = n.normalized() if n.length > 0 else Vector((0, 0, 1)); mid = (v0 + v1 + v2) / 3
+    order = sorted(dirs, key=lambda d: -abs(d.dot(n)))[:18]
+    for s in (mid, mid.lerp(v0, .75), mid.lerp(v1, .75), mid.lerp(v2, .75)) if (v1 - v0).length > 0.06 else (mid,):
+        for d in order:
+            if cast(s + n * (0.0015 if d.dot(n) > 0 else -0.0015) + d * 0.001, d)[0] is None: return True
+    return False
+for p in parts:
+    if p['kind'] in ('lens', 'decal') or p['wheel']: continue
+    c = [Vector(v) for v in p['c'].tolist()]; keep = np.array([seen(c[a], c[b], c[d]) for a, b, d in p['f'].tolist()], bool)
+    bm = bmesh.new(); bm.from_mesh(p['o'].data); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(~keep)[0]], context='FACES'); bm.to_mesh(p['o'].data); bm.free()
+parts = [p for p in parts if len(p['o'].data.polygons)]
+culled = total(parts); W = {'paint': 1.5, 'lamp': 1.0, 'glass': 1.0, 'rubber': car.get('tyres', .7), 'rim': .9, 'decal': 1.3, 'part': .8}
+goal = car.get('faces', 34000); k = goal / sum(len(p['o'].data.polygons) * W.get(p['kind'], 1) for p in parts)
+for p in parts: shrink(p['o'], min(1, k * W.get(p['kind'], 1)))
+print(name, 'faces', before, '->', first, '-> seen', culled, '->', total(parts), 'size', ((hi - lo) * S).round(2), f'{time.time() - T0:.0f}s')
+
+# Lamps at the back light up when braking
+for p in [p for p in parts if p['kind'] == 'lamp']:
+    me = p['o'].data; mid = np.array([f.center.y for f in me.polygons]); back = mid < 0
+    if back.all(): p['kind'] = 'tail'
+    elif back.any():
+        q = p['o'].copy(); q.data = me.copy(); bpy.context.scene.collection.objects.link(q)
+        for o, gone in ((p['o'], back), (q, ~back)):
+            bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(gone)[0]], context='FACES'); bm.to_mesh(o.data); bm.free()
+        parts.append({**p, 'o': q, 'kind': 'tail'})
+
+mats = {}
+def material(p):
+    key = (p['kind'], p['img'].name if p['img'] else tuple(round(c, 3) for c in p['color']), round(p['rough'], 1))
+    if key not in mats:
+        m = bpy.data.materials.new(f"{p['kind']}~{len(mats)}"); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']
+        b.inputs['Base Color'].default_value = (*p['color'], 1); b.inputs['Roughness'].default_value = p['rough']; b.inputs['Metallic'].default_value = p['metal']
+        if p['img']:
+            side = car.get('big', 512) if p['kind'] in ('paint', 'decal') else 512
+            a = pixels(p['img'], side); n = bpy.data.images.new(p['img'].name + ' small', a.shape[1], a.shape[0], alpha=True); n.pixels.foreach_set(a.ravel()); n.pack()
+            t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = n; m.node_tree.links.new(t.outputs['Color'], b.inputs['Base Color'])
+            if p['kind'] == 'decal': m.node_tree.links.new(t.outputs['Alpha'], b.inputs['Alpha'])
+        mats[key] = m
+    return mats[key]
+
+# Light version for traffic: one colour per face, all in one mesh
+SURF = {'paint': 8, 'glass': 10, 'lens': 10, 'rubber': 9, 'rim': 7, 'chrome': 7}
+fp, fn, fc, fs = [], [], [], []
+fk = car.get('far', 4200) / sum(len(p['o'].data.polygons) * W.get(p['kind'], 1) for p in parts if p['kind'] not in ('lens', 'badge', 'decal'))
+for p in parts:
+    if p['kind'] in ('lens', 'badge', 'decal'): continue
+    q = p['o'].copy(); q.data = p['o'].data.copy(); bpy.context.scene.collection.objects.link(q)
+    shrink(q, min(1, fk * W.get(p['kind'], 1))); me = q.data; me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(40))
+    nor = me.corner_normals; uv = me.uv_layers.active
+    for f in me.polygons:
+        col = p['color']
+        if p['px'] is not None and uv:
+            u = sum((uv.data[l].uv for l in f.loop_indices), Vector((0, 0))) / 3; h, w = p['px'].shape[:2]; c = p['px'][int((u.y % 1) * h) % h, int((u.x % 1) * w) % w, :3]
+            col = [float((v / 12.92 if v < .04045 else ((v + .055) / 1.055) ** 2.4) * k) for v, k in zip(c, p['color'])]
+        s = SURF.get(p['kind'], 0)
+        if p['kind'] in ('glass',): col = (.006, .009, .012)
+        if p['kind'] == 'tail' and col[0] < .3 and col[0] > col[1] * 1.6: col = (.45, .02, .015)
+        for l in f.loop_indices:
+            v = me.vertices[me.loops[l].vertex_index].co; n = nor[l].vector
+            fp.append((v.x, v.z, -v.y)); fn.append((n.x, n.z, -n.y)); fc.append(col); fs.append(s)
+    bpy.data.objects.remove(q)
+A = np.concatenate([np.round(np.array(fp) * 4000).clip(-32767, 32767).astype('<i2').view(np.uint8).reshape(-1, 6), np.round(np.array(fn) * 127).astype(np.int8).view(np.uint8), np.round(np.sqrt(np.clip(np.array(fc), 0, 1)) * 255).astype(np.uint8), np.array(fs, np.uint8)[:, None]], 1)
+U, ix = np.unique(A, axis=0, return_inverse=True); ix = ix.reshape(-1)
+assert len(U) < 65536
+pad = lambda b: b + b'\0' * (-len(b) % 4)
+with open(f'{out}/{name}.far', 'wb') as f:
+    f.write(struct.pack('<II', len(U), len(ix)))
+    for a in (U[:, :6], U[:, 6:9], U[:, 9:12], U[:, 12:13]): f.write(pad(a.tobytes()))
+    f.write(ix.astype('<u2').tobytes())
+print('far', len(ix) // 3, 'faces', len(U), 'points')
+
+# Body and four wheels, each wheel around its own middle
+for p in parts:
+    me = p['o'].data; m = material(p); me.materials.clear(); me.materials.append(m); me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(35))
+    keep = me.uv_layers.active.name if p['img'] and me.uv_layers.active else None
+    for n in [u.name for u in me.uv_layers if u.name != keep]: me.uv_layers.remove(me.uv_layers[n])
+    if keep: me.uv_layers[0].name = 'UVMap'
+final = {'body': [p['o'] for p in parts if not p['wheel']]}
+for p in [p for p in parts if p['wheel']]:
+    me = p['o'].data; c = np.array([f.center[:2] for f in me.polygons]); corner = (c[:, 1] > 0) * 2 + (c[:, 0] > 0)
+    for i, tag in enumerate(('rear_left', 'rear_right', 'front_left', 'front_right')):
+        if not (corner == i).any(): continue
+        q = p['o'].copy(); q.data = me.copy(); bpy.context.scene.collection.objects.link(q)
+        bm = bmesh.new(); bm.from_mesh(q.data); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[j] for j in np.nonzero(corner != i)[0]], context='FACES'); bm.to_mesh(q.data); bm.free()
+        final.setdefault('wheel_' + tag, []).append(q)
+    bpy.data.objects.remove(p['o'])
+facts = {}
+for g, obs in final.items():
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in obs: o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    if len(obs) > 1: bpy.ops.object.join()
+    o = obs[0]; o.name = o.data.name = g
+    if g != 'body':
+        used = np.empty(len(o.data.loops), np.int32); o.data.loops.foreach_get('vertex_index', used); c = co(o.data)[np.unique(used)]; a, b = c.min(0), c.max(0); mid = Vector(((a + b) / 2).tolist()); o.data.transform(Matrix.Translation(-mid)); o.location = mid
+        facts[g] = dict(at=[round(v, 3) for v in mid], radius=round(float(b[2] - a[2]) / 2, 3), width=round(float(b[0] - a[0]), 3))
+for o in list(bpy.data.objects):
+    if o.name not in final: bpy.data.objects.remove(o)
+print(json.dumps(facts))
+print('materials', {m.name: [round(c, 2) for c in m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value[:3]] + ([next(n.image.name for n in m.node_tree.nodes if n.type == 'TEX_IMAGE')] if any(n.type == 'TEX_IMAGE' for n in m.node_tree.nodes) else []) for m in mats.values()})
+bpy.ops.export_scene.gltf(filepath=f'{out}/{name}.glb', export_format='GLB', export_image_format='WEBP', export_image_quality=82, export_tangents=False, export_animations=False, export_yup=True)
+print(f'done {time.time() - T0:.0f}s')
