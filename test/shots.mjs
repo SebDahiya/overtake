@@ -81,13 +81,12 @@ if (on('tall')) {
   const p = await open({ width: 412, height: 732 }, '?manual', { hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   await shot(p, 'tall-start');
   await go(p, { kind: 'coast', nth: 3, at: 0.4, v: 34 }); await p.waitForTimeout(300); await shot(p, 'tall');
-  await p.evaluate(() => { __game.keys.clear(); __game.sim.fuel = 0.01; __game.run(9); }); await p.waitForTimeout(300); await shot(p, 'tall-over');
+  await p.evaluate(() => { __game.keys.clear(); __game.sim.mode = 'fuel'; __game.sim.fuel = 0.01; __game.run(9); }); await p.waitForTimeout(300); await shot(p, 'tall-over');
 }
 if (on('live')) {
   const p = await open(wide, ''), read = () => p.evaluate(() => ({ x: __game.sim.x, z: __game.sim.z, h: __game.sim.h, v: __game.sim.speed, d: __game.sim.distance }));
-  const named = () => p.textContent('#carName'), one = await named();
-  await p.keyboard.press('ArrowRight'); await p.waitForFunction(() => __game.look.car === '812comp'); const two = await named();
-  await p.click('#nextCar'); await p.click('#nextCar'); await p.click('#prevCar'); await p.waitForFunction(() => __game.look.car === '599xx'); out.picker = [one, two, await named(), await p.textContent('#carFacts')].join(' > ');
+  const named = () => p.textContent('#carName'), one = await named(), choose = async (id) => { await p.click('[data-open=garage]'); await p.click(`[data-option="${id}"]`); await p.waitForFunction((v) => __game.look.car === v, id); await p.click('#leave'); };
+  await choose('812comp'); const two = await named(); await choose('599xx'); out.picker = [one, two, await named(), await p.textContent('#carFacts')].join(' > ');
   await p.reload(); await p.waitForFunction(() => window.__game); await p.evaluate(() => Promise.all([__game.carReady, __game.mapsReady])); out.remembered = await p.evaluate(() => __game.look.car === '599xx' && __game.sim.car.id === '599xx');
   await p.click('#go'); await p.keyboard.down('ArrowUp'); await p.waitForTimeout(1800); const a = await read();
   await p.keyboard.down('ArrowRight'); await p.waitForTimeout(250); await p.keyboard.up('ArrowRight'); const b = await read();

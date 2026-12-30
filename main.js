@@ -7,7 +7,7 @@ import { createSky, TIMES } from './sky.js';
 import { createPost } from './post.js';
 import { loadSurfaceTexture, surfaceMaterial } from './surface.js';
 import { finishCar, finishModel } from './car-finish.js';
-import { CARS, TRAFFIC } from './cars.js';
+import { CARS } from './cars.js';
 import { createCockpit } from './cockpit.js';
 import * as audio from './audio.js';
 import { createInput } from './input.js';
@@ -119,21 +119,6 @@ function dress() {
   let colour = null; current.model.traverse((o) => { if (o.isMesh && !colour && o.material.name.startsWith('paint')) colour = o.material.color; }); cockpit.fit(spec, colour);
 }
 
-// Lighter versions of the same cars for traffic: points, normals, colours and surfaces in one small file each
-async function loadTraffic(id) {
-  const file = await (await fetch(`assets/cars/${id}.far`)).arrayBuffer(), [n, count] = new Uint32Array(file, 0, 2), pad = (b) => Math.ceil(b / 4) * 4;
-  let at = 8; const part = (T, k) => { const a = new T(file, at, n * k); at += pad(a.byteLength); return a; };
-  const p = part(Int16Array, 3), q = part(Int8Array, 3), c = part(Uint8Array, 3), s = part(Uint8Array, 1), ix = new Uint16Array(file, at, count);
-  const base = new Float32Array(c.length); for (let i = 0; i < c.length; i++) base[i] = (c[i] / 255) ** 2;
-  const shared = { position: new THREE.BufferAttribute(Float32Array.from(p, (v) => v / 4000), 3), normal: new THREE.BufferAttribute(Float32Array.from(q, (v) => v / 127), 3), surface: new THREE.BufferAttribute(Float32Array.from(s), 1) }, index = new THREE.BufferAttribute(ix, 1);
-  geo[id] = TRAFFIC[id].map((hex) => {
-    const g = new THREE.BufferGeometry(), col = base.slice(), tint = hex && new THREE.Color(hex);
-    if (tint) for (let i = 0; i < n; i++) if (s[i] === 8) { col[i * 3] = tint.r; col[i * 3 + 1] = tint.g; col[i * 3 + 2] = tint.b; }
-    for (const k in shared) g.setAttribute(k, shared[k]);
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(index); g.computeBoundingSphere(); return g;
-  });
-}
-const trafficReady = Promise.all(Object.keys(TRAFFIC).map((id) => loadTraffic(id).catch((e) => console.warn('Traffic car did not load', id, e))));
 function setTime(key) {
   sky.set(key); store.set('time', key); ui.refresh(); tiles();
 }
@@ -143,40 +128,16 @@ const underGeo = new THREE.PlaneGeometry(2.7, 5.5).rotateX(-Math.PI / 2), under 
   transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4( position, 1.0 ); }',
   fragmentShader: 'varying vec2 vUv; void main() { vec2 p = abs( vUv ); float d = length( max( p - vec2( 0.45, 0.62 ), 0.0 ) / vec2( 0.55, 0.38 ) ); gl_FragColor = vec4( 0.0, 0.0, 0.0, 0.62 * smoothstep( 1.0, 0.0, d ) ); }',
-}), 48);
+}), 64);
 under.frustumCulled = false; under.renderOrder = 6; scene.add(under);
 
-/* ---------- Traffic and fuel cans ---------- */
-const traffic = createTraffic(scene, { envMap: sky.env });
-// Cars with a loaded model: one mesh for each paint, drawn many times. Those out of sight and far away are left out.
-// Some parts of these models face inwards, so both sides are drawn. Otherwise roofs and doors have holes.
-const bothSides = surfaceMaterial(maps.texture, { ...seen, envMap: sky.env, envMapIntensity: 0.6, side: THREE.DoubleSide });
-const loaded = {}, sight = new THREE.Frustum(), lens = new THREE.Matrix4(), round = new THREE.Sphere(new THREE.Vector3(), 3.2), spot = new THREE.Object3D(); spot.rotation.order = 'YXZ';
-function drawLoaded() {
-  for (const id in loaded) for (const o of loaded[id]) o.count = 0;
-  sight.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  for (const c of sim.cars) {
-    if (!TRAFFIC[c.type] || !geo[c.type]) continue; // not one of these, or still loading
-    const list = loaded[c.type] ??= geo[c.type].map((g) => { const o = new THREE.InstancedMesh(g, bothSides, 48); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; scene.add(o); return o; });
-    round.center.set(c.x, c.y + 0.8, c.z);
-    if (Math.hypot(c.x - camera.position.x, c.z - camera.position.z) > 45 && !sight.intersectsSphere(round)) continue; // near ones may still throw a shadow into the picture
-    const o = list[c.id % list.length]; if (o.count >= 48) continue;
-    spot.position.set(c.x, c.y, c.z); spot.rotation.set(c.pitch, c.h, c.roll ?? 0); spot.updateMatrix(); o.setMatrixAt(o.count++, spot.matrix);
-  }
-  for (const id in loaded) for (const o of loaded[id]) { o.visible = o.count > 0; o.instanceMatrix.needsUpdate = o.visible; }
-}
-const cans = new THREE.InstancedMesh(geo.fuel[0], paint, world.cans.length), dummy = new THREE.Object3D();
-cans.castShadow = true; cans.frustumCulled = false; scene.add(cans);
-function drawSmall(time) {
-  world.cans.forEach((c, i) => {
-    dummy.position.set(c.x, c.y + 0.25 + Math.sin(time * 2.5 + i) * 0.12, c.z); dummy.rotation.set(0, time * 1.4 + i, 0);
-    dummy.scale.setScalar(c.gone > 0 || Math.abs(c.x - sim.x) + Math.abs(c.z - sim.z) > 700 ? 0 : 1.05); dummy.updateMatrix(); cans.setMatrixAt(i, dummy.matrix);
-  });
-  cans.instanceMatrix.needsUpdate = true;
+/* ---------- Traffic, and shadows under cars ---------- */
+const traffic = createTraffic(scene, { envMap: sky.env }), dummy = new THREE.Object3D(); traffic.setParked?.(world.parked ?? []);
+function drawSmall() {
   let n = 0;
   const patch = (x, y, z, h, p, r, l, lift) => { dummy.position.set(x, y + 0.02, z); dummy.rotation.set(p, h, r, 'YXZ'); dummy.scale.set(1 + lift * 0.4, 1, (l / 4.6) * (1 + lift * 0.3)); dummy.updateMatrix(); under.setMatrixAt(n++, dummy.matrix); };
   if (sim.air < 0.5) patch(sim.x, world.ground(sim.x, sim.z), sim.z, sim.h, sim.pitch, sim.roll, sim.car.length, sim.air * 2);
-  for (const c of sim.cars) if (n < 48) patch(c.x, c.y, c.z, c.h, c.pitch, 0, c.l, 0);
+  for (const c of sim.cars) if (n < 64) patch(c.x, c.y, c.z, c.h, c.pitch, 0, c.l, 0);
   under.count = n; under.instanceMatrix.needsUpdate = true; dummy.rotation.order = 'XYZ';
 }
 
@@ -366,8 +327,7 @@ function advance(dt) {
     } else if (e.type === 'scrape') {
       audio.scrape(e.force);
       particles.emit('spark', e.x, e.y - 0.1, e.z, sim.vx * 0.5, 0.6, sim.vz * 0.5, 5);
-    } else if (e.type === 'fuel') { audio.pickup(); pop('Fuel +35', e.x, e.y, e.z, '#8dffb4'); }
-    else if (e.type === 'close') { audio.close(); pop('Close pass +100', e.x, e.y, e.z, '#ffe27a'); }
+    } else if (e.type === 'close') { audio.close(); pop('Close pass +100', e.x, e.y, e.z, '#ffe27a'); }
     else if (e.type === 'drift') pop(`Drift +${e.points}`, e.x, e.y + 0.8, e.z, '#ffe27a');
     else if (e.type === 'jump') pop(`Jump +${e.points}`, e.x, e.y + 0.8, e.z, '#ffe27a');
     else if (e.type === 'land') { audio.thud(e.force); look.shake = Math.max(look.shake, e.force * 0.7); for (let i = 0; i < 10; i++) particles.emit(sim.onRoad ? 'smoke' : 'dust', e.x + spread(2), e.y + 0.2, e.z + spread(2), sim.vx * 0.3, 0.5, sim.vz * 0.3); }
@@ -393,7 +353,7 @@ function draw(dt) {
   for (const w of wheels) if (!front.some((f) => f.spin === w)) { if (!paused) w.rotation.x -= (sim.wheels[2].spin * dt * RADIUS) / (w.userData.radius ?? RADIUS); w.position.y = (w.userData.y ??= w.position.y) + (sim.wheels[2].travel + sim.wheels[3].travel) / 2 - raise; }
   front.forEach((f, i) => { if (!paused) f.spin.rotation.x -= (sim.wheels[i].spin * dt * RADIUS) / (f.spin.userData.radius ?? RADIUS); f.hub.rotation.y = -sim.wheelAngle; f.hub.position.y = (f.y ??= f.hub.position.y) + sim.wheels[i].travel - raise; });
   for (const m of tail) m.emissiveIntensity = sim.brake || sim.hand ? 5 : 0.9;
-  drawSmall(time); aim(dt); if (ui.screen === 'drive') hud(); traffic.update(sim.cars, camera, dt); drawLoaded();
+  drawSmall(); aim(dt); if (ui.screen === 'drive') hud(); traffic.update(sim.cars, camera, dt);
   sky.update(dt, camera); // also in the menu, so that rain can start there
   sky.headlights(sim.x, sim.y, sim.z, sim.h, sim.pitch, sky.time.night > 0.3 || light.rainfall.value > 0.3 ? 1 : 0);
   for (const m of headLamps) m.emissiveIntensity = light.headOn.value * 5;
@@ -416,7 +376,7 @@ function frame(now) {
 let loadedParts = 0; const loadSteps = 2, loadedOne = () => ui.loading(++loadedParts / loadSteps);
 ui.loading(0.1); tiles(); ui.go('menu');
 const carReady = pick(look.want = store.get('car', 'porsche') in CARS ? store.get('car', 'porsche') : 'porsche').then(() => { snapshot(); loadedOne(); });
-const mapsReady = Promise.all([maps.ready, trafficReady]);
+const mapsReady = maps.ready;
 // Build every shader before the first drive, also those of smoke and sparks
 carReady.then(() => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); renderer.compile(scene, camera); renderer.compile(particles.clouds, camera); renderer.setRenderTarget(was); });
 mapsReady.then(loadedOne);

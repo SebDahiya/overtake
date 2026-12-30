@@ -37,14 +37,15 @@ try {
   await page.goto(`http://localhost:${server.address().port}/?manual&quality=${process.env.QUALITY ?? 'medium'}`); // manual: the game draws only when asked
   await page.waitForFunction(() => window.__game, null, { timeout: 20000 });
   await page.evaluate(() => Promise.all([__game.carReady, __game.mapsReady]));
-  await page.evaluate(() => {
+  await page.evaluate((night) => {
     const g = __game, { renderer, post, scenery, sim: s, world, look } = g, gl = renderer.getContext(), timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'), px = new Uint8Array(4);
     const sort = scenery.update; let fresh = false; scenery.update = (c) => { sort(c, fresh); fresh = false; }; // sort every fifth frame, as in the real game
+    if (night) { g.setTime('night'); g.sky.setWeather(1, true); }
     g.begin();
-    const crowd = s.cars.slice(0, 10), PLACES = { coast: ['coast', 0], town: ['street', 17], hills: ['country', 4] };
+    const crowd = s.cars.slice(0, 10), PLACES = { coast: ['coast'], town: ['avenue', 'downtown'], homes: ['street', 'homes'], highway: ['highway'], hills: ['country'] };
     const middle = (a, p = 0.5) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * p)];
     const go = (name) => {
-      const [kind, n] = PLACES[name], e = world.edges.filter((q) => q.kind === kind)[n], at = e.len * 0.4, c = world.along(e, at);
+      const [kind, area] = PLACES[name], e = world.edges.filter((q) => q.kind === kind && (!area || q.area === area)).sort((a, b) => b.len - a.len || a.id - b.id)[0], at = e.len * 0.4, c = world.along(e, at);
       Object.assign(s, { x: c.x, z: c.z, h: Math.atan2(-c.tx, -c.tz), vx: c.tx * 45, vz: c.tz * 45, speed: 45, ahead: 45, gas: 1, y: world.ground(c.x, c.z) });
       s.cars = crowd; crowd.forEach((o, i) => { const way = i % 2 ? 1 : -1, p = world.along(e, Math.min(e.len - 2, at + 9 + i * 7)), k = e.half * 0.5 * way; o.x = p.x - p.tz * k; o.z = p.z + p.tx * k; o.y = world.ground(o.x, o.z); o.h = Math.atan2(-p.tx * way, -p.tz * way); });
       look.view = 0; look.snap = true; fresh = true; g.draw(0.016); look.wide = 21 * (45 / 74) ** 1.4 + 1.5;
@@ -107,14 +108,14 @@ try {
         return { saves: f((sorted[2] + sorted[3]) / 2), between: [f(sorted[1]), f(sorted[4])], normal: f(middle(both.normal)), changed: f(middle(both.changed)) };
       },
     };
-  });
+  }, !!process.env.NIGHT);
   console.log({ gpu: await gpuName(page), size: await page.evaluate(() => [__game.post.main.width, __game.post.main.height, `${__cost.usual}x smoothing`].join(' ')) });
   await page.evaluate(() => __cost.warm());
   const check = await page.evaluate(() => __cost.steady()), steady = check.spread <= 10;
   console.log({ steady, ...check });
   if (!steady) { if (!process.env.FORCE) process.exitCode = 1; console.log('These times cannot be trusted. Close other programs that use the graphics card, such as browser tabs with video or 3D, and try again.'); }
   if (steady || process.env.FORCE) {
-  if (on('places')) for (const p of ['coast', 'town', 'hills']) console.log(p, await page.evaluate((n) => __cost.place(n), p));
+  if (on('places')) for (const p of ['coast', 'town', 'homes', 'highway', 'hills']) console.log(p, await page.evaluate((n) => __cost.place(n), p));
   if (on('parts')) for (const p of await page.evaluate(() => __cost.parts)) console.log(p, await page.evaluate((n) => __cost.part(n), p));
   }
   console.log({ problems: [...new Set(bad)] });

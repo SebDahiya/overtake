@@ -25,3 +25,5 @@ Started 02:27, ends 08:00. Branch `city`; `main` gets a stage only when it is go
 
 ## Log
 - 02:30 contracts written, first four builders start: world, rules, models, camera.
+- 02:41 new interface and garage hall on `city`.
+- 03:36 merged: city world, building models, modes and traffic rules, camera with motion blur and particles. 133 tests pass. Running: drawing of ground and roads, placing of buildings, traffic models, engine sounds.
