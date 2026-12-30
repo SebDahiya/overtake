@@ -1,10 +1,10 @@
-// How full the roads of the real city are, and that nobody sees cars come and go.
-import test from 'node:test';
+// How full the roads of the real city are, and that nobody sees cars come and go. Runs at the end of flow.test.mjs.
+import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, random } from '../world.js';
 import { createFlow } from '../flow.js';
 
-const W = createWorld(), DT = 1 / 30;
+let W; const DT = 1 / 30; before(() => { W = createWorld(); }); // not at once: another test measures how long the city takes
 // The road straight on at the end of e
 function onward(e, dir) {
   const n = W.nodes[dir > 0 ? e.b : e.a], i = dir > 0 ? e.n - 1 : 0, tx = e.tx[i] * dir, tz = e.tz[i] * dir; let best = null, most = -9;

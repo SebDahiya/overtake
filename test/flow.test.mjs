@@ -219,3 +219,5 @@ test('lights in the display: help and brakes show for a moment, the red part sta
   assert.ok(abs > 10 && tc > 10 && least >= 7, `${abs} ${tc} ${least}`);
   s.assists.abs = s.assists.traction = s.assists.stability = false; s.place(-90, 600, 0); s.vz = -40; for (let t = 0; t < 1; t += 1 / 60) { s.step(1 / 60, { brake: 1, steer: 1 }); assert.ok(!s.abs && !s.tc); }
 });
+
+await import('./traffic-city.mjs'); // the real city
