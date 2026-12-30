@@ -143,9 +143,10 @@ if ( vPane.x != 0.0 ) {
     vec3 seen = normalize( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz ), wn = normalize( ( vec4( vNormal, 0.0 ) * viewMatrix ).xyz ), side = normalize( vec3( wn.z, 0.0001, - wn.x ) );
     vec3 pane = mix( GLOW[ k ], GHIGH[ k ], mix( wall ? 0.35 + 0.4 * at.y : smoothstep( 0.1, 1.0, at.y ), 0.55, tiny ) ) * ( wall ? 0.9 + 0.2 * r1 : 0.82 + 0.36 * r1 );
     // A room behind the glass: the view goes on until it meets the back wall, a side wall, the floor or the ceiling
+    vec3 room = vec3( 0.66, 0.58, 0.48 ); if ( near_ > 0.0 ) { // far away it is one soft colour
     vec3 ray = vec3( dot( seen, side ) / 3.1, seen.y / 3.2, max( - dot( seen, wn ), 0.04 ) / ( shop ? 5.0 : 3.6 ) ); ray.xy += vec2( equal( ray.xy, vec2( 0.0 ) ) ) * 1e-4;
     vec3 far_ = ( step( vec3( 0.0 ), ray ) - vec3( q, 0.0 ) ) / ray; if ( shop ) far_.x = 1e4; float way = min( min( far_.x, far_.y ), far_.z ); vec3 p = vec3( q, 0.0 ) + ray * way;
-    vec3 paint = mix( vec3( 0.86, 0.76, 0.62 ), vec3( 0.62, 0.72, 0.76 ), r3 ), room = paint * ( 0.55 + 0.45 * p.z );
+    vec3 paint = mix( vec3( 0.86, 0.76, 0.62 ), vec3( 0.62, 0.72, 0.76 ), r3 ); room = paint * ( 0.55 + 0.45 * p.z );
     if ( far_.y <= way ) room = ray.y > 0.0 ? vec3( 0.9 ) + 1.6 * step( abs( p.x - 0.5 ), k == 1 ? 0.36 : 0.12 ) * step( abs( p.z - 0.5 ), 0.14 ) : vec3( 0.34, 0.24, 0.16 );
     else if ( far_.z <= way ) {
       if ( k == 5 ) { // shelves with goods, now and then a poster between them
@@ -155,7 +156,7 @@ if ( vPane.x != 0.0 ) {
       else if ( p.y < 0.3 && abs( p.x - 0.35 - 0.3 * r2 ) < 0.28 ) room *= 0.35; // a sofa or a desk
       else if ( abs( p.x - 0.3 - 0.4 * r3 ) < 0.1 && abs( p.y - 0.55 ) < 0.12 ) room = 0.35 + 0.18 * sin( r1 * 30.0 + vec3( 0.0, 1.0, 2.2 ) );
     }
-    room = mix( room, vec3( 0.66, 0.58, 0.48 ), 1.0 - near_ );
+    room = mix( room, vec3( 0.66, 0.58, 0.48 ), 1.0 - near_ ); }
     float cloth = 0.0; vec3 fabric = mix( vec3( 0.86, 0.8, 0.68 ), vec3( 0.62, 0.68, 0.7 ), step( 0.6, r3 ) );
     if ( living ) { float e = min( at.x, 1.0 - at.x ), w = r2 < 0.25 ? 0.0 : r2 < 0.88 ? 0.1 + 0.2 * r1 : 0.5; cloth = clamp( ( w - e ) / a.x + 0.5, 0.0, 1.0 ) * step( 0.01, w ); fabric *= 1.0 - 0.22 * near_ * ( 0.5 + 0.5 * sin( e * 95.0 ) ); }
     else if ( ! shop ) { float w = r2 < 0.45 ? 0.0 : 0.15 + 0.75 * fract( r2 * 7.0 ); cloth = clamp( ( at.y - 1.0 + w ) / a.y + 0.5, 0.0, 1.0 ) * step( 0.01, w ) * ( wall ? 0.35 : 0.8 ); fabric = vec3( 0.7, 0.72, 0.7 ) * ( 1.0 - 0.25 * near_ * step( 0.6, fract( at.y * 26.0 ) ) ); }

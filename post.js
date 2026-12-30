@@ -46,8 +46,13 @@ export function createPost(renderer, sky, { light = false } = {}) {
     void main() { vec2 step_ = ( sunAt - vUv ) / 18.0; vec2 p = vUv + step_ * fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5 ); float a = 0.0, k = 1.0;
       for ( int i = 0; i < 16; i ++ ) { a += texture2D( map, clamp( p, 0.001, 0.999 ) ).a * k; k *= 0.94; p += step_; }
       float d = length( ( vUv - sunAt ) * vec2( aspect, 1.0 ) ); gl_FragColor = vec4( tint * a / 11.0 * power * exp( - d * 1.9 ), 1.0 ); }`, { map: { value: null }, sunAt: v2(), tint: { value: new THREE.Color() }, power: { value: 0 }, aspect: { value: 1 } });
+  // The colour of the haze changes slowly over the picture, so a tiny picture of it is enough
+  const mist = new THREE.WebGLRenderTarget(4, 4, half);
+  const misty = pass(`uniform mat4 lensBack, camWorld; ${SKY_QUICK}
+    void main() { vec4 eye = lensBack * vec4( vUv * 2.0 - 1.0, 1.0, 1.0 ); vec3 way = normalize( mat3( camWorld ) * ( eye.xyz / eye.w ) );
+      gl_FragColor = vec4( skyBase( normalize( vec3( way.x, max( way.y, 0.0 ) + 0.03, way.z ) ) ) * 0.92, 1.0 ); }`, { ...sky.uniforms, lensBack: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() } });
   const final = pass(`
-    uniform sampler2D map, deep, glow, beams; uniform mat4 lensBack, camWorld; uniform vec3 camAt, shadowTint, lightTint, lift; uniform vec2 nearFar;
+    uniform sampler2D map, deep, glow, beams, mist; uniform mat4 lensBack, camWorld; uniform vec3 camAt, shadowTint, lightTint, lift; uniform vec2 nearFar;
     uniform sampler2D corner; uniform vec2 cornerPx; uniform float cornerOn; uniform float haze, exposure, saturation, contrast, blur, aspect, wet, edges, shutter, taps, carOn, cloudsOn; uniform vec4 carRect; uniform mat4 wasLens, carBack; uniform sampler2D clouds; uniform vec2 px; ${SKY_QUICK}
     // Edge smoothing in this pass (FXAA). Bright colours are squeezed first, or the sun would win every average.
     vec3 squeezed( vec2 p ) { vec3 c = min( textureLod( map, p, 0.0 ).rgb, vec3( 12.0 ) ); return c / ( 1.0 + max( c.r, max( c.g, c.b ) ) ); }
@@ -76,7 +81,7 @@ export function createPost(renderer, sky, { light = false } = {}) {
       vec2 off = vUv - 0.5; float r = length( off * vec2( aspect, 1.0 ) / max( 1.0, aspect * 0.6 ) );
       vec4 all_ = textureLod( map, vUv, 0.0 ); float w = nearness( all_, vUv ), viewZ = - 1.0 / max( w, 1.0 / nearFar.y ); // the sky lies at the far end
       vec4 eye = lensBack * vec4( vUv * 2.0 - 1.0, 1.0, 1.0 ); vec3 dir = eye.xyz / eye.w, ray = mat3( camWorld ) * ( dir / dir.z ); // ray for viewZ = 1
-      vec3 spot = ray * viewZ; float far = length( spot ); vec3 way = normalize( - ray );
+      vec3 spot = ray * viewZ; float far = length( spot );
       // Motion blur: where was this spot in the last picture? The colour is spread along that way.
       vec2 path = vec2( 0.0 ); float gleam = 0.0;
       if ( shutter + blur > 0.0 && ! ( nearCar( vUv ) && onCar( vUv, - viewZ ) ) ) {
@@ -95,9 +100,9 @@ export function createPost(renderer, sky, { light = false } = {}) {
       } else if ( edges > 0.5 ) c = smoothEdges( c );
       if ( w > 0.0 ) {
         if ( cornerOn > 0.5 ) c *= shaded( - viewZ );
-        way = spot / far; float high = max( 0.0, camAt.y + spot.y );
+        float high = max( 0.0, camAt.y + spot.y );
         float k = 1.0 - exp( - pow( far * haze, 1.25 ) * mix( 1.0, exp( - high / 150.0 ), 0.75 ) );
-        c = mix( c, skyBase( normalize( vec3( way.x, max( way.y, 0.0 ) + 0.03, way.z ) ) ) * 0.92, clamp( k, 0.0, 1.0 ) );
+        c = mix( c, textureLod( mist, vUv, 0.0 ).rgb, clamp( k, 0.0, 1.0 ) );
       }
       if ( cloudsOn > 0.5 ) { vec4 s = textureLod( clouds, vUv, 0.0 ); c = c * ( 1.0 - s.a ) + s.rgb; }
       c += textureLod( glow, vUv, 0.0 ).rgb * 0.24 + textureLod( beams, vUv, 0.0 ).rgb;
@@ -111,7 +116,7 @@ export function createPost(renderer, sky, { light = false } = {}) {
       c *= 1.0 - 0.24 * smoothstep( 0.45, 1.05, r );
       c += ( skyHash( gl_FragCoord.xy + fract( clock ) * 61.0 ) - 0.5 ) / 160.0;
       gl_FragColor = vec4( c, 1.0 ); }`, {
-    ...sky.uniforms, map: { value: null }, deep: { value: null }, glow: { value: null }, beams: { value: null }, lensBack: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, camAt: { value: new THREE.Vector3() },
+    ...sky.uniforms, map: { value: null }, deep: { value: null }, glow: { value: null }, beams: { value: null }, mist: { value: null }, lensBack: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, camAt: { value: new THREE.Vector3() },
     shadowTint: { value: new THREE.Color() }, lightTint: { value: new THREE.Color() }, lift: { value: new THREE.Color() }, nearFar: v2(), haze: { value: 0 }, exposure: { value: 1 }, saturation: { value: 1 }, contrast: { value: 1 }, blur: { value: 0 }, aspect: { value: 1 }, wet: { value: 0 }, edges: { value: 0 }, px: v2(), corner: { value: null }, cornerPx: v2(), cornerOn: { value: 0 },
     shutter: { value: 0 }, taps: { value: 6 }, wasLens: { value: new THREE.Matrix4() }, carOn: { value: 0 }, carBack: { value: new THREE.Matrix4() }, carRect: { value: new THREE.Vector4(0, 0, 1, 1) }, clouds: { value: null }, cloudsOn: { value: 0 },
   });
@@ -182,7 +187,7 @@ export function createPost(renderer, sky, { light = false } = {}) {
       }
       final.uniforms.edges.value = main.samples ? 0 : 1; final.uniforms.px.value.set(1 / w, 1 / h);
       main.setSize(w, h);
-      down.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); up.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2)); clouds.setSize(Math.max(2, Math.round(w / puffs)), Math.max(2, Math.round(h / puffs))); lowDeep.setSize(clouds.width, clouds.height);
+      down.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); up.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2)); clouds.setSize(Math.max(2, Math.round(w / puffs)), Math.max(2, Math.round(h / puffs))); lowDeep.setSize(clouds.width, clouds.height); mist.setSize(Math.max(2, w >> 3), Math.max(2, h >> 3));
       const s = ao ? [Math.max(2, w >> 1), Math.max(2, h >> 1)] : [2, 2]; shade.forEach((t) => t.setSize(...s)); final.uniforms.cornerPx.value.set(1 / s[0], 1 / s[1]); final.uniforms.cornerOn.value = ao ? 1 : 0;
     },
     // blur: 0 to 1, the strength of the motion blur. dt: seconds since the last picture. rush: 0 to 1, adds streaks.
@@ -214,6 +219,7 @@ export function createPost(renderer, sky, { light = false } = {}) {
       b.power.value = light ? 0 : t.rays * THREE.MathUtils.smoothstep(facing, 0.25, 0.7);
       if (b.power.value > 0 || rayed) run(beam, rays); // once more at zero, so the old rays are wiped
       rayed = b.power.value > 0;
+      misty.uniforms.lensBack.value.copy(camera.projectionMatrixInverse); misty.uniforms.camWorld.value.copy(camera.matrixWorld); run(misty, mist); u.mist.value = mist.texture;
       u.map.value = main.texture; u.deep.value = main.depthTexture; u.glow.value = up[0].texture; u.beams.value = rays.texture;
       u.lensBack.value.copy(camera.projectionMatrixInverse); u.camWorld.value.copy(camera.matrixWorld); u.camAt.value.copy(camera.position); u.nearFar.value.set(camera.near, camera.far);
       u.shadowTint.value.copy(t.shadows); u.lightTint.value.copy(t.lights); u.lift.value.copy(t.lift); u.haze.value = t.haze; u.exposure.value = t.exposure; u.saturation.value = t.saturation; u.contrast.value = t.contrast;
