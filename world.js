@@ -73,10 +73,11 @@ const ROADS = [
   { pts: [grid(345, 525), grid(100, 525), grid(-200, 525), grid(-330, 525), [-760, 600], [-930, 490], [-1130, 430], [-1400, 385], [-1790, 330]] }, { pts: [[-880, 790], [-900, 640], [-870, 500]] }, { pts: [[-1200, 700], [-1170, 560], [-1190, 400]] }, { pts: [[-1560, 605], [-1600, 480], [-1560, 340]] },
   { pts: [[-1400, 400], [-1490, 120], [-1470, -160], [-1530, -450], [-1430, -750], [-1540, -990]] }, { pts: [[-1840, 80], [-1650, 130], [-1455, 100]] }, { pts: [[-1750, -520], [-1640, -430], [-1520, -430], [-1390, -480], [-1360, -330], [-1370, -140]] }, { pts: [[-1650, -740], [-1540, -700], [-1420, -760]] },
   // Homes inside the highway
-  { pts: [[-770, -330], [-450, -385], [-150, -345], [110, -345], [440, -410], [790, -350]] }, { pts: [[-800, -600], [-500, -625], [-200, -560], [150, -600], [500, -660], [960, -570]] },
+  { pts: [[-770, -330], [-450, -385], [-150, -345], [110, -345], [440, -410], [790, -350]] }, { pts: [[-800, -600], [-500, -625], [-200, -560], [150, -600], [500, -660], [940, -580], [1100, -520], [1200, -390], [1215, -210]] },
   { pts: [[-380, 95], [-400, -110], [-460, -380], [-480, -640]] }, { pts: [[-180, -100], [-155, -350], [-215, -580]] }, 
   { pts: [[-960, -115], [-1020, -350], [-930, -560], [-770, -520]] }, { pts: [[-920, -140], [-930, 40], [-790, 120], [-595, 113], [-380, 78], [-200, 125], [-40, 150]] },
   { pts: [[-60, 50], [220, 75], [460, 90], [760, 60], [1070, 80]] }, { pts: [[240, 95], [290, -140], [340, -400], [310, -640]] }, { pts: [[760, 80], [790, -160], [870, -360], [830, -440]] },
+  { pts: [[-950, 520], [-935, 405], [-810, 395], [-735, 480], [-750, 625]] }, { pts: [[-820, -735], [-500, -745], [-200, -700], [195, -735]] },
   // Harbour
   { area: 'harbour', pts: [[1290, 1620], [1290, 1400], [1270, 1100], [1250, 850]] }, { area: 'harbour', pts: [[860, 1110], [1060, 1095], [1300, 1080], [1460, 1040]] },
   { area: 'harbour', pts: [[885, 900], [870, 1100], [862, 1345], [862, 1500], [950, 1580], [1200, 1590], [1420, 1560], [1560, 1420], [1600, 1240], [1590, 1050]] },
@@ -419,7 +420,7 @@ export function createWorld(seed = 5) {
     pads.push(home); enter(e0, at.side, at.s - 13, at.s + 13);
   }
   { // Stations: as few as it takes so that a driver on any lane finds one within reach, without turning round
-    const REACH = 1350, m = edges.length * 2, len = (q) => edges[q >> 1].len, before = Array.from({ length: m }, () => []); // way 1 is 2 * id, way -1 is 2 * id + 1
+    const REACH = 1250, m = edges.length * 2, len = (q) => edges[q >> 1].len, before = Array.from({ length: m }, () => []); // way 1 is 2 * id, way -1 is 2 * id + 1
     for (const n of nodes) for (const i of n.edges) for (const o of n.edges) if (i !== o) {
       const p = edges[i].b === n.id ? 2 * i : 2 * i + 1, q = edges[o].a === n.id ? 2 * o : 2 * o + 1;
       if ((p & 1 && edges[i].oneway) || (q & 1 && edges[o].oneway)) continue;
@@ -709,7 +710,7 @@ export function createWorld(seed = 5) {
     parked.push(o); box({ x, z, turn: h, hw: 0.95, hd: 2.35 }, y - 1, y + 1.5, { car: o });
     return o;
   }
-  const DENSE = { downtown: 1, beach: 0.9, homes: 0.42, harbour: 0.46, country: 0.12, hills: 0.05 };
+  const DENSE = { downtown: 1, beach: 0.9, homes: 0.36, harbour: 0.46, country: 0.12, hills: 0.05 };
   // Cranes along the quay
   for (let x = 860; x < 1640; x += 118) { let z = 1750; while (fromSea(x, z) < 15 && z > 1300) z -= 3; const g = [fromSea(x + 12, z) - fromSea(x - 12, z), fromSea(x, z + 12) - fromSea(x, z - 12)]; build('crane', x, z, Math.atan2(-g[0], -g[1]), 14, 11, 10, 'harbour'); }
   for (const e of [...edges].sort((a, b) => (b.lanes - a.lanes) || a.id - b.id)) {
@@ -883,7 +884,7 @@ export function createWorld(seed = 5) {
   for (const b of buildings) if (b.kind === 'house' || b.kind === 'hotel') for (let k = 0; k < 2; k++) { const q = spot(b, (more() < 0.5 ? -1 : 1) * (b.hw + 0.7 + more()), (more() * 2 - 1) * b.hd); bush(q.x, q.z, 0.6 + more() * 0.5); }
   for (let i = 0; i < trees.length; i += 5) { const t = trees[i], a = more() * 6.28, d = 2 + more() * 4; if (t.kind !== 2 && clear(t.x, t.z) > 5) bush(t.x + Math.cos(a) * d, t.z + Math.sin(a) * d, 0.6 + more() * 0.8); }
   // Umbrellas on the sand, in loose rows. Soft, like bushes
-  for (let i = 0; i < 1500 && umbrellas.length < 260; i++) {
+  for (let i = 0; i < 9000 && umbrellas.length < 260; i++) {
     const x = -1950 + more() * 2560, z = more() * 1450, far = fromSea(x, z);
     if (far < 14 || far > 58 || area(x, z) !== 'beach' || noise(x / 120, z / 120 + 8) < -0.05 || room(x, z) < 2 || umbrellas.some((o) => Math.hypot(o.x - x, o.z - z) < 5)) continue;
     umbrellas.push({ x, z, y: land(x, z), turn: more() * 6.28, look: Math.floor(more() * 5) });
