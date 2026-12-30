@@ -22,7 +22,7 @@ const CLASS = { highway: 4, avenue: 3, coast: 3, street: 2, country: 2, ramp: 1 
 const SPLIT = 1, MERGE = 2, CROSS = 3; // how two ways through a crossing touch
 const REACH = 460, SIGHT = 380; // cars appear within REACH of the player, and beyond SIGHT when that is in front
 const EASY = 2.2, HARD = 10; // braking in m/s²
-const PATIENCE = 8; // seconds a car waits for a gap before the others let it go
+const PATIENCE = 5; // seconds a car waits for a gap before the others let it go
 
 export function createFlow(world, rand = Math.random) {
   const { nodes, edges } = world, signalOf = world.signalOf ?? W.signalOf, laneAt = world.laneAt ?? W.laneAt;
@@ -106,7 +106,8 @@ export function createFlow(world, rand = Math.random) {
         const s = t0 + (w.use * i) / (n - 1), q = world.along(e, way > 0 ? s : e.len - s);
         p.x[i] = q.x - q.tz * p.o * way; p.z[i] = q.z + q.tx * p.o * way; p.y[i] = q.y ?? world.ground(p.x[i], p.z[i]);
       }
-      w.lanes.push(measure(p, w.limit, 3));
+      const most = e.kind === 'highway' ? w.limit : Math.min(w.limit, Math.sqrt(2 * 2.5 * Math.max(4, w.use - 6))); // on a short road be ready to stop at its end
+      w.lanes.push(measure(p, most, 3));
     }
     return w;
   }
@@ -133,6 +134,7 @@ export function createFlow(world, rand = Math.random) {
     const joins = from.way.edge.kind === 'ramp' && to.way.edge.kind === 'highway';
     p.blink = joins ? -1 : side; p.high = to.way.edge.kind === 'highway';
     measure(p, Math.max(from.way.limit, to.way.limit), Math.max(1, Math.round((n - 1) / 8)), to.cap[0]);
+    p.slow = p.cap.reduce((a, b) => Math.min(a, b));
     joint.conns.push(p);
     return p;
   }
@@ -239,6 +241,12 @@ export function createFlow(world, rand = Math.random) {
   const spotIn = (c, p) => (c.path === p ? c.d : c.path === p.next ? p.len + c.d : c.d - p.from.len); // metres from the start of the way through the crossing, negative before it
   const travel = (d, v, a) => (d <= 0 ? 0 : (Math.sqrt(v * v + 2 * a * d) - v) / a); // seconds for d metres when speeding up
 
+  // The same for d metres into a crossing, where a bend may be slower than the road before it
+  function through(c, p, d) {
+    const here = spotIn(c, p), slow = p.slow * c.pace, all = d - here;
+    return here < 0 && c.v > slow ? (-2 * here) / (c.v + slow) + d / slow : Math.max(travel(all, c.v, c.pull * 0.85), all / Math.max(slow, c.v));
+  }
+
   /* ---------- Crossings: a car asks before it enters ---------- */
   let turnNow = 0;
   function light(w) {
@@ -262,10 +270,10 @@ export function createFlow(world, rand = Math.random) {
       const there = spotIn(q, q.booked);
       if (f.kind === CROSS) {
         if (there - q.l / 2 > f.b1 + 0.5) continue;
-        if (there < 0 && travel(f.a1 + c.l - here, c.v, c.pull * 0.8) + 1 < (f.b0 - there - q.l / 2) / Math.max(q.v, 5)) continue;
+        if (there < 0 && through(c, p, f.a1 + c.l) + 1 < (f.b0 - there - q.l / 2) / Math.max(q.v, 5)) continue;
         return false;
       }
-      const mine = travel(f.a0 - here, c.v, c.pull), his = (f.b0 - there) / Math.max(q.v, 4);
+      const mine = through(c, p, f.a0), his = (f.b0 - there) / Math.max(q.v, 4);
       if (his < mine - 0.9 || (f.b0 - there < f.a0 - here - (q.l + c.l) / 2 - 2 && q.v > c.v - 1)) continue;
       if (his > mine + 2 + Math.max(0, q.v - c.v) * 0.12 || (f.first < 0 && his > mine + 1)) continue;
       return false;
@@ -286,7 +294,7 @@ export function createFlow(world, rand = Math.random) {
         if (l === 'yellow' && left - q.l / 2 > (q.v * q.v) / 8) break;
         if (f.first === 0) { if (left - q.l / 2 < 4 && q.v < 1 && (q.wait > c.wait || (q.wait === c.wait && q.id < c.id))) return false; break; }
         const his = travel(left + f.b0 - q.l / 2, q.v, q.v < q.v0 * 0.8 ? q.pull : 0.3);
-        const mine = travel((f.kind === MERGE ? f.a0 : f.a1 + c.l / 2) - here, c.v, c.pull * 0.85);
+        const mine = through(c, p, f.kind === MERGE ? f.a0 : f.a1 + c.l / 2);
         if (his > mine + (f.kind === MERGE ? 1.6 : 1) || (f.kind === MERGE && his < mine - 1.3)) continue;
         if (urgent && (q.v < 1 || left > (q.v * q.v) / 6 + 6)) continue; // nobody waits for ever: the others slow down a little
         return false;
@@ -319,7 +327,7 @@ export function createFlow(world, rand = Math.random) {
   const seen = { front: 999, frontV: 0, rear: 999, rearV: 0 };
   function around(c, to) { // the free room beside the car
     const d = same(c, to); seen.front = seen.rear = 999; seen.frontV = seen.rearV = 0;
-    for (const q of to.cars) { if (q === c) continue; const g = spotOn(q, to) - d, room = Math.abs(g) - (q.l + c.l) / 2; if (g > 0) { seen.front = room; seen.frontV = q.v; } else { seen.rear = room; seen.rearV = q.v; break; } }
+    for (const q of to.cars) { if (q === c || (q.path !== to && q.was !== to)) continue; const g = spotOn(q, to) - d, room = Math.abs(g) - (q.l + c.l) / 2; if (g > 0) { seen.front = room; seen.frontV = q.v; } else { seen.rear = room; seen.rearV = q.v; break; } }
     return seen;
   }
   function safe(c, to) {
@@ -355,7 +363,7 @@ export function createFlow(world, rand = Math.random) {
     }
   }
   function change(c, to) {
-    const p = c.path, d = same(c, to); c.was = p; c.wd = c.d; c.d = d; c.path = to; c.aside = c.off - c.side + p.o - to.o; c.shift = 0; c.want = -1; c.stuck = 0; c.turn = c.exit?.conns[to.lane] ?? null;
+    const p = c.path, d = same(c, to); c.was = p; c.wd = c.d; c.d = d; c.path = to; c.off += p.o - to.o; c.aside = c.off - c.side; c.shift = 0; c.want = -1; c.stuck = 0; c.turn = c.exit?.conns[to.lane] ?? null;
     enter(c, to);
   }
 
