@@ -142,7 +142,7 @@ export function createUI({ on, lists, device = () => 'keyboard', sound = null })
       if (s.mode !== 'fuel') { if (last.station !== false) { last.station = false; $('station').hidden = true; } return; }
       write('fuel', String(Math.ceil(s.fuel))); style($('fuelArc'), 'fuelArc', 'strokeDasharray', `${Math.ceil(s.fuel)} 200`); flag($('fuelDial'), 'fuelLow', 'low', s.fuel < 25); flag($('station'), 'stationLow', 'low', s.fuel < 25);
       if (last.station !== !!s.station) { last.station = !!s.station; $('station').hidden = !s.station; }
-      if (s.station) { const far = s.station.far; write('stationFar', far < 1000 ? Math.round(far / 10) * 10 + ' m' : (far / 1000).toFixed(1) + ' km'); style($('arrow'), 'arrow', 'transform', `rotate(${Math.round(turn(s.station))}deg)`); }
+      if (s.station) { const far = s.station.far; write('stationFar', s.filling ? 'Filling up' : far < 30 ? 'Stop at a pump' : far < 1000 ? Math.round(far / 10) * 10 + ' m' : (far / 1000).toFixed(1) + ' km'); style($('arrow'), 'arrow', 'transform', `rotate(${Math.round(turn(s.station))}deg)`); }
     },
     // parts: [{ id, name }], options: [{ id, name, picture, colour }], values: five numbers 0 to 1 for now and after
     garage({ parts, part, options, option, name, text, button, ready, now, then }) {

@@ -13,6 +13,7 @@ export const light = {
   farMap: { value: null },
   farMatrix: { value: new THREE.Matrix4() },
   farTexel: { value: 1 / 1024 },
+  roofLight: { value: new THREE.Color(0, 0, 0) },   // light from lamps right above the player's car. Only its own materials read it.
 };
 export const LIGHT_HEAD = 'uniform float night, wetness, rainfall, headOn; uniform vec3 headAt, headDir;\n';
 
@@ -33,6 +34,9 @@ vec3 headBeam( vec3 at ) {
 const TOOLS = `
 #include <shadowmap_pars_fragment>
 ${HEAD_BEAM}
+#ifdef UNDER_LAMPS
+uniform vec3 roofLight;
+#endif
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
 uniform highp sampler2DShadow farMap;
 uniform mat4 farMatrix;
@@ -73,6 +77,10 @@ if ( headOn > 0.0 ) {
     RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   }
 }
+#endif
+#ifdef UNDER_LAMPS
+reflectedLight.indirectDiffuse += roofLight * diffuseColor.rgb * ( 0.3 + 0.7 * smoothstep( - 0.2, 1.0, litNormal.y ) );
+reflectedLight.indirectSpecular += roofLight * 0.16 * pow( clamp( reflect( - normalize( vViewPosition * mat3( viewMatrix ) ), litNormal ).y, 0.0, 1.0 ), 6.0 );
 #endif
 // A mirror of the sun on smooth paint can be a thousand times too bright and burn out everything round it
 reflectedLight.directSpecular *= 7.0 / ( 7.0 + max( reflectedLight.directSpecular.r, max( reflectedLight.directSpecular.g, reflectedLight.directSpecular.b ) ) );

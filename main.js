@@ -77,9 +77,10 @@ const garage = {}, ids = Object.keys(CARS);
 let picked = 0;
 function loadCar(id) {
   return garage[id] ??= new THREE.GLTFLoader().loadAsync(CARS[id].file).then(({ scene: model }) => {
-    if (id !== 'porsche') return { model, ...finishModel(model, sky.env, CARS[id]) };
+    if (id !== 'porsche') { const other = { model, ...finishModel(model, sky.env, CARS[id]) }; for (const m of other.materials) (m.defines ??= {}).UNDER_LAMPS = ''; return other; }
     const done = finishCar(model, sky.env), all = { model, wheels: [], front: [], tail: done.tail ? [done.tail] : [], headLamps: done.headLamps ? [done.headLamps] : [], materials: done.materials };
     for (const w of done.wheels) if (w.name.includes('front')) { all.front = splitWheels(w); all.wheels.push(...all.front.map((f) => f.spin)); } else all.wheels.push(w);
+    for (const m of all.materials) (m.defines ??= {}).UNDER_LAMPS = '';
     return all;
   }).catch((e) => { delete garage[id]; throw e; });
 }
@@ -344,7 +345,7 @@ function advance(dt) {
   tyres(dt); particles.update(dt, camera);
 }
 function draw(dt) {
-  if (hall.open) { if (input.lookX) hall.turn(input.lookX * dt * 1.8); renderer.info.reset(); hall.draw(dt, sim.car, calm.matches); return; }
+  if (hall.open) { light.roofLight.value.setRGB(0, 0, 0); if (input.lookX) hall.turn(input.lookX * dt * 1.8); renderer.info.reset(); hall.draw(dt, sim.car, calm.matches); return; }
   sky.uniforms.clock.value = time;
   player.position.set(sim.x, sim.y, sim.z); player.rotation.set(sim.pitch, sim.h, sim.roll);
   body.rotation.set(sim.leanPitch, 0, sim.leanRoll); body.position.y = 0.012 + sim.heave + raise;
@@ -355,7 +356,7 @@ function draw(dt) {
   for (const w of wheels) if (!front.some((f) => f.spin === w)) { if (!paused) w.rotation.x -= (sim.wheels[2].spin * dt * RADIUS) / (w.userData.radius ?? RADIUS); w.position.y = (w.userData.y ??= w.position.y) + (sim.wheels[2].travel + sim.wheels[3].travel) / 2 - raise; }
   front.forEach((f, i) => { if (!paused) f.spin.rotation.x -= (sim.wheels[i].spin * dt * RADIUS) / (f.spin.userData.radius ?? RADIUS); f.hub.rotation.y = -sim.wheelAngle; f.hub.position.y = (f.y ??= f.hub.position.y) + sim.wheels[i].travel - raise; });
   for (const m of tail) m.emissiveIntensity = sim.brake || sim.hand ? 5 : 0.9;
-  drawSmall(); aim(dt); if (ui.screen === 'drive') hud(); traffic.update(sim.cars, camera, dt);
+  overhead(dt); drawSmall(); aim(dt); if (ui.screen === 'drive') hud(); traffic.update(sim.cars, camera, dt);
   sky.update(dt, camera); // also in the menu, so that rain can start there
   sky.headlights(sim.x, sim.y, sim.z, sim.h, sim.pitch, sky.time.night > 0.3 || light.rainfall.value > 0.3 ? 1 : 0);
   for (const m of headLamps) m.emissiveIntensity = light.headOn.value * 5;
@@ -377,14 +378,29 @@ function frame(now) {
   quality.before(); draw(dt); quality.after(gap, sim.phase === 'playing' && !paused);
   requestAnimationFrame(frame);
 }
-let loadedParts = 0; const loadSteps = 2, loadedOne = () => ui.loading(++loadedParts / loadSteps);
+let loadedParts = 0; const loadSteps = 3, loadedOne = () => ui.loading(++loadedParts / loadSteps);
+// Lamps above the car: the roof of a petrol station, the garage, and street lamps at night
+const lampsNear = [];
+let lampsAt = 0;
+function overhead(dt) {
+  let r = 0, g = 0, b = 0; const night = light.night.value, dark = 0.12 + 0.88 * Math.min(1, night * 1.2);
+  const under = (p, hw, hd, turn) => { const c = Math.cos(turn), q = Math.sin(turn), dx = sim.x - p.x, dz = sim.z - p.z; return clamp(Math.min(hw - Math.abs(dx * c - dz * q), hd - Math.abs(dx * q + dz * c)) / 3 + 0.8, 0, 1); };
+  for (const s of world.stations) if (Math.abs(s.x - sim.x) + Math.abs(s.z - sim.z) < 60) { const k = under(s.canopy, s.canopy.hw, s.canopy.hd, s.turn) * dark * 1.05; r += k; g += k * 0.98; b += k * 0.94; }
+  if (world.home) { const q = world.home.garage, k = under(q, q.hw, q.hd, world.home.turn) * dark * 1.2; r += k; g += k; b += k; }
+  if (night > 0.3) {
+    if ((lampsAt -= dt) < 0) { lampsAt = 0.5; lampsNear.length = 0; for (const l of world.lamps) if (Math.abs(l.x - sim.x) < 60 && Math.abs(l.z - sim.z) < 60) lampsNear.push(l); }
+    for (const l of lampsNear) { const d = (l.x - sim.x) ** 2 + (l.z - sim.z) ** 2, k = night * 0.75 * Math.max(0, 1 - d / 210) ** 2; r += k; g += k * 0.78; b += k * 0.5; }
+  }
+  light.roofLight.value.r += (r - light.roofLight.value.r) * ease(12, dt); light.roofLight.value.g += (g - light.roofLight.value.g) * ease(12, dt); light.roofLight.value.b += (b - light.roofLight.value.b) * ease(12, dt);
+}
 ui.loading(0.1); tiles(); ui.go('menu');
 const carReady = pick(look.want = store.get('car', 'porsche') in CARS ? store.get('car', 'porsche') : 'porsche').then(() => { snapshot(); loadedOne(); });
 const mapsReady = maps.ready;
 // Build every shader before the first drive, also those of smoke and sparks
-carReady.then(() => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); renderer.compile(scene, camera); renderer.compile(particles.clouds, camera); renderer.setRenderTarget(was); });
+// The graphics card does this in the background, so the menu and its progress bar stay alive.
+const shadersReady = manual ? Promise.resolve() : (() => { aim(0.016); const was = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); const jobs = [renderer.compileAsync(scene, camera), renderer.compileAsync(particles.clouds, camera)]; renderer.setRenderTarget(was); return Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 9000))]); })();
 mapsReady.then(loadedOne);
-if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016)); else requestAnimationFrame(frame);
+if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016)); else Promise.all([shadersReady, carReady]).then(() => { loadedOne(); requestAnimationFrame(frame); });
 
 // Handles for the browser tests
 window.__game = { THREE, scene, camera, renderer, post, sky, scenery, city, traffic, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, particles, cam, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, model: () => current.model };
