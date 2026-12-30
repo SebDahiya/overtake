@@ -40,3 +40,5 @@ cars/xuv700 is based on
 https://sketchfab.com/3d-models/2022-mahindra-xuv700-27ca02ad7d4f49e9832e27325a4621b7
 by DogeAvalon2006 (https://sketchfab.com/amirbuilds2000)
 Sketchfab Free Standard licence (https://sketchfab.com/licenses)
+
+Typeface: Saira (vendor/saira.woff2) by The Saira Project Authors (Omnibus-Type), SIL Open Font License 1.1, see vendor/saira-OFL.txt
