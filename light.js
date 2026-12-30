@@ -80,16 +80,19 @@ float sunShade( DirectionalLightShadow s, vec3 at, vec3 n ) {
 `;
 
 const PLAIN = 'getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )';
+// The moon behind rain clouds is so weak that nobody sees its shadows. Below the first number they are left out, and sky.js does not draw them.
+export const DIM = [0.1, 0.2];
 const LIGHTS = `
+vec3 cityHere = vec3( 0.0 );
 vec3 litNormal = normal * mat3( viewMatrix ), litAt = cameraPosition - vViewPosition * mat3( viewMatrix ); // both in the world
-${THREE.ShaderChunk.lights_fragment_begin.replace(PLAIN, 'sunShade( directionalLightShadow, litAt, litNormal )')}
+${THREE.ShaderChunk.lights_fragment_begin.replace(PLAIN, `( directLight.color.g > ${DIM[0]} ? mix( 1.0, sunShade( directionalLightShadow, litAt, litNormal ), smoothstep( ${DIM[0]}, ${DIM[1]}, directLight.color.g ) ) : 1.0 )`)}
 #if defined( RE_Direct )
 if ( headOn > 0.0 ) {
   directLight.color = headBeam( litAt );
   if ( directLight.color.r > 0.002 ) {
     // The lamps are low, so a flat road would hardly be lit. Light from a little higher up looks right.
     vec3 from = headAt + vec3( 0.0, 0.7 + 0.13 * distance( headAt, litAt ), 0.0 );
-    directLight.direction = normalize( ( viewMatrix * vec4( from - litAt, 0.0 ) ).xyz ); directLight.color *= mix( 11.0, 26.0, smoothstep( 5.0, 32.0, distance( headAt, litAt ) ) ); // less on what stands right in front
+    directLight.direction = normalize( ( viewMatrix * vec4( from - litAt, 0.0 ) ).xyz ); directLight.color *= mix( 11.0, 22.0, smoothstep( 5.0, 32.0, distance( headAt, litAt ) ) ); // less on what stands right in front
      directLight.visible = true;
     RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   }
@@ -100,7 +103,7 @@ reflectedLight.indirectDiffuse += 0.4 * cityLight( litAt ) * diffuseColor.rgb * 
 reflectedLight.indirectDiffuse += roofLight * diffuseColor.rgb * ( 0.3 + 0.7 * smoothstep( - 0.2, 1.0, litNormal.y ) );
 reflectedLight.indirectSpecular += roofLight * 0.16 * pow( clamp( reflect( - normalize( vViewPosition * mat3( viewMatrix ) ), litNormal ).y, 0.0, 1.0 ), 6.0 );
 #else
-reflectedLight.indirectDiffuse += cityLight( litAt ) * diffuseColor.rgb * ( 0.5 + 0.5 * litNormal.y );
+cityHere = cityLight( litAt ); reflectedLight.indirectDiffuse += cityHere * diffuseColor.rgb * ( 0.5 + 0.5 * litNormal.y );
 #endif
 // A mirror of the sun on smooth paint can be a thousand times too bright and burn out everything round it
 reflectedLight.directSpecular *= 7.0 / ( 7.0 + max( reflectedLight.directSpecular.r, max( reflectedLight.directSpecular.g, reflectedLight.directSpecular.b ) ) );

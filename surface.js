@@ -221,8 +221,8 @@ const REFLECT = `
     vec3 away = inverseTransformDirection( reflect( - geometryViewDir, geometryNormal ), viewMatrix ); away.y = abs( away.y );
     float edge = 1.0 - max( dot( geometryNormal, geometryViewDir ), 0.0 );
     reflectedLight.indirectSpecular += skyBase( normalize( away + vec3( 0.0, 0.12 * ( 1.0 - pool ), 0.0 ) ) ) * ( 0.03 + 0.97 * edge * edge * edge * edge * edge ) * max( pool * 0.9, film * 0.65 );
-    // Neon and lamps shine back from wet ground, drawn out towards the eye
-    if ( night > 0.02 ) reflectedLight.indirectSpecular += cityLight( vSurfaceAt.xyz + vec3( away.x, 0.0, away.z ) * 8.0 ) * ( 0.05 + 0.4 * edge * edge * edge ) * max( pool, film * 0.55 );
+    // Neon and lamps shine back from wet ground, most where it is seen at a low angle
+    reflectedLight.indirectSpecular += cityHere * ( 0.05 + 0.4 * edge * edge * edge ) * max( pool, film * 0.55 );
   }
 #else
   if ( abs( vSurfaceAt.w - ${SURFACE.foliage}.0 ) < 0.5 ) reflectedLight.directSpecular *= 0.1;

@@ -915,7 +915,7 @@ export function lightCity(world, pools = null, size = 1024, wide = 4800) {
   for (const [i, l] of (world.lamps ?? []).entries()) {
     const e = world.edges[l.edge], tones = STREET[e?.area ?? world.area(l.x, l.z)] ?? STREET.homes, tone = tones[(i >> 1) % tones.length], s = sin(l.turn), c = cos(l.turn);
     for (const side of l.twin ? [1, -1] : [1]) { const far = side * (l.twin ? 5 : 3); put(l.x + s * far, l.z + c * far, l.y, l.twin ? 18 : 16, tone, 0.95); }
-    put(l.x, l.z, l.y, 44, tone, 0.07);
+    put(l.x, l.z, l.y, 46, tone, 0.1);
   }
   for (const b of world.buildings) {
     const s = sin(b.turn), c = cos(b.turn), look = b.look ?? 0, at = (u, o, r, tone, power) => put(b.x + c * u + s * (b.d / 2 + o), b.z - s * u + c * (b.d / 2 + o), b.y, r, tone, power), half = b.w / 2;
