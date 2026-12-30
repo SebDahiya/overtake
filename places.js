@@ -34,19 +34,21 @@ export function infill(k) {
 
 /* ---------- Tools for plots ---------- */
 // o: a plot { x, z, turn, hw, hd }. gap: room to solid things. flat: how far the land may leave its middle plane
+// Functions of their own, not closures: they are asked many thousand times
+function free(k, x, z, gap, side, own, zone, cars) {
+  if (k.clear(x, z) < 14) { const r = k.road(x, z, 1); if (r && r.d < r.edge.walk + (slow(r.edge) ? (r.edge.id === own ? -0.4 : side) : 5)) return false; }
+  if ((!cars && k.room(x, z) < gap) || k.onPad(x, z, 1)) return false; // what fails most often comes first
+  if (k.fromSea(x, z) < 16 || (x > 560 && x < 860 && z > 600 && k.water(x, z) < 17.5)) return false;
+  return !zone || k.area(x, z) === zone;
+}
 export function fits(k, o, { gap = 0.9, side = 1.4, flat = 0.35, own = null, zone = null, cars = false, steep = 0.09 } = {}) {
   if (!cars && k.room(o.x, o.z) < min(o.hw, o.hd) * 0.7) return false; // something stands in the middle
-  const nu = max(2, ceil(o.hw / 2.4)), nv = max(2, ceil(o.hd / 2.4)), c = Math.cos(o.turn), q = Math.sin(o.turn), p = { x: 0, z: 0 }, check = (i, j) => {
-    const u = (i / nu - 0.5) * 2 * o.hw, v = (j / nv - 0.5) * 2 * o.hd; p.x = o.x + u * c + v * q; p.z = o.z - u * q + v * c;
-    if (k.clear(p.x, p.z) < 14) { const r = k.road(p.x, p.z, 1); if (r && r.d < r.edge.walk + (slow(r.edge) ? (r.edge.id === own ? -0.4 : side) : 5)) return false; }
-    if ((!cars && k.room(p.x, p.z) < gap) || k.onPad(p.x, p.z, 1)) return false; // what fails most often comes first
-    if (k.fromSea(p.x, p.z) < 16 || (p.x > 560 && p.x < 860 && p.z > 600 && k.water(p.x, p.z) < 17.5)) return false;
-    return !zone || k.area(p.x, p.z) === zone;
-  };
-  for (const [i, j] of [[nu >> 1, nv >> 1], [0, 0], [nu, 0], [0, nv], [nu, nv]]) if (!check(i, j)) return false;
-  const h = (u, v) => k.land(o.x + u * c + v * q, o.z - u * q + v * c), y0 = h(0, 0), a = (h(o.hw, 0) - h(-o.hw, 0)) / 2, b = (h(0, o.hd) - h(0, -o.hd)) / 2;
-  if (abs(a) / o.hw > steep || abs(b) / o.hd > steep) return false;
-  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { if (!check(i, j)) return false; const u = (i / nu - 0.5) * 2, v = (j / nv - 0.5) * 2; if (abs(h(u * o.hw, v * o.hd) - y0 - a * u - b * v) > flat) return false; }
+  const { hw, hd } = o, nu = max(2, ceil(hw / 2.4)), nv = max(2, ceil(hd / 2.4)), c = Math.cos(o.turn), q = Math.sin(o.turn), uc = hw * c, uq = hw * q, vq = hd * q, vc = hd * c;
+  if (!free(k, o.x, o.z, gap, side, own, zone, cars)) return false;
+  for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) if (!free(k, o.x + i * uc + j * vq, o.z - i * uq + j * vc, gap, side, own, zone, cars)) return false;
+  const y0 = k.land(o.x, o.z), a = (k.land(o.x + uc, o.z - uq) - k.land(o.x - uc, o.z + uq)) / 2, b = (k.land(o.x + vq, o.z + vc) - k.land(o.x - vq, o.z - vc)) / 2;
+  if (abs(a) / hw > steep || abs(b) / hd > steep) return false;
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu - 0.5) * 2, v = (j / nv - 0.5) * 2, x = o.x + u * uc + v * vq, z = o.z - u * uq + v * vc; if (abs(k.land(x, z) - y0 - a * u - b * v) > flat || !free(k, x, z, gap, side, own, zone, cars)) return false; }
   return true;
 }
 const handOf = (k, e, s, x, z) => { const c = k.along(e, s); return (x - c.x) * -c.tz + (z - c.z) * c.tx > 0 ? 1 : -1; };
@@ -63,13 +65,17 @@ export function strip(k, o, u, v0, wide, look, reach = 16) {
   return q;
 }
 export function open(k, q, more = 0.5) { k.slabs.push(q); k.claim(q); k.edges[q.edge].gaps.push({ side: q.side, from: q.s - q.hw - more, to: q.s + q.hw + more }); return q; }
+function clearOf(k, x, z, free) {
+  if ((x - k.gone.x) ** 2 + (z - k.gone.z) ** 2 < 729) return false; const r = k.clear(x, z) < 14 ? k.road(x, z, 1) : null;
+  return !(r && r.d < r.edge.walk + 0.35) && k.room(x, z) > free && !k.taken(x, z, 0.35) && !k.onPad(x, z, 1.2) && k.fromSea(x, z) > 20;
+}
 // A low border along a straight line in the plot, in pieces, left out where there is no room
 export function border(k, o, kind, [u0, v0], [u1, v1], { high = 1.1, thick = 0.25, holes = [], free = 0.5 } = {}) {
   const l = hypot(u1 - u0, v1 - v0), n = max(1, round(l / 4)); let list = [];
   const close = () => { if (list.length > 1) { k.borders.push({ kind, points: list, tint: hash(o.x, o.z) }); for (let i = 0; i < list.length - 1; i += 2) { const a = list[i], b = list[min(i + 2, list.length - 1)]; k.wall([a[0], a[2]], [b[0], b[2]], thick, min(a[1], b[1]) - 1, max(a[1], b[1]) + high).border = true; } } list = []; }; // short walls, so that each cell knows only its own
   for (let i = 0; i <= n; i++) {
     const u = mix(u0, u1, i / n), v = mix(v0, v1, i / n), p = k.spot(o, u, v), last = list.at(-1), y = k.land(p.x, p.z);
-    const good = (x, z) => { if (hypot(x - k.gone.x, z - k.gone.z) < 27) return false; const r = k.clear(x, z) < 14 ? k.road(x, z, 1) : null; return !(r && r.d < r.edge.walk + 0.35) && !k.taken(x, z, 0.35) && !k.onPad(x, z, 1.2) && k.fromSea(x, z) > 20 && k.room(x, z) > free; };
+    const good = (x, z) => clearOf(k, x, z, free);
     const inHole = (t) => { const x = mix(u0, u1, t), y = mix(v0, v1, t); return holes.some(([a, b, r]) => hypot(a - x, b - y) < r); };
     if (!good(p.x, p.z) || inHole(i / n)) { close(); continue; }
     if (last && (!good((last[0] + p.x) / 2, (last[2] + p.z) / 2) || inHole((i - 0.5) / n))) close();

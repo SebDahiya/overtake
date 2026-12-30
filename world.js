@@ -500,7 +500,7 @@ export function createWorld(seed = 5) {
     if (e.kind === 'country' || e.kind === 'highway' || e.kind === 'ramp') for (let i = 0; i < e.n - 1; i += 8) stamp(e, i, Math.min(e.n - 1, i + 8), 160, false);
   }
   for (const e of edges) for (let i = 0, lies = lain[e.id]; i < e.n - 1;) {
-    let k = i + 1; while (k < e.n - 1 && k < i + 3 && lies[i] && lies[k] && lies[k + 1]) k++;
+    let k = i + 1; while (k < e.n - 1 && k < i + 4 && lies[i] && lies[k] && lies[k + 1]) k++;
     if (lies[i] && lies[k]) stamp(e, i, k, 60, true, 12); i = k;
   }
   const height = new Float32Array(N * N);
@@ -862,8 +862,8 @@ export function createWorld(seed = 5) {
     plant(kind, x, z, kind === 1 ? 1.1 + rand() * 0.9 : kind === 2 ? 0.9 + rand() * 0.5 : (zone === 'hills' || zone === 'country' ? 1.05 : 0.75) + rand() * 0.7);
   }
   for (let i = 0; i < 9000 && rocks.length < 760; i++) {
-    const x = (rand() * 2 - 1) * 2050, z = (rand() * 2 - 1) * 2050, h = land(x, z), zone = area(x, z);
-    if (h < -1.5 || clear(x, z) < 9 || zone === 'homes' || zone === 'downtown' || zone === 'harbour' || (zone === 'beach' && rand() < 0.85) || (h > 3 && h < 26) || room(x, z) < 3) continue;
+    const x = (rand() * 2 - 1) * 2050, z = (rand() * 2 - 1) * 2050, h = land(x, z); if (h < -1.5 || (h > 3 && h < 26) || clear(x, z) < 9) continue;
+    const zone = area(x, z); if (zone === 'homes' || zone === 'downtown' || zone === 'harbour' || (zone === 'beach' && rand() < 0.85) || room(x, z) < 3) continue;
     const size = 0.6 + rand() ** 2 * 2.6, o = { x, z, y: h - 0.25 * size, turn: rand() * 6.28, size, r: 0.95 * size, kind: i % 2 };
     rocks.push(o); block(o, 4);
   }

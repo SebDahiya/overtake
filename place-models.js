@@ -45,7 +45,7 @@ export function border(pen, kind, a, b, tint, ends = 3) {
     const l = hypot(b[0] - a[0], b[2] - a[2]); pen.at(NOISE[floor(tint * 2.99)], S.stone); sweep(pen, [[0.1, -0.8], [0.1, 2.5], [-0.1, 2.5], [-0.1, -0.8]], a, b, 0.72, 0); pen.at(STRIPE[floor(tint * 9.99) % 3], S.paint); sweep(pen, [[0.08, 2.5], [0.08, 3.1], [-0.08, 3.1], [-0.08, 2.5]], a, b, 1, ends);
     pen.at(CAP, S.stone); sweep(pen, [[0.2, -0.8], [0.2, 3.25], [-0.2, 3.25], [-0.2, -0.8]], a, mix(a, b, 0.32 / l), 1, 0);
   } else { // white boards between posts
-    pen.at(WHITE, S.bark); for (const y of [0.32, 0.82]) sweep(pen, [[0.03, y], [0.03, y + 0.2], [-0.03, y + 0.2], [-0.03, y]], a, b, 1, 0);
+    pen.at(WHITE, S.bark); for (const y of [0.32, 0.82]) for (const s of [0.03, -0.03]) sweep(pen, s > 0 ? [[s, y], [s, y + 0.2]] : [[s, y + 0.2], [s, y]], a, b, 1, 0);
     const l = hypot(b[0] - a[0], b[2] - a[2]), t = 0.12 / l; sweep(pen, [[0.07, -0.5], [0.07, 1.16], [-0.07, 1.16], [-0.07, -0.5]], a, mix(a, b, t), 1); if (ends & 2) sweep(pen, [[0.07, -0.5], [0.07, 1.16], [-0.07, 1.16], [-0.07, -0.5]], mix(a, b, 1 - t), b, 1);
   }
 }
@@ -181,6 +181,15 @@ export const PROPS = {
     const { box, bar, face } = boxes(pen, o), w = o.hw, H = o.deck, c = STRIPE[o.look % 3]; for (const s of [-1, 1]) for (const v of [-1, 1]) box(s * w - 0.15, s * w + 0.15, -1, H + 1.1, v * 1.3 - 0.15, v * 1.3 + 0.15, CAP, S.stone); box(-w, w, H - 0.2, H, -1.4, 1.4, CAP, S.stone, DULL);
     const steps = 3; for (let i = 0; i < steps; i++) { const y0 = (H * i) / steps, y1 = (H * (i + 1)) / steps, s = i % 2 ? -1 : 1, v = i % 2 ? 0.65 : -0.65; bar([-s * (w - 0.5), y0, v], [s * (w - 0.5), y1, v], 1.2, CAP, S.stone, 0.18); box(s > 0 ? w - 1 : -w, s > 0 ? w : 1 - w, y1 - 0.15, y1, -1.3, 1.3, CAP, S.stone); for (const q of [-0.6, 0.6]) bar([-s * (w - 0.5), y0 + 1, v + q], [s * (w - 0.5), y1 + 1, v + q], 0.06, c, S.paint); }
     if (!o.span) return; const L = o.span; box(-1.1, 1.1, H - 0.45, H, 0, L, CAP, S.stone); face([1.1, H - 0.45, 0], [-1.1, H - 0.45, 0], [-1.1, H - 0.45, L], [1.1, H - 0.45, L], CAP, S.stone); const n = round(L / 2.6); for (const s of [-1, 1]) { const u = s * 1.1; bar([u, H + 2.3, 0], [u, H + 2.3, L], 0.16, c, S.paint); bar([u, H + 1.05, 0], [u, H + 1.05, L], 0.07, c, S.paint); for (let i = 0; i <= n; i++) { const v = (L * i) / n; bar([u, H, v], [u, H + 2.3, v], 0.1, c, S.paint); if (i < n) bar([u, i % 2 ? H + 2.3 : H, v], [u, i % 2 ? H : H + 2.3, (L * (i + 1)) / n], 0.09, c, S.paint); } }
+  },
+
+  pylon(pen, o) { // a tall sign beside the highway, with tubes of light: a sun, an arrow or a palm. tall: metres of its pole
+    const { box, post, bar, face } = boxes(pen, o), H = o.tall, k = o.look % 3, one = PASTEL[o.look % 6], two = PASTEL[(o.look + 1) % 6], z = 0.32, light = (a, b, c) => { const l = hypot(b[0] - a[0], b[1] - a[1]), px = (-(b[1] - a[1]) / l) * 0.09, py = ((b[0] - a[0]) / l) * 0.09; for (const s of [1, -1]) { const q = ([u, y], f) => [(u + px * f) * s, y + py * f, z * s]; face(q(a, -1), q(b, -1), q(b, 1), q(a, 1), c, S.plain, 1); } };
+    for (const u of [-1.1, 1.1]) post(u, 0, 0.26, -1, H + 0.4, CREAM, S.metal, 6); box(-3.4, 3.4, H, H + 3.6, -0.28, 0.28, one, S.paint); box(-2.4, 2.4, H - 1.5, H - 0.25, -0.24, 0.24, CREAM, S.paint, CREAM, 0.35); for (let i = 0; i < 5; i++) for (const s of [1, -1]) face([(-1.9 + i * 0.8) * s, H - 1.15, 0.26 * s], [(-1.35 + i * 0.8) * s, H - 1.15, 0.26 * s], [(-1.35 + i * 0.8) * s, H - 0.6, 0.26 * s], [(-1.9 + i * 0.8) * s, H - 0.6, 0.26 * s], CLOTH[(i + o.look) % 4], S.plain, 0.6);
+    const P = (r, a) => [sin(a) * r, H + 1.2 + cos(a) * r]; if (k === 0) { for (let i = 0; i < 6; i++) light(P(1.3, -1.571 + i * 0.5236), P(1.3, -1.571 + (i + 1) * 0.5236), CLOTH[2]); for (let i = 0; i < 5; i++) light(P(1.6, -1.2 + i * 0.6), P(2.15, -1.2 + i * 0.6), RED); for (const y of [0.55, 0.9]) light([-2.6, H + y], [2.6, H + y], CREAM); }
+    else if (k === 1) { light([-2.7, H + 1.8], [2.4, H + 1.8], CREAM); light([1.2, H + 3], [2.6, H + 1.8], RED); light([1.2, H + 0.6], [2.6, H + 1.8], RED); for (const y of [0.9, 2.7]) light([-2.7, H + y], [0.4, H + y], CLOTH[1]); }
+    else { light([-0.3, H + 0.4], [0.1, H + 2.1], CLOTH[2]); for (const [u, y] of [[-1.7, 1.7], [-1.2, 2.8], [0.4, 3.2], [1.6, 2.7], [1.8, 1.6]]) light([0.1, H + 2.1], [u, H + y], CLOTH[3]); light([-2.7, H + 0.4], [2.7, H + 0.4], CLOTH[1]); }
+    box(-3.6, 3.6, H + 3.6, H + 3.8, -0.36, 0.36, two, S.paint);
   },
 
   /* At the kerb */

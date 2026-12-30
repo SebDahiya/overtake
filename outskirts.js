@@ -147,7 +147,7 @@ const MAKE = {
     lay(k, o, 'pitch', [...frame(-w, -d, w, d, 0.12), [0, -d, 0, d, 0.12], ...ring, ...[-1, 1].flatMap((s) => [[s * w, -6, s * (w - 7), -6, 0.12], [s * (w - 7), -6, s * (w - 7), 6, 0.12], [s * (w - 7), 6, s * w, 6, 0.12]])]);
     for (const s of [-1, 1]) put(k, 'goal', k.spot(o, s * (w + 0.8), 0), o.turn - (s * PI) / 2, 2.6, 0.7, 2, { free: 0.3 });
     put(k, 'stand', k.spot(o, 0, -o.hd + 1), o.turn, 6, 0.9, 1.4, { free: 0.2 }); for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.stand(k.lamps, k.spot(o, u * o.hw * 0.62, v * (o.hd - 0.4)), o.turn + (v > 0 ? PI : 0), 0.12, 8, { edge: -1 });
-    for (const [a, b] of [[[-o.hw, o.hd], [o.hw, o.hd]], [[-o.hw, -o.hd], [-o.hw, o.hd]], [[o.hw, -o.hd], [o.hw, o.hd]]]) border(k, o, 'boards', a, b, { thick: 0.1, holes: [[0, o.hd, 3]] });
+    for (const [a, b] of [[[-o.hw, o.hd], [o.hw, o.hd]], [[-o.hw, -o.hd], [-o.hw, o.hd]], [[o.hw, -o.hd], [o.hw, o.hd]]]) border(k, o, 'mesh', a, b, { high: 2.6, holes: [[0, o.hd, 3]] });
   },
   court(k, o) {
     const w = o.hw - 1.6, d = o.hd - 1.5; lay(k, o, 'court', [...frame(-w, -d, w, d), [0, -d, 0, d, 0.1], ...[-1, 1].flatMap((s) => [[s * w, -2.4, s * (w - 5.6), -2.4, 0.1], [s * (w - 5.6), -2.4, s * (w - 5.6), 2.4, 0.1], [s * (w - 5.6), 2.4, s * w, 2.4, 0.1]])]);
@@ -250,6 +250,11 @@ export function freeway(k) {
     }
     close();
     for (let s = 8; s < e.len - 8; s += 8) { const luck = hash(s, e.id * hand + 0.5); if (luck > 0.36 || (e.kind === 'ramp' && e.area === 'downtown')) continue; for (let i = 0; i < 2; i++) { const p = beside(e, s + 3 * i, (e.half + 3.8 + 14 * hash(s, luck + i)) * hand); if (land(p.x, p.z) > p.y - 9) k.bush(p.x, p.z, 0.7 + 1.1 * hash(luck, s + i)); } }
+  }
+  // Tall signs of motels and diners, high enough to be seen from the bridges
+  let last = null; for (const e of roads) for (let s = 40, i = e.id; s < e.len - 30; s += 20) {
+    const hand = i % 2 ? 1 : -1, p = beside(e, s, (e.half + 11) * hand), y = land(p.x, p.z); if ((last && hypot(last.x - p.x, last.z - p.z) < 175) || y < 3 || y > p.y + 2 || area(p.x, p.z) === 'downtown') continue;
+    const o = put(k, 'pylon', p, Math.atan2(-p.tx, -p.tz), 1.5, 0.4, 30, { free: 1.4, more: { look: i * 5 + hand + 1, tall: max(9, p.y - y + 6.5) } }); if (o) { last = p; i++; }
   }
   // More big pictures, turned to those who come along
   for (const e of [...roads, ...edges.filter((q) => q.kind === 'country' && q.area === 'homes')]) { let last = -200; for (let s = 40; s < e.len - 40; s += 15) {
