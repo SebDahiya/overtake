@@ -1,10 +1,10 @@
 // Pictures of the car on its own, saved in shots/car. node tools/car-preview.mjs [names...]
-import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-const { chromium } = createRequire(new URL('../../kivel/package.json', import.meta.url))('playwright');
-const root = new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
+import { fileURLToPath } from 'node:url';
+import { launch } from './browser.mjs';
+const root = fileURLToPath(new URL('..', import.meta.url));
 const kinds = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary' };
 const server = createServer(async (q, a) => {
   const f = join(root, new URL(q.url, 'http://x').pathname);
@@ -23,7 +23,7 @@ const VIEWS = {
 };
 const want = process.argv.slice(2), pick = (n) => !want.length || want.includes(n), bad = [];
 await mkdir(join(root, 'shots/car'), { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launch();
 try {
   const page = await browser.newPage();
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && bad.push(m.text()));

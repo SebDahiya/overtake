@@ -1,11 +1,11 @@
 // Opens the game in Chrome, drives it and saves pictures.
 // node test/shots.mjs [address] [part ...]   parts: views, tall, live
-import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-const { chromium } = createRequire(new URL('../../kivel/package.json', import.meta.url))('playwright');
-const root = new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
+import { fileURLToPath } from 'node:url';
+import { launch, gpuName } from '../tools/browser.mjs';
+const root = fileURLToPath(new URL('..', import.meta.url));
 const kinds = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2' };
 const server = createServer(async (q, a) => {
   const path = new URL(q.url, 'http://x').pathname;
@@ -15,7 +15,7 @@ const server = createServer(async (q, a) => {
 const args = process.argv.slice(2), site = args.find((a) => a.startsWith('http')), parts = args.filter((a) => !a.startsWith('http')), on = (p) => !parts.length || parts.includes(p);
 const base = site || `http://localhost:${server.address().port}/`;
 await mkdir(join(root, 'shots'), { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launch();
 const bad = [], out = {};
 const open = async (size, query, extra = {}) => {
   const page = await (await browser.newContext({ viewport: size, ...extra })).newPage();
@@ -25,6 +25,7 @@ const open = async (size, query, extra = {}) => {
   await page.waitForFunction(() => window.__game, null, { timeout: 20000 }).catch(() => bad.push('the game did not start'));
   if (bad.length) { console.log(bad); await browser.close(); server.close(); process.exit(1); }
   await page.evaluate(() => Promise.all([__game.carReady, __game.mapsReady]));
+  out.gpu ??= await gpuName(page);
   await page.waitForTimeout(250);
   return page;
 };
