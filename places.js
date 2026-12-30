@@ -7,7 +7,7 @@ const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.54
 const slow = (e) => e.kind !== 'highway' && e.kind !== 'ramp';
 
 /* ---------- More buildings ---------- */
-const MOST = 1490; // all buildings together
+const MOST = 1476; // all buildings together
 export function infill(k) {
   const { edges, nodes, beside, toRoad, build, buildings, SIZES, area, uptown, home, rand, park, land, entrance } = k;
   const whole = (a, b) => floor(a + rand() * (b + 1 - a));
@@ -34,7 +34,7 @@ export function infill(k) {
 
 /* ---------- Tools for plots ---------- */
 // o: a plot { x, z, turn, hw, hd }. gap: room to solid things. flat: how far the land may leave its middle plane
-function fits(k, o, { gap = 0.9, side = 1.4, flat = 0.35, own = null, zone = null, cars = false } = {}) {
+export function fits(k, o, { gap = 0.9, side = 1.4, flat = 0.35, own = null, zone = null, cars = false, steep = 0.09 } = {}) {
   const nu = max(2, ceil(o.hw / 2.4)), nv = max(2, ceil(o.hd / 2.4)), c = Math.cos(o.turn), q = Math.sin(o.turn), p = { x: 0, z: 0 }, check = (i, j) => {
     const u = (i / nu - 0.5) * 2 * o.hw, v = (j / nv - 0.5) * 2 * o.hd; p.x = o.x + u * c + v * q; p.z = o.z - u * q + v * c;
     if (k.clear(p.x, p.z) < 14) { const r = k.road(p.x, p.z, 1); if (r && r.d < r.edge.walk + (slow(r.edge) ? (r.edge.id === own ? -0.4 : side) : 5)) return false; }
@@ -44,13 +44,13 @@ function fits(k, o, { gap = 0.9, side = 1.4, flat = 0.35, own = null, zone = nul
   };
   for (const [i, j] of [[nu >> 1, nv >> 1], [0, 0], [nu, 0], [0, nv], [nu, nv]]) if (!check(i, j)) return false;
   const h = (u, v) => k.land(o.x + u * c + v * q, o.z - u * q + v * c), y0 = h(0, 0), a = (h(o.hw, 0) - h(-o.hw, 0)) / 2, b = (h(0, o.hd) - h(0, -o.hd)) / 2;
-  if (abs(a) / o.hw > 0.09 || abs(b) / o.hd > 0.09) return false;
+  if (abs(a) / o.hw > steep || abs(b) / o.hd > steep) return false;
   for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { if (!check(i, j)) return false; const u = (i / nu - 0.5) * 2, v = (j / nv - 0.5) * 2; if (abs(h(u * o.hw, v * o.hd) - y0 - a * u - b * v) > flat) return false; }
   return true;
 }
 const handOf = (k, e, s, x, z) => { const c = k.along(e, s); return (x - c.x) * -c.tz + (z - c.z) * c.tx > 0 ? 1 : -1; };
 // A strip from the pavement to v0 of a plot, with a low kerb. Returns null when something is in the way
-function strip(k, o, u, v0, wide, look, reach = 16) {
+export function strip(k, o, u, v0, wide, look, reach = 16) {
   const p = k.spot(o, u, v0), r = k.road(p.x, p.z, 2); if (!r || !slow(r.edge)) return null;
   const e = r.edge, s = r.s, hand = handOf(k, e, s, p.x, p.z), c = k.along(e, s), long = r.d - e.walk; if (long > reach || long < 0.5) return null;
   if (s < k.nodes[e.a].r + 7 + wide || s > e.len - k.nodes[e.b].r - 7 - wide || k.entrance(e, s, hand, wide + 2) || e.bridge.some(([a, b]) => s > a - 5 && s < b + 5)) return null;
@@ -61,9 +61,9 @@ function strip(k, o, u, v0, wide, look, reach = 16) {
   const m = k.spot(o, u, v0 + long + e.walk); for (const t of k.solids(m.x, m.z)) if (!t.box && !t.wall && hypot(t.x - m.x, t.z - m.z) < wide + 4 && abs((t.x - m.x) * c.tx + (t.z - m.z) * c.tz) < wide + 1) return null; // a lamp or a light
   return q;
 }
-function open(k, q, more = 0.5) { k.slabs.push(q); k.claim(q); k.edges[q.edge].gaps.push({ side: q.side, from: q.s - q.hw - more, to: q.s + q.hw + more }); return q; }
+export function open(k, q, more = 0.5) { k.slabs.push(q); k.claim(q); k.edges[q.edge].gaps.push({ side: q.side, from: q.s - q.hw - more, to: q.s + q.hw + more }); return q; }
 // A low border along a straight line in the plot, in pieces, left out where there is no room
-function border(k, o, kind, [u0, v0], [u1, v1], { high = 1.1, thick = 0.25, holes = [], free = 0.5 } = {}) {
+export function border(k, o, kind, [u0, v0], [u1, v1], { high = 1.1, thick = 0.25, holes = [], free = 0.5 } = {}) {
   const l = hypot(u1 - u0, v1 - v0), n = max(1, round(l / 4)); let list = [];
   const close = () => { if (list.length > 1) { k.borders.push({ kind, points: list, tint: hash(o.x, o.z) }); for (let i = 0; i < list.length - 1; i += 2) { const a = list[i], b = list[min(i + 2, list.length - 1)]; k.wall([a[0], a[2]], [b[0], b[2]], thick, min(a[1], b[1]) - 1, max(a[1], b[1]) + high).border = true; } } list = []; }; // short walls, so that each cell knows only its own
   for (let i = 0; i <= n; i++) {
