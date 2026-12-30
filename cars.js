@@ -1,7 +1,7 @@
 // Every car you can drive, how it handles, and who made the model. No drawing in here.
 // top: metres per second. pull: how hard it speeds up. turn: grip in corners. offTop and offTurn: the same away from roads.
 // nose: distance from the middle to the front and rear bumper circles. eye: hood camera height and distance forward.
-// lean: how much the body rolls. note: engine pitch. lift: see darkInside in car-finish.js.
+// open: one seat and no roof. lean: how much the body rolls. note: engine pitch. lift: see darkInside in car-finish.js.
 const BY = 'http://creativecommons.org/licenses/by/4.0/', BYSA = 'http://creativecommons.org/licenses/by-sa/4.0/', NC = 'http://creativecommons.org/licenses/by-nc-sa/4.0/';
 const at = (slug) => 'https://sketchfab.com/3d-models/' + slug;
 export const CARS = {
@@ -13,7 +13,7 @@ export const CARS = {
     by: 'Ddiaz Design', from: at('2011-ferrari-599xx-evolution-6fe49993c4a94984ae01d6d10923a544'), license: ['CC BY-NC-SA 4.0', NC] },
   purosangue: { name: 'Ferrari Purosangue', top: 86, pull: 14, turn: 17.5, offTop: 43, offTurn: 14, length: 4.97, nose: 1.45, tall: 1.58, eye: [1.38, 0.5], lean: 1.1, note: 1.25,
     by: 'Ddiaz Design', from: at('2023-ferrari-purosangue-541dc84c37174356a7b0efd44904593d'), license: ['CC BY-NC-SA 4.0', NC] },
-  sf26: { name: 'Ferrari SF-26', top: 97, pull: 24, turn: 30, offTop: 22, offTurn: 9, length: 5.45, nose: 1.7, tall: 1.2, eye: [1.02, 0.15], lean: 0.2, note: 1.75,
+  sf26: { name: 'Ferrari SF-26', top: 97, pull: 24, turn: 30, offTop: 22, offTurn: 9, length: 5.45, nose: 1.7, tall: 1.2, eye: [1.02, 0.15], lean: 0.2, note: 1.75, open: true,
     by: 'Dave Love SketchFab', from: at('2026-ferrari-sf-26-e5ca6cecdc42449283f4bed27360f2a7'), license: ['CC BY 4.0', BY] },
   fortuner: { name: 'Toyota Fortuner', top: 50, pull: 9, turn: 14.5, offTop: 44, offTurn: 14, length: 4.8, nose: 1.4, tall: 1.82, eye: [1.62, 0.6], lean: 1.7, note: 0.72, lift: 0.008,
     by: 'Asadawut.Kaewma', from: at('toyota-fortuner-2021-a70b997f11b7482e9affbf318a508f85'), license: ['CC BY 4.0', BY] },

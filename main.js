@@ -8,6 +8,7 @@ import { createPost } from './post.js';
 import { loadSurfaceTexture, surfaceMaterial } from './surface.js';
 import { finishCar, finishModel } from './car-finish.js';
 import { CARS, TRAFFIC } from './cars.js';
+import { createCockpit } from './cockpit.js';
 import * as audio from './audio.js';
 import { createInput } from './input.js';
 import { light } from './light.js';
@@ -42,6 +43,7 @@ const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiv
 
 const player = new THREE.Group(), body = new THREE.Group();
 player.rotation.order = 'YXZ'; player.add(body); scene.add(player); sky.nearOnly.push(player);
+const cockpit = createCockpit(light), shell = new THREE.Group(); body.add(shell, cockpit.group); // the car from outside, and from the driver's seat
 let wheels = [], front = [], tail = [], headLamps = [];
 // The front wheels come as a pair. Cut them apart so each one can steer.
 function splitWheels(pair) {
@@ -80,13 +82,14 @@ async function pick(id) {
   try {
     const car = await loadCar(id);
     if (turn !== picked) return; // another car was chosen in the meantime
-    body.clear(); body.add(car.model);
+    shell.clear(); shell.add(car.model);
+    let colour = null; car.model.traverse((o) => { if (o.isMesh && !colour && o.material.name.startsWith('paint')) colour = o.material.color; }); cockpit.fit(spec, colour);
     sim.car = spec; ({ wheels, front, tail, headLamps } = car); look.car = id; store.set('car', id);
     $('carFacts').textContent = `Top speed ${Math.round((spec.top * 3.6) / 10) * 10} km/h`;
   } catch (e) {
     console.warn('Car model did not load', e);
     if (turn !== picked) return;
-    if (!body.children.length) body.add(mesh(geo.player, paint));
+    if (!shell.children.length) { shell.add(mesh(geo.player, paint)); cockpit.fit(sim.car); }
     look.want = look.car ?? 'porsche'; $('carName').textContent = sim.car.name; $('carFacts').textContent = `The ${spec.name} did not load. Please try again.`;
   }
 }
@@ -291,7 +294,7 @@ input.onAction((a) => {
   else if (a === 'sound') audio.toggle();
   else if (a === 'time') { const k = Object.keys(TIMES); setTime(k[(k.indexOf(sky.key) + 1) % k.length]); }
   else if (a === 'reset') { sim.reset(); look.snap = true; }
-  else if (a === 'camera') { look.view = (look.view + 1) % VIEWS.length; store.set('view', look.view); }
+  else if (a === 'camera') setView((look.view + 1) % VIEWS.length);
 });
 addEventListener('keydown', (e) => { // choose a car with the arrow keys on the start screen
   const at = document.activeElement;
@@ -304,6 +307,7 @@ document.querySelectorAll('[name=time]').forEach((o) => { o.checked = o.value ==
 
 /* ---------- Settings ---------- */
 const keep = () => store.set('controls', controls);
+function setView(n) { look.view = n; look.snap = true; store.set('view', n); $('cameraView').value = String(n); }
 for (const [id, key] of [['sensitivity', 'sensitivity'], ['distance', 'distance']]) {
   const o = $(id), show = () => { $(id + 'Now').textContent = Math.round(controls[key] * 100) + '%'; };
   o.value = controls[key]; show(); o.addEventListener('input', () => { controls[key] = +o.value; show(); keep(); });
@@ -317,12 +321,16 @@ function tilting() { return input.enableTilt().then((ok) => { $('tilt').checked 
 $('tilt').addEventListener('change', (e) => { if (e.target.checked) tilting(); else { controls.tilt = false; $('tiltNote').hidden = true; keep(); } });
 
 /* ---------- Camera ---------- */
-const VIEWS = [{ back: 5.7, up: 1.95, aim: 0.95 }, { back: 9, up: 3.5, aim: 0.9 }, { back: -0.55, up: 1.12, aim: 1.05 }]; // close, far, bonnet
+const VIEWS = [{ back: 5.7, up: 1.95, aim: 0.95 }, { back: 9, up: 3.5, aim: 0.9 }, { back: -0.55, up: 1.12, aim: 1.05 }, { back: 0, up: 1.1, aim: 1.05 }]; // close, far, bonnet, driver's seat
+const NAMES = ['Behind the car', 'Far behind the car', 'On the bonnet', 'Inside the car'];
 const look = { h: sim.h, y: sim.y, fov: 60, view: store.get('view', 0) % VIEWS.length, snap: true, base: clamp(store.get('fov', 70), 55, 95), shake: 0, wide: 0 };
 $('fov').value = look.base; $('fovNow').textContent = look.base + '°';
 $('fov').addEventListener('input', () => { look.base = +$('fov').value; $('fovNow').textContent = look.base + '°'; store.set('fov', look.base); });
 const eye = new THREE.Vector3(), aimAt = new THREE.Vector3();
 let time = 0;
+$('cameraView').innerHTML = NAMES.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+$('cameraView').value = String(look.view); $('cameraView').addEventListener('change', (e) => setView(+e.target.value));
+const head = new THREE.Quaternion(), nod = new THREE.Euler();
 function inside(x, z, y) { return world.solids(x, z).some((o) => { if (!o.box) return false; const c = Math.cos(o.turn), q = Math.sin(o.turn), dx = x - o.x, dz = z - o.z; return Math.abs(dx * c - dz * q) < o.hw + 0.4 && Math.abs(dx * q + dz * c) < o.hd + 0.4 && y < o.y + 3.5 + (o.type > 2 ? 30 : 0); }); }
 function aim(dt) {
   let fov = look.base;
@@ -333,33 +341,41 @@ function aim(dt) {
     camera.position.copy(eye); look.wide = 0;
   } else {
     const base = VIEWS[look.view], c = sim.car, tall = Math.max(0, c.tall - 1.3), k = clamp(sim.speed / c.top, 0, 1);
-    const v = look.view === 2 ? { back: -c.eye[1], up: c.eye[0], aim: c.eye[0] - 0.07 } : { back: base.back + tall * 1.3 + (c.length - 4.6) * 0.6, up: base.up + tall * 0.75, aim: base.aim + tall * 0.6 };
+    const v = look.view >= 2 ? { back: -c.eye[1], up: c.eye[0], aim: c.eye[0] - 0.07 } : { back: base.back + tall * 1.3 + (c.length - 4.6) * 0.6, up: base.up + tall * 0.75, aim: base.aim + tall * 0.6 };
     const away = sim.speed > 5 && sim.ahead > 0 ? wrap(Math.atan2(-sim.vx, -sim.vz) - sim.h) : 0;
     const want = sim.h + clamp(away, -0.7, 0.7) * 0.6; // in a slide look where the car goes, so its side shows
-    look.h += look.snap ? wrap(want - look.h) : wrap(want - look.h) * ease(look.view === 2 ? 22 : 5.5 + 3 * k, dt);
-    look.y += look.snap ? sim.y - look.y : (sim.y - look.y) * ease(look.view === 2 ? 40 : 11, dt);
+    look.h += look.snap ? wrap(want - look.h) : wrap(want - look.h) * ease(look.view >= 2 ? 22 : 5.5 + 3 * k, dt);
+    look.y += look.snap ? sim.y - look.y : (sim.y - look.y) * ease(look.view >= 2 ? 40 : 11, dt);
     look.wide += (k ** 1.4 * 21 + (sim.gas ? 2.5 * k : 0) - look.wide) * ease(3, dt);
     // The camera has weight: it falls back when you speed up, closes in when you brake, and swings to the outside of a bend
-    const moves = calm.matches || look.view === 2 ? 0 : 1;
+    const moves = calm.matches || look.view === 2 ? 0 : 1; // the head of the driver moves a little too
     look.push = look.snap ? 0 : (look.push || 0) + (moves * clamp(sim.ax * (sim.ax > 0 ? 0.085 : 0.05), -0.75, 0.9) - (look.push || 0)) * ease(sim.ax > 0 ? 3.2 : 5, dt);
     look.swing = look.snap ? 0 : (look.swing || 0) + (moves * clamp(-sim.ay * 0.028, -0.42, 0.42) - (look.swing || 0)) * ease(4, dt);
     if (look.snap) look.wide = 0;
     if (look.snap) look.fresh = true; // the view jumped: sort trees and buildings again at once
     look.snap = false;
-    fov = look.base + look.wide + look.push * 4;
+    fov = look.base + look.wide * (look.view === 3 ? 0.45 : 1) + look.push * (look.view === 3 ? 0 : 4);
     const fx = -Math.sin(look.h), fz = -Math.cos(look.h);
-    let back = v.back * (look.view === 2 ? 1 : controls.distance) + (look.view === 2 ? 0 : (camera.aspect < 0.8 ? 1.4 : 0) - k * 0.5 + look.push);
+    let back = v.back * (look.view >= 2 ? 1 : controls.distance) + (look.view >= 2 ? 0 : (camera.aspect < 0.8 ? 1.4 : 0) - k * 0.5 + look.push);
     if (back > 0) for (let d = 2.2; d <= back; d += 0.6) if (inside(sim.x - fx * d, sim.z - fz * d, look.y + v.up)) { back = Math.max(1.8, d - 0.7); break; }
     eye.set(sim.x - fx * back - fz * look.swing, look.y + v.up, sim.z - fz * back + fx * look.swing);
-    if (look.view !== 2) eye.y = Math.max(eye.y, world.land(eye.x, eye.z) + 0.75, world.ground(eye.x, eye.z) + 0.75, 0.6);
-    const lift = Math.tan(clamp(sim.pitch, -0.4, 0.4)) * 7 * (look.view === 2 ? 1 : 0.55);
+    if (look.view < 2) eye.y = Math.max(eye.y, world.land(eye.x, eye.z) + 0.75, world.ground(eye.x, eye.z) + 0.75, 0.6);
+    const lift = Math.tan(clamp(sim.pitch, -0.4, 0.4)) * 7 * (look.view >= 2 ? 1 : 0.55);
     aimAt.set(sim.x + fx * 7, look.y + v.aim + lift + (camera.aspect < 0.8 ? 0.4 : 0), sim.z + fz * 7);
     look.shake = Math.max(0, look.shake - dt * 1.7);
     const j = calm.matches ? 0 : look.shake ** 2 * 0.28 + (sim.air ? 0 : (sim.onRoad ? 0.007 * k * k : 0.03 * Math.min(1, sim.speed / 20)));
     camera.position.set(eye.x + spread(j), eye.y + spread(j), eye.z + spread(j));
   }
   camera.up.set(0, 1, 0); camera.lookAt(aimAt);
-  if (sim.phase !== 'ready' && !calm.matches) camera.rotateZ(clamp(sim.yaw * sim.speed * 0.0009, -0.03, 0.03));
+  const seated = sim.phase !== 'ready' && look.view === 3, close = seated ? 0.2 : 0.4;
+  if (camera.near !== close) camera.near = close;
+  if (seated) { // the eyes move with the car, look a little into the bend, and sway with the forces
+    const s = cockpit.group.position, away = sim.speed > 5 && sim.ahead > 0 ? wrap(Math.atan2(-sim.vx, -sim.vz) - sim.h) : 0, still = calm.matches ? 0 : 1, j = still * (look.shake ** 2 * 0.05 + (sim.air ? 0 : 0.0012 * Math.min(1, sim.speed / 30) + 0.006 * (sim.rough || 0)));
+    look.turn = look.snap ? 0 : (look.turn || 0) + (clamp(away * 0.6 - sim.steer * 0.1, -0.5, 0.5) - (look.turn || 0)) * ease(6, dt);
+    player.updateMatrixWorld(true);
+    camera.position.set(s.x + look.swing * 0.09, s.y + spread(j), s.z + look.push * 0.06).applyMatrix4(body.matrixWorld);
+    body.getWorldQuaternion(camera.quaternion); camera.quaternion.multiply(head.setFromEuler(nod.set(-0.055, look.turn, 0, 'YXZ')));
+  } else if (sim.phase !== 'ready' && !calm.matches) camera.rotateZ(clamp(sim.yaw * sim.speed * 0.0009, -0.03, 0.03));
   // On narrow screens keep at least 50 degrees from side to side
   const tall = (2 * Math.atan(Math.tan((50 * Math.PI) / 360) / camera.aspect) * 180) / Math.PI;
   camera.fov = clamp(Math.max(fov, camera.aspect < 1 ? tall + look.wide * 0.6 : 0), 30, 112);
@@ -410,7 +426,9 @@ function draw(dt) {
   sky.uniforms.clock.value = time;
   player.position.set(sim.x, sim.y, sim.z); player.rotation.set(sim.pitch, sim.h, sim.roll);
   body.rotation.set(sim.leanPitch, 0, sim.leanRoll); body.position.y = 0.012 + sim.heave;
-  player.visible = sim.phase === 'ready' || look.view !== 2;
+  const seat = sim.phase !== 'ready' && look.view === 3;
+  player.visible = sim.phase === 'ready' || look.view !== 2; shell.visible = !seat; cockpit.group.visible = seat; sky.roof(seat && !sim.car.open);
+  if (seat) cockpit.update(sim);
   // The two rear wheels are one part of the model, the front ones are cut apart
   for (const w of wheels) if (!front.some((f) => f.spin === w)) { if (!paused) w.rotation.x -= (sim.wheels[2].spin * dt * RADIUS) / (w.userData.radius ?? RADIUS); w.position.y = (w.userData.y ??= w.position.y) + (sim.wheels[2].travel + sim.wheels[3].travel) / 2; }
   front.forEach((f, i) => { if (!paused) f.spin.rotation.x -= (sim.wheels[i].spin * dt * RADIUS) / (f.spin.userData.radius ?? RADIUS); f.hub.rotation.y = -sim.wheelAngle; f.hub.position.y = (f.y ??= f.hub.position.y) + sim.wheels[i].travel; });
@@ -424,7 +442,7 @@ function draw(dt) {
   Object.assign(heard, { note: sim.car.note, rpm: sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: sim.speed, slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
   audio.frame(heard, dt);
   renderer.info.reset();
-  const blur = calm.matches || weak || look.view === 2 ? 0 : clamp((sim.speed - 30) / 45, 0, 1) * 0.055;
+  const blur = calm.matches || weak || look.view >= 2 ? 0 : clamp((sim.speed - 30) / 45, 0, 1) * 0.055;
   post.render(scene, camera, { blur, wet: sim.wet > 0 ? 0.6 : 0 });
 }
 let before = performance.now();

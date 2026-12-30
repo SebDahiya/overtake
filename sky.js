@@ -213,10 +213,10 @@ export function createSky(renderer, scene) {
   { let s = 7; for (let i = 0; i < seeds.length; i++) { s = (s * 16807) % 2147483647; seeds[i] = s / 2147483647; } }
   drops.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); drops.setIndex([0, 1, 2, 0, 2, 3]);
   drops.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4)); drops.instanceCount = 0;
-  const rainU = { headOn: light.headOn, headAt: light.headAt, headDir: light.headDir, tint: { value: new THREE.Color() }, eye: { value: new THREE.Vector3() }, middle: { value: new THREE.Vector3() }, moves: { value: new THREE.Vector3() }, pixel: { value: 0.001 }, fall: { value: 0 } };
+  const rainU = { headOn: light.headOn, headAt: light.headAt, headDir: light.headDir, tint: { value: new THREE.Color() }, eye: { value: new THREE.Vector3() }, middle: { value: new THREE.Vector3() }, moves: { value: new THREE.Vector3() }, pixel: { value: 0.001 }, roof: { value: 0 }, fall: { value: 0 } };
   const streaks = new THREE.Mesh(drops, new THREE.ShaderMaterial({
     uniforms: rainU, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    vertexShader: `attribute vec4 seed; uniform vec3 eye, middle, moves, tint, headAt, headDir; uniform float pixel, fall, headOn; varying vec4 vDrop; varying float vSide; ${HEAD_BEAM}
+    vertexShader: `attribute vec4 seed; uniform vec3 eye, middle, moves, tint, headAt, headDir; uniform float pixel, fall, headOn, roof; varying vec4 vDrop; varying float vSide; ${HEAD_BEAM}
       void main() {
         const vec3 box = vec3( 30.0, 15.0, 30.0 ); float quick = 0.85 + 0.3 * seed.w;
         vec3 p = seed.xyz * box + vec3( 0.12, - 1.0, 0.07 ) * fall * quick; p = mod( p - middle + box * 0.5, box ) + middle - box * 0.5;
@@ -224,7 +224,7 @@ export function createSky(renderer, scene) {
         vec3 side = cross( along, back / far ); float w = max( 0.0035, far * pixel * 0.75 ); side /= max( length( side ), 0.05 );
         p += along * ( position.y - 0.5 ) * clamp( speed * 0.028, 0.2, 1.3 ) + side * position.x * w;
         vec3 gap = abs( p - middle ) / ( box * 0.5 );
-        float a = min( 1.0, 0.0045 / w + 0.22 ) * smoothstep( 0.6, 2.2, far ) * smoothstep( 1.0, 0.7, max( gap.x, gap.z ) );
+        float a = min( 1.0, 0.0045 / w + 0.22 ) * smoothstep( 0.6 + 1.7 * roof, 2.2 + 1.3 * roof, far ) * smoothstep( 1.0, 0.7, max( gap.x, gap.z ) );
         vDrop = vec4( tint + headBeam( p ) * 1.6, a * 0.62 ); vSide = position.x; gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 ); }`,
     fragmentShader: 'varying vec4 vDrop; varying float vSide; void main() { gl_FragColor = vec4( vDrop.rgb, vDrop.a * ( 1.0 - vSide * vSide ) ); }',
   }));
@@ -262,6 +262,7 @@ export function createSky(renderer, scene) {
     // The middle of the shadows when there is only one range. Two ranges follow the camera by themselves.
     follow(x, y, z) { place(sun, NEAR, spot.set(x, y, z)); paintSome(); renderer.getDrawingBufferSize(size); starU.size.value = Math.max(1, size.y / 900); },
     // rain from 0 to 1. now skips the slow change.
+    roof(on) { rainU.roof.value = on ? 1 : 0; }, // keeps the rain out of a car we sit in
     setWeather(rain, now = false) {
       target = Math.min(1, Math.max(0, rain));
       if (now) { light.rainfall.value = light.wetness.value = target; apply(); paintAll(); bake(); }

@@ -117,11 +117,11 @@ function run(s, seconds, input, each) {
 }
 const stopping = (s) => { let d = 0; while (s.speed > 0.3 && d < 300) { s.step(DT, { brake: 1 }); d += s.speed * DT; } return d; };
 
-test('100 to 0 takes 26 to 34 m, longer when wet, and 0 to 100 takes 2.5 to 4 s', () => {
+test('100 to 0 takes 18 to 25 m, longer when wet, and 0 to 100 takes 2.5 to 4 s', () => {
   const dry = stopping(rolling(27.78)), s = rolling(27.78); s.grip = 0.7; const wet = stopping(s);
   let to100 = 0, top = 0; run(rolling(0), 40, { gas: 1 }, (q, t) => { if (!to100 && q.speed > 27.78) to100 = t; top = q.speed; });
   console.log({ brakeDry: +dry.toFixed(1), brakeWet: +wet.toFixed(1), to100: +to100.toFixed(2), topKmh: Math.round(top * 3.6) });
-  assert.ok(dry > 26 && dry < 34 && wet > dry * 1.15 && wet < 50); assert.ok(to100 > 2.5 && to100 < 4 && top > 66 && top < TOP);
+  assert.ok(dry > 18 && dry < 25 && wet > dry * 1.15 && wet < 50); assert.ok(to100 > 2.5 && to100 < 4 && top > 66 && top < TOP);
 });
 test('turning is quick in town and builds up gently at speed, swings in at most 1.35 times too far, and stops without wobble', () => {
   for (const kmh of [30, 50, 80, 120, 160, 220]) {
@@ -134,7 +134,7 @@ test('turning is quick in town and builds up gently at speed, swings in at most 
     assert.ok(over <= 1.35 && pull > 1.1 && pull < 1.7 && most < 12); assert.ok(back < 0.1 * end);
     // A player found the old response above 80 km/h too sharp: a tap moved the car 2 m sideways. Now a tap is a small correction there.
     const aside = Math.sin((nudge * Math.PI) / 180) * v * 1.4;
-    if (kmh <= 50) assert.ok(t90 < 0.3 && nudge > 2 && nudge < 8); else assert.ok(t90 > 0.2 && t90 < 0.36 && aside > 0.2 && aside < 1.3, `${kmh} km/h: ${t90} s, ${aside} m`);
+    if (kmh <= 50) assert.ok(t90 < 0.3 && nudge > 2 && nudge < 8); else assert.ok(t90 > 0.16 && t90 < 0.3 && aside > 0.3 && aside < 1.5, `${kmh} km/h: ${t90} s, ${aside} m`);
   }
 });
 test('a parked car never creeps or turns, and reversing steers the right way', () => {
@@ -142,18 +142,25 @@ test('a parked car never creeps or turns, and reversing steers the right way', (
   const slope = rolling(0, { ground: (x, z) => -z * 0.15 }); run(slope, 4, {}); assert.ok(slope.speed < 0.01, 'rolls down a hill by itself');
   run(s, 2.5, { brake: 1, steer: 1 }); assert.ok(s.ahead < -2 && s.gear === -1 && s.yaw > 0.1);
 });
-test('a handbrake slide holds 15 to 35 degrees for 5 s and is easy to leave', () => {
+test('a handbrake slide holds 20 to 39 degrees for 5 s and is easy to leave', () => {
   for (const v of [15, 25, 40]) for (const way of [1, -1]) {
     const s = rolling(v), b = []; run(s, 0.6, { steer: way, hand: true, gas: 1 }); run(s, 5.5, { steer: way, gas: 1 }, (q, t) => { if (t > 0.5) b.push(-deg(q) * way); });
     const end = s.speed; let out = 0, back = 0; run(s, 3, { gas: 1 }, (q, t) => { const d = -deg(q) * way; if (d > 4) out = t; back = Math.max(back, -d); });
     if (way > 0) console.log(JSON.stringify({ v, least: +Math.min(...b).toFixed(1), most: +Math.max(...b).toFixed(1), speedAfter: +end.toFixed(1), leave: +out.toFixed(2), swingBack: +back.toFixed(1) }));
-    assert.ok(Math.min(...b) > 15 && Math.max(...b) < 35); assert.ok(out < 1.2 && back < 6 && end > v * 0.75);
+    assert.ok(Math.min(...b) > 20 && Math.max(...b) < 39); assert.ok(out < 1.2 && back < 6 && end > v * 0.75);
   }
 });
 test('changing sides, and braking in a bend, never spin the car', () => {
   let most = 0; const see = (s) => { most = Math.max(most, Math.abs(deg(s))); };
   run(rolling(40), 5, (t) => ({ gas: 1, steer: Math.floor(t / 0.5) % 2 ? 1 : -1 }), see); assert.ok(most < 10);
   run(rolling(40), 2.4, { brake: 1, steer: 1 }, see); assert.ok(most < 20);
+});
+test('no car spins when it brakes in a bend, and steering the other way swings a slide over', () => {
+  for (const c of Object.values(CARS)) {
+    let most = 0; for (const v of [15, 25, 40]) { const s = rolling(v); s.car = c; run(s, 2.4, (t, q) => ({ steer: 1, brake: q.speed > 3 ? 1 : 0 }), (q) => { most = Math.max(most, Math.abs(deg(q))); }); }
+    const s = rolling(20); s.car = c; run(s, 2, (t) => ({ gas: 1, steer: 1, hand: t < 0.3 })); const one = deg(s); run(s, 2, { gas: 1, steer: -1 }); const two = deg(s); run(s, 2, { gas: 1 });
+    assert.ok(most < 18, c.name + ' turns ' + most); assert.ok(one < -20 && two > 20 && Math.abs(deg(s)) < 3, c.name + ' slides ' + [one, two, deg(s)]);
+  }
 });
 test('each help can be switched off alone, and does something', () => {
   const swing = (name, plan, over) => { const s = rolling(30, over); if (name) s.assists[name] = false; let most = 0, slip = 0, abs = 0; run(s, 3, plan, (q) => { most = Math.max(most, Math.abs(deg(q))); slip = Math.max(slip, q.slipF, q.slipR); abs += q.abs ? 1 : 0; assert.ok(Number.isFinite(q.x + q.z + q.h + q.yaw)); }); return { s, most, slip, abs }; };

@@ -7,7 +7,7 @@ Live: https://overtake-smoky.vercel.app
 ## Play
 
 - Arrow keys or WASD to drive, Space for the handbrake
-- C changes the camera, T the time of day (noon, evening, dusk, night), R puts you back on a road, P pauses, M turns the sound off
+- C changes the camera (behind, far behind, on the bonnet, inside the car), T the time of day (noon, evening, dusk, night), R puts you back on a road, P pauses, M turns the sound off
 - A gamepad works too: left stick to steer, triggers for gas and brake, A or the right shoulder button for the handbrake
 - On a phone, drag a finger left or right to steer. The car drives by itself, and the buttons brake or go faster. Both together pull the handbrake. Tilt steering is in the settings.
 - The settings on the start and pause screens change the graphics quality, steering sensitivity, camera distance, driving help and vibration.
@@ -45,6 +45,7 @@ Every push to `main` goes live by itself through Vercel. Work on a branch and me
 | `models.js` | Traffic cars, trees, houses and signs built from polygons |
 | `surface.js`, `textures.js` | Procedural normal, roughness and brightness maps |
 | `cars.js` | The eight cars: name, speed, grip, size, credit, and which ones appear in traffic |
+| `cockpit.js` | The inside of the car for the view from the driver's seat |
 | `car-finish.js` | Paint, glass and metal of the cars you drive |
 
 The first version, a top down arcade game with three lanes, is kept under the git tag `arcade-v1`.
