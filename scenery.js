@@ -235,6 +235,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
   function side(e, a, b, hand, deck) {
     const H = e.half + e.walk, at = (r, o, y) => [r.x - r.tz * o * hand, y, r.z + r.tx * o * hand], ends = hand > 0 ? [a, b] : [b, a];
     const [p, q] = ends.map((r) => { const o = at(r, H + 0.9, 0), y = r.y - r.drop + (e.walk ? kerbAt(e, hand, r.s) : 0); return { r, y, low: world.land(o[0], o[2]), join: joins(e, o[0], o[2], r.y) }; });
+    if (deck) { stuff.at(CONCRETE, S.stone); const W = H + (p.join || q.join ? 0 : 0.62), y = (o) => o.r.y - 1.15; stuff.face(at(p.r, 0, y(p)), at(q.r, 0, y(q)), at(q.r, W, y(q)), at(p.r, W, y(p)), 0.55); }
     if (p.join && q.join) return;
     if (Math.max(p.y - p.low, q.y - q.low) > 1.2) {
       const top = e.kind === 'highway' || e.kind === 'ramp' || deck ? 0.28 : 0.1, W = H + 0.62, foot = (o) => (deck ? o.r.y - 1.15 : Math.min(o.r.y - 0.3, world.land(o.r.x - o.r.tz * W * hand, o.r.z + o.r.tx * W * hand) - 0.5));
@@ -243,7 +244,6 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
       stuff.face(at(q.r, H + 0.05, q.y + top), at(p.r, H + 0.05, p.y + top), at(p.r, W, p.y + top), at(q.r, W, q.y + top));
       if (!deck) stuff.at(WALLS, S.stone);
       stuff.face(at(p.r, W, foot(p)), at(q.r, W, foot(q)), at(q.r, W, q.y + top), at(p.r, W, p.y + top), 0.95, 0.72);
-      if (deck) stuff.face(at(q.r, 0, q.r.y - 1.15), at(p.r, 0, p.r.y - 1.15), at(p.r, W, p.r.y - 1.15), at(q.r, W, q.r.y - 1.15), 0.5);
       return;
     }
     const paint = (o, r) => { const x = r.x - r.tz * o * hand, z = r.z + r.tx * o * hand, k = (clamp(Math.round((z + HALF) / CELL), 0, N - 1) * N + clamp(Math.round((x + HALF) / CELL), 0, N - 1)) * 3; pave.r = colour[k]; pave.g = colour[k + 1]; pave.b = colour[k + 2]; };
