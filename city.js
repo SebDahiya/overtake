@@ -6,7 +6,7 @@ import * as THREE from './vendor/three.min.js';
 import { light } from './light.js';
 import { SURFACE } from './textures.js';
 import { Kit, PUT, lamp } from './scenery-models.js';
-import { FADE, fadeReach, cityMaterial, signMaterial, cityBuilding, buildingKey, joined, trafficLight, billboard, pole, poleTurn, wires, divider, arch, Shape } from './city-models.js';
+import { FADE, fadeReach, cityMaterial, signMaterial, cityBuilding, buildingKey, joined, trafficLight, billboard, pole, poleTurn, wires, arch, Shape } from './city-models.js';
 import { station, stationPlan } from './stations.js';
 import { home, homePlan } from './home.js';
 
@@ -80,7 +80,6 @@ export function createCity(world, { scene, material, sky, weak = false }) {
   const cut = (points, size, cuts, make) => {
     for (let i = 0; i < points.length - 1; i += size) { const p = points.slice(i, i + size + 1), c = p[p.length >> 1], o = { x: c[0], y: c[1], z: c[2] }, own = p.map((q) => [q[0] - o.x, q[1] - o.y, q[2] - o.z]); add(model('piece' + piece++, cuts, (l) => make(own, l)), o); }
   };
-  for (const d of world.dividers ?? []) cut(d, 8, [150, 950], (p, l) => divider(p, l ? 2 : 0));
   for (const line of world.poles ?? []) {
     cut(line, 3, [650], (p) => wires(p));
     line.forEach((p, i) => add(model('pole', [60, 700], (l) => pole(l)), { x: p[0], y: p[1], z: p[2] }, poleTurn(line, i)));

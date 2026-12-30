@@ -3,6 +3,7 @@ import { createWorld, bed } from './world.js';
 import { createDrive, RADIUS } from './drive.js';
 import { vehicleGeometries, createTraffic } from './models.js';
 import { createScenery } from './scenery.js';
+import { createCity } from './city.js';
 import { createSky, TIMES } from './sky.js';
 import { createPost } from './post.js';
 import { loadSurfaceTexture, surfaceMaterial } from './surface.js';
@@ -43,6 +44,7 @@ const seen = { sky: sky.uniforms }; // glass and wet ground show the sky
 const material = surfaceMaterial(maps.texture, { ...seen }), paint = surfaceMaterial(maps.texture, { ...seen, envMap: sky.env, envMapIntensity: 0.6 });
 const roadMaterial = surfaceMaterial(maps.texture, { ...seen }, 'road'), landMaterial = surfaceMaterial(maps.texture, { ...seen }, 'land');
 const scenery = createScenery(world, { scene, material, road: roadMaterial, land: landMaterial, sky, weak });
+const city = createCity(world, { scene, material, sky, weak });
 const geo = vehicleGeometries();
 const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
 
@@ -311,7 +313,7 @@ function resize() {
 }
 const quality = createQuality(renderer.getContext(), {
   choice: asked ?? store.get('quality', 'auto'), last: store.get('autoQuality', weak ? 'low' : 'medium'), save: (tier) => store.set('autoQuality', tier),
-  apply(q, scale, all) { sharp = scale; if (all) for (const part of [sky, post, scenery, traffic, particles]) part.setQuality?.(q); resize(); },
+  apply(q, scale, all) { sharp = scale; if (all) for (const part of [sky, post, scenery, city, traffic, particles]) part.setQuality?.(q); resize(); },
 });
 addEventListener('resize', resize); quality.start();
 if (store.get('rain', false)) sky.setWeather(1, true);
@@ -358,6 +360,7 @@ function draw(dt) {
   sky.headlights(sim.x, sim.y, sim.z, sim.h, sim.pitch, sky.time.night > 0.3 || light.rainfall.value > 0.3 ? 1 : 0);
   for (const m of headLamps) m.emissiveIntensity = light.headOn.value * 5;
   const ahead = 34 * Math.min(1, camera.aspect); sky.follow(sim.x - Math.sin(look.h) * ahead, sim.y, sim.z - Math.cos(look.h) * ahead);
+  city.showStation(sim.station && sim.station.far < 120 ? sim.station.station : null, sim.filling || 0); city.update(camera, dt, sim.clock, manual || !!look.fresh);
   scenery.update(camera, manual || !!look.fresh); look.fresh = false;
   Object.assign(heard, { car: sim.car.id, rush: cam.rush, inside: driving() ? (look.view === 3 ? 1 : look.view === 2 ? 0.25 : 0) : 0, rpm: sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: sim.speed, slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
   audio.frame(heard, dt);
@@ -384,4 +387,4 @@ mapsReady.then(loadedOne);
 if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016)); else requestAnimationFrame(frame);
 
 // Handles for the browser tests
-window.__game = { THREE, scene, camera, renderer, post, sky, scenery, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, particles, cam, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, model: () => current.model };
+window.__game = { THREE, scene, camera, renderer, post, sky, scenery, city, traffic, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, particles, cam, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, model: () => current.model };
