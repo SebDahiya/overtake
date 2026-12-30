@@ -1,8 +1,11 @@
 // The camera side of the picture: haze, glow, sun rays, motion blur, soft clouds of smoke and colour grading.
 // The scene is drawn in high range colour first, then turned into the final image here.
 import * as THREE from './vendor/three.min.js';
-import { SKY } from './sky.js';
+import { SKY_QUICK } from './surface.js';
 
+// Resolving the depth of a smoothed picture costs more than 2 ms on integrated graphics. So everything solid also writes
+// 1 / distance into the alpha of the picture, and the sky leaves 0 there. Things you can see through do not change it.
+if (!THREE.ShaderChunk.opaque_fragment.includes('gl_FragCoord.w')) THREE.ShaderChunk.opaque_fragment += '\n#ifdef OPAQUE\ngl_FragColor.a = gl_FragCoord.w;\n#endif\n';
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 const SHUTTER = 1 / 45; // seconds the blur of one picture covers at full strength
 export function createPost(renderer, sky, { light = false } = {}) {
@@ -15,10 +18,25 @@ export function createPost(renderer, sky, { light = false } = {}) {
   quad.frustumCulled = false; stage.add(quad);
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false });
   const v2 = () => ({ value: new THREE.Vector2() });
+  // Reads the distance either from the alpha or from the depth picture. Both give 1 / distance, and 0 for the sky
+  const NEARNESS = `
+    #ifdef FAR_IN_ALPHA
+      float nearness( vec4 c, vec2 p ) { return max( c.a, 0.0 ); }
+      float nearness( vec2 p ) { return max( textureLod( map, p, 0.0 ).a, 0.0 ); }
+    #else
+      float nearness( vec2 p ) { float z = textureLod( deep, p, 0.0 ).r; return z > 0.99999 ? 0.0 : ( nearFar.y - ( nearFar.y - nearFar.x ) * z ) / ( nearFar.x * nearFar.y ); }
+      float nearness( vec4 c, vec2 p ) { return nearness( p ); }
+    #endif\n`;
+  const gl = renderer.getContext(), blend = gl.blendFuncSeparate; let keepAlpha = false, inAlpha = false;
+  gl.blendFuncSeparate = (a, b, c, d) => blend.call(gl, a, b, keepAlpha ? gl.ZERO : c, keepAlpha ? gl.ONE : d);
+  // three.js remembers the blending it set last, so it has to forget it before and after
+  const guard = (on) => { keepAlpha = on; renderer.state.setBlending(THREE.NoBlending); renderer.state.setBlending(THREE.NormalBlending, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, false); };
+  let looked = null; // Solid things with a shader of their own that say nothing about their distance count as sky
+  const sort = (scene) => { if (looked === scene) return; looked = scene; scene.traverse((o) => { const m = o.material; if (m?.isShaderMaterial && !m.transparent && !m.fragmentShader.includes('gl_FragCoord.w')) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); }); };
 
-  const bright = pass(`uniform sampler2D map, deep; uniform vec2 px;
+  const bright = pass(`uniform sampler2D map, deep; uniform vec2 px, nearFar; ${NEARNESS}
     void main() { vec3 c = vec3( 0.0 ); for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( i % 2, i / 2 ) * 2.0 - 1.0; c += min( texture2D( map, vUv + o * px ).rgb, vec3( 12.0 ) ); } c *= 0.25;
-      float l = max( c.r, max( c.g, c.b ) ); gl_FragColor = vec4( c * smoothstep( 0.85, 2.4, l ), step( 0.99999, texture2D( deep, vUv ).r ) ); }`, { map: { value: null }, deep: { value: null }, px: v2() });
+      float l = max( c.r, max( c.g, c.b ) ); gl_FragColor = vec4( c * smoothstep( 0.85, 2.4, l ), step( nearness( vUv ), 1e-7 ) ); }`, { map: { value: null }, deep: { value: null }, px: v2(), nearFar: v2() });
   const shrink = pass(`uniform sampler2D map; uniform vec2 px; void main() { vec4 c = texture2D( map, vUv ) * 4.0; for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( i % 2, i / 2 ) * 2.0 - 1.0; c += texture2D( map, vUv + o * px ); } gl_FragColor = c / 8.0; }`, { map: { value: null }, px: v2() });
   const grow = pass(`uniform sampler2D map, add; uniform vec2 px; void main() { vec3 c = vec3( 0.0 );
       for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( i % 2, i / 2 ) * 2.0 - 1.0; c += 2.0 * texture2D( map, vUv + o * px * 0.5 ).rgb; }
@@ -30,9 +48,9 @@ export function createPost(renderer, sky, { light = false } = {}) {
       float d = length( ( vUv - sunAt ) * vec2( aspect, 1.0 ) ); gl_FragColor = vec4( tint * a / 11.0 * power * exp( - d * 1.9 ), 1.0 ); }`, { map: { value: null }, sunAt: v2(), tint: { value: new THREE.Color() }, power: { value: 0 }, aspect: { value: 1 } });
   const final = pass(`
     uniform sampler2D map, deep, glow, beams; uniform mat4 lensBack, camWorld; uniform vec3 camAt, shadowTint, lightTint, lift; uniform vec2 nearFar;
-    uniform sampler2D corner; uniform vec2 cornerPx; uniform float cornerOn; uniform float haze, exposure, saturation, contrast, blur, aspect, wet, edges, shutter, taps, carOn, cloudsOn; uniform vec4 carRect; uniform mat4 wasLens, carBack; uniform sampler2D clouds; uniform vec2 px; ${SKY}
+    uniform sampler2D corner; uniform vec2 cornerPx; uniform float cornerOn; uniform float haze, exposure, saturation, contrast, blur, aspect, wet, edges, shutter, taps, carOn, cloudsOn; uniform vec4 carRect; uniform mat4 wasLens, carBack; uniform sampler2D clouds; uniform vec2 px; ${SKY_QUICK}
     // Edge smoothing in this pass (FXAA). Bright colours are squeezed first, or the sun would win every average.
-    vec3 squeezed( vec2 p ) { vec3 c = min( texture2D( map, p ).rgb, vec3( 12.0 ) ); return c / ( 1.0 + max( c.r, max( c.g, c.b ) ) ); }
+    vec3 squeezed( vec2 p ) { vec3 c = min( textureLod( map, p, 0.0 ).rgb, vec3( 12.0 ) ); return c / ( 1.0 + max( c.r, max( c.g, c.b ) ) ); }
     float light_( vec3 c ) { return sqrt( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ); }
     vec3 smoothEdges( vec3 raw ) {
       float m = light_( raw / ( 1.0 + max( raw.r, max( raw.g, raw.b ) ) ) ), nw = light_( squeezed( vUv + vec2( - 1.0, 1.0 ) * px ) ), ne = light_( squeezed( vUv + px ) ), sw = light_( squeezed( vUv - px ) ), se = light_( squeezed( vUv + vec2( 1.0, - 1.0 ) * px ) );
@@ -49,14 +67,14 @@ export function createPost(renderer, sky, { light = false } = {}) {
       c = ( c * ( c + 0.0245786 ) - 0.000090537 ) / ( c * ( 0.983729 * c + 0.4329510 ) + 0.238081 );
       return clamp( mat3( 1.60475, - 0.10208, - 0.00327, - 0.53108, 1.10813, - 0.07276, - 0.07367, - 0.00605, 1.07602 ) * c, 0.0, 1.0 ); }
     float shaded( float far ) { vec2 p = vUv / cornerPx - 0.5, f = fract( p ); p = ( floor( p ) + 0.5 ) * cornerPx; float sum = 0.0, all = 0.0;
-      for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( i % 2, i / 2 ), t = texture2D( corner, p + o * cornerPx ).rg, m = mix( 1.0 - f, f, o ); float w = ( m.x * m.y + 0.01 ) / ( 0.02 * far + abs( t.g - far ) ); sum += t.r * w; all += w; } return sum / all; }
+      for ( int i = 0; i < 4; i ++ ) { vec2 o = vec2( i % 2, i / 2 ), t = textureLod( corner, p + o * cornerPx, 0.0 ).rg, m = mix( 1.0 - f, f, o ); float w = ( m.x * m.y + 0.01 ) / ( 0.02 * far + abs( t.g - far ) ); sum += t.r * w; all += w; } return sum / all; }
     // The player's car, as a box round it. What is in the box moves with the camera and stays sharp.
     bool onCar( vec2 p, float z ) { vec3 v = vec3( ( p * 2.0 - 1.0 ) * vec2( lensBack[ 0 ][ 0 ], lensBack[ 1 ][ 1 ] ), - 1.0 ) * z; v = abs( ( carBack * vec4( v, 1.0 ) ).xyz ); return max( v.x, max( v.y, v.z ) ) < 1.0; }
-    float depthAt( float z ) { return nearFar.x * nearFar.y / ( nearFar.y - ( nearFar.y - nearFar.x ) * z ); }
+    ${NEARNESS}
     bool nearCar( vec2 p ) { return carOn > 0.5 && all( greaterThan( p, carRect.xy ) ) && all( lessThan( p, carRect.zw ) ); }
     void main() {
       vec2 off = vUv - 0.5; float r = length( off * vec2( aspect, 1.0 ) / max( 1.0, aspect * 0.6 ) );
-      float z = texture2D( deep, vUv ).r, viewZ = - depthAt( z );
+      vec4 all_ = textureLod( map, vUv, 0.0 ); float w = nearness( all_, vUv ), viewZ = - 1.0 / max( w, 1.0 / nearFar.y ); // the sky lies at the far end
       vec4 eye = lensBack * vec4( vUv * 2.0 - 1.0, 1.0, 1.0 ); vec3 dir = eye.xyz / eye.w, ray = mat3( camWorld ) * ( dir / dir.z ); // ray for viewZ = 1
       vec3 spot = ray * viewZ; float far = length( spot ); vec3 way = normalize( - ray );
       // Motion blur: where was this spot in the last picture? The colour is spread along that way.
@@ -67,22 +85,22 @@ export function createPost(renderer, sky, { light = false } = {}) {
           gleam = skyNoise( normalize( off ) * 21.0 + floor( clock * 14.0 ) * 3.7 ) * smoothstep( 0.4, 1.0, r ); path += off * blur * smoothstep( 0.24, 0.85, r ) * ( 0.55 + 1.6 * gleam ); }
         path *= min( 1.0, 0.085 / max( length( path * vec2( aspect, 1.0 ) ), 1e-5 ) );
       }
-      vec3 c = texture2D( map, vUv ).rgb;
+      vec3 c = all_.rgb;
       if ( length( path / px ) > 1.5 ) {
         float j = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), n = 1.0; c = min( c, vec3( 8.0 ) );
         for ( float i = 0.0; i < taps; i ++ ) { vec2 p = vUv + path * ( ( i + j ) / taps - 0.5 );
-          if ( nearCar( p ) && onCar( p, depthAt( textureLod( deep, p, 0.0 ).r ) ) ) continue; // the sharp car leaves no trail
+          if ( nearCar( p ) && onCar( p, 1.0 / max( nearness( p ), 1e-4 ) ) ) continue; // the sharp car leaves no trail
           c += min( textureLod( map, p, 0.0 ).rgb, vec3( 8.0 ) ); n ++; }
         c *= ( 1.0 + gleam * blur * 3.0 ) / n;
       } else if ( edges > 0.5 ) c = smoothEdges( c );
-      if ( z < 0.99999 ) {
+      if ( w > 0.0 ) {
         if ( cornerOn > 0.5 ) c *= shaded( - viewZ );
         way = spot / far; float high = max( 0.0, camAt.y + spot.y );
         float k = 1.0 - exp( - pow( far * haze, 1.25 ) * mix( 1.0, exp( - high / 150.0 ), 0.75 ) );
         c = mix( c, skyBase( normalize( vec3( way.x, max( way.y, 0.0 ) + 0.03, way.z ) ) ) * 0.92, clamp( k, 0.0, 1.0 ) );
       }
-      if ( cloudsOn > 0.5 ) { vec4 s = texture2D( clouds, vUv ); c = c * ( 1.0 - s.a ) + s.rgb; }
-      c += texture2D( glow, vUv ).rgb * 0.24 + texture2D( beams, vUv ).rgb;
+      if ( cloudsOn > 0.5 ) { vec4 s = textureLod( clouds, vUv, 0.0 ); c = c * ( 1.0 - s.a ) + s.rgb; }
+      c += textureLod( glow, vUv, 0.0 ).rgb * 0.24 + textureLod( beams, vUv, 0.0 ).rgb;
       c = film( c * exposure * 1.55 );
       c = pow( c, vec3( 1.0 / 2.2 ) );
       // Grading: cool shadows, warm highlights, then contrast and colour strength
@@ -116,6 +134,9 @@ export function createPost(renderer, sky, { light = false } = {}) {
   const calm = pass(`uniform sampler2D map; uniform vec2 px; void main() { vec2 c = texture2D( map, vUv ).rg; float sum = 0.0, all = 0.0;
       for ( int y = - 1; y < 3; y ++ ) for ( int x = - 1; x < 3; x ++ ) { vec2 t = texture2D( map, vUv + vec2( x, y ) * px ).rg; float w = max( 0.0, 1.0 - abs( t.g - c.g ) / ( 0.06 * c.g + 0.05 ) ) + 0.0001; sum += t.r * w; all += w; }
       gl_FragColor = vec4( sum / all, c.g, 0.0, 1.0 ); }`, { map: { value: null }, px: v2() });
+  // The smoke wants a depth picture. It is small, so a small one will do
+  const lowDeep = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, format: THREE.RedFormat, type: THREE.FloatType });
+  const deepen = pass(`uniform sampler2D map; uniform vec2 nearFar; void main() { float w = texture2D( map, vUv ).a; gl_FragColor = vec4( ( nearFar.y - nearFar.x * nearFar.y * w ) / ( nearFar.y - nearFar.x ), 0.0, 0.0, 1.0 ); }`, { map: { value: null }, nearFar: v2() });
   const run = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(stage, flat); };
   const probe = new THREE.Vector3(), front = new THREE.Vector3();
   // Smoke and the like is drawn after the scene at half or a quarter of its size, so it can read the depth and costs few pixels
@@ -154,16 +175,25 @@ export function createPost(renderer, sky, { light = false } = {}) {
     ratio: 1,
     size(w, h, ratio = 1) {
       this.ratio = ratio; main.samples = chosen ?? 2; main.dispose();
+      const alpha = main.samples > 0 && !ao; // without smoothing the depth is free, and the soft corners need the exact one
+      if (alpha !== inAlpha) {
+        inAlpha = alpha; main.resolveDepthBuffer = !alpha; main.texture.format = alpha ? THREE.RGBAFormat : THREE.RGBFormat; main.texture.type = alpha ? THREE.HalfFloatType : THREE.UnsignedInt101111Type; main.texture.internalFormat = null;
+        for (const m of [bright, final]) { m.defines = alpha ? { FAR_IN_ALPHA: '' } : {}; m.needsUpdate = true; }
+      }
       final.uniforms.edges.value = main.samples ? 0 : 1; final.uniforms.px.value.set(1 / w, 1 / h);
       main.setSize(w, h);
-      down.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); up.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2)); clouds.setSize(Math.max(2, Math.round(w / puffs)), Math.max(2, Math.round(h / puffs)));
+      down.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); up.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2)); clouds.setSize(Math.max(2, Math.round(w / puffs)), Math.max(2, Math.round(h / puffs))); lowDeep.setSize(clouds.width, clouds.height);
       const s = ao ? [Math.max(2, w >> 1), Math.max(2, h >> 1)] : [2, 2]; shade.forEach((t) => t.setSize(...s)); final.uniforms.cornerPx.value.set(1 / s[0], 1 / s[1]); final.uniforms.cornerOn.value = ao ? 1 : 0;
     },
     // blur: 0 to 1, the strength of the motion blur. dt: seconds since the last picture. rush: 0 to 1, adds streaks.
     // car: the sim, whose car stays sharp. particles: what createParticles returns.
     render(scene, camera, { blur = 0, wet = 0, dt, rush = 0, car = null, particles = null } = {}) {
       const u = final.uniforms, t = sky.grade;
-      renderer.setRenderTarget(main); renderer.render(scene, camera);
+      const alpha = renderer.getClearAlpha(); renderer.getClearColor(wasClear);
+      sort(scene); renderer.setRenderTarget(main);
+      if (inAlpha) { guard(true); renderer.setClearColor(wasClear, 0); }
+      renderer.render(scene, camera);
+      if (inAlpha) { guard(false); renderer.setClearColor(wasClear, alpha); }
       const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
       if (ao) {
         const a = corners.uniforms, up_ = Math.tan((camera.fov * Math.PI) / 360); a.deep.value = main.depthTexture; a.nearFar.value.set(camera.near, camera.far); a.lens.value.set(up_ * camera.aspect, up_); a.px.value.copy(u.cornerPx.value); a.turns.value = ao > 1 ? 16 : 9;
@@ -171,11 +201,11 @@ export function createPost(renderer, sky, { light = false } = {}) {
       }
       u.cloudsOn.value = particles?.cloudy ? 1 : 0;
       if (u.cloudsOn.value) {
-        const alpha = renderer.getClearAlpha(); renderer.getClearColor(wasClear); renderer.setClearColor(0, 0);
-        particles.look(main.depthTexture, camera, clouds); renderer.setRenderTarget(clouds); renderer.render(particles.clouds, camera);
+        if (inAlpha) { deepen.uniforms.map.value = main.texture; deepen.uniforms.nearFar.value.set(camera.near, camera.far); run(deepen, lowDeep); }
+        renderer.setClearColor(0, 0); particles.look(inAlpha ? lowDeep.texture : main.depthTexture, camera, clouds); renderer.setRenderTarget(clouds); renderer.render(particles.clouds, camera);
         renderer.setClearColor(wasClear, alpha); u.clouds.value = clouds.texture;
       }
-      bright.uniforms.map.value = main.texture; bright.uniforms.deep.value = main.depthTexture; bright.uniforms.px.value.set(1 / main.width, 1 / main.height); run(bright, down[0]);
+      bright.uniforms.map.value = main.texture; bright.uniforms.deep.value = main.depthTexture; bright.uniforms.nearFar.value.set(camera.near, camera.far); bright.uniforms.px.value.set(1 / main.width, 1 / main.height); run(bright, down[0]);
       for (let i = 1; i < 4; i++) { shrink.uniforms.map.value = down[i - 1].texture; shrink.uniforms.px.value.set(1 / down[i - 1].width, 1 / down[i - 1].height); run(shrink, down[i]); }
       for (let i = 2; i >= 0; i--) { const from = i === 2 ? down[3] : up[i + 1]; grow.uniforms.map.value = from.texture; grow.uniforms.add.value = down[i].texture; grow.uniforms.px.value.set(1 / from.width, 1 / from.height); run(grow, up[i]); }
       probe.copy(sky.uniforms.sunDir.value).multiplyScalar(1000).add(camera.position).project(camera);

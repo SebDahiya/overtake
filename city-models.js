@@ -137,6 +137,7 @@ if ( vPane.x != 0.0 ) {
     vec2 at = ( q - low ) / size, a = max( cityPx / size, 1e-4 ), cover = clamp( min( at, 1.0 - at ) / a + 0.5, 0.0, 1.0 );
     float tiny = smoothstep( 0.3, 0.9, max( cityPx.x, cityPx.y ) ), near_ = 1.0 - smoothstep( 0.02, 0.09, max( cityPx.x, cityPx.y ) );
     cityPane = vPane.x < 0.0 ? 1.0 : mix( cover.x * cover.y, size.x * size.y, tiny );
+    if ( cityPane > 0.0 ) { // the wall between the windows is done here
     int k = int( kindOf ); bool living = k == 0 || k == 6, shop = k == 5 || k == 7, wall = k > 1 && k < 5;
     float own = vPane.z * 97.0, r1 = cityHash( cell, own ), r2 = cityHash( cell, own + 31.0 ), r3 = cityHash( cell, own + 57.0 ), storey = cityHash( vec2( cell.y, floor( cell.x * 0.01 ) ), own + 83.0 );
     vec3 seen = normalize( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz ), wn = normalize( ( vec4( vNormal, 0.0 ) * viewMatrix ).xyz ), side = normalize( vec3( wn.z, 0.0001, - wn.x ) );
@@ -174,6 +175,7 @@ if ( vPane.x != 0.0 ) {
     if ( shop ) cityShine += room * 0.1 * ( 1.0 - night ) * near_;
     if ( vPane.x > 0.0 ) { vec3 back = reflect( seen, wn ); float f = 1.0 - max( - dot( seen, wn ), 0.0 ); cityShine += skyFull( normalize( vec3( back.x, max( back.y, 0.02 ), back.z ) ) ) * ( 0.1 + 0.9 * f * f * f * f * f ) * ( 1.0 - 0.7 * frame ); }
     diffuseColor.rgb = mix( diffuseColor.rgb, pane, cityPane ); cityShine *= cityPane;
+    }
   }
 }
 `;
