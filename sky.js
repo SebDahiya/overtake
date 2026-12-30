@@ -270,7 +270,7 @@ export function createSky(renderer, scene) {
       const r = light.rainfall, w = light.wetness, near = (v, to, by) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
       r.value = near(r.value, target, dt / 6); w.value = near(w.value, target, dt / (w.value < target ? 14 : 45));
       if (r.value !== applied) apply();
-      if (Math.abs(r.value - bakedRain) > (r.value === target ? 0.001 : 0.34)) bake();
+      if (Math.abs(r.value - bakedRain) > (r.value === target ? 0.001 : 0.5)) bake();
       if (!drops.instanceCount) { wasEye.copy(camera.position); return; }
       step.copy(camera.position).sub(wasEye).divideScalar(Math.max(dt, 0.004)); wasEye.copy(camera.position);
       if (step.lengthSq() < 14400) rainU.moves.value.lerp(step, 1 - Math.exp(-10 * dt));

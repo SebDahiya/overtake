@@ -89,12 +89,12 @@ export function createPost(renderer, sky, { light = false } = {}) {
       // The surface direction from the closer neighbour on each side, so it stays right at edges
       vec3 r = spot( vUv + vec2( px.x, 0.0 ) ) - at, l = at - spot( vUv - vec2( px.x, 0.0 ) ), u = spot( vUv + vec2( 0.0, px.y ) ) - at, d = at - spot( vUv - vec2( 0.0, px.y ) );
       vec3 n = normalize( cross( abs( r.z ) < abs( l.z ) ? r : l, abs( u.z ) < abs( d.z ) ? u : d ) );
-      float reach = 0.9 + z * 0.012, wide = min( 0.12, reach / ( z * lens.y * 2.0 ) ), sum = 0.0, a = 6.2832 * fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) );
+      float reach = 0.9 + z * 0.012, wide = min( 0.12, reach / ( z * lens.y * 2.0 ) ), sum = 0.0, a = 6.2832 * fract( dot( mod( floor( gl_FragCoord.xy ), 4.0 ), vec2( 1.0, 4.0 ) ) * 0.4375 ); // 16 turns, and the smoothing covers exactly 4 by 4
       for ( float i = 0.5; i < turns; i ++ ) { float k = i / turns; vec2 o = vec2( cos( a ), sin( a ) ) * wide * k; a += 2.399963; o.x *= lens.y / lens.x;
         vec3 v = spot( vUv + o ) - at; float q = dot( v, v ); sum += max( 0.0, dot( v, n ) - 0.02 - z * 0.0015 ) / ( q + 0.02 ) * smoothstep( reach * reach * 1.6, reach * reach * 0.3, q ); }
       float ao = 1.0 / ( 1.0 + 2.6 * reach * sum / turns ); gl_FragColor = vec4( mix( ao, 1.0, smoothstep( 90.0, 180.0, z ) ), z, 0.0, 1.0 ); }`, AO_U());
   const calm = pass(`uniform sampler2D map; uniform vec2 px; void main() { vec2 c = texture2D( map, vUv ).rg; float sum = 0.0, all = 0.0;
-      for ( int y = - 1; y < 3; y ++ ) for ( int x = - 1; x < 3; x ++ ) { vec2 t = texture2D( map, vUv + ( vec2( x, y ) - 0.5 + 0.001 ) * px ).rg; float w = max( 0.0, 1.0 - abs( t.g - c.g ) / ( 0.06 * c.g + 0.05 ) ) + 0.0001; sum += t.r * w; all += w; }
+      for ( int y = - 1; y < 3; y ++ ) for ( int x = - 1; x < 3; x ++ ) { vec2 t = texture2D( map, vUv + vec2( x, y ) * px ).rg; float w = max( 0.0, 1.0 - abs( t.g - c.g ) / ( 0.06 * c.g + 0.05 ) ) + 0.0001; sum += t.r * w; all += w; }
       gl_FragColor = vec4( sum / all, c.g, 0.0, 1.0 ); }`, { map: { value: null }, px: v2() });
   const run = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(stage, flat); };
   const probe = new THREE.Vector3();
