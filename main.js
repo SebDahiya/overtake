@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.min.js';
 import { createWorld, bed } from './world.js';
 import { createDrive, TOP } from './drive.js';
-import { vehicleGeometries } from './models.js';
+import { vehicleGeometries, createTraffic } from './models.js';
 import { createScenery } from './scenery.js';
 import { createSky, TIMES } from './sky.js';
 import { createPost } from './post.js';
@@ -32,15 +32,16 @@ const world = createWorld(), sim = createDrive(world);
 const sky = createSky(renderer, scene), post = createPost(renderer, sky, { light: weak });
 const maps = loadSurfaceTexture(renderer, weak ? 256 : 512);
 sky.set(store.get('time', 'evening') in TIMES ? store.get('time', 'evening') : 'evening');
-const material = surfaceMaterial(maps.texture), paint = surfaceMaterial(maps.texture, { envMap: sky.env, envMapIntensity: 0.6 });
-const roadMaterial = surfaceMaterial(maps.texture, {}, 'road'), landMaterial = surfaceMaterial(maps.texture, {}, 'land');
+const seen = { sky: sky.uniforms }; // glass and wet ground show the sky
+const material = surfaceMaterial(maps.texture, { ...seen }), paint = surfaceMaterial(maps.texture, { ...seen, envMap: sky.env, envMapIntensity: 0.6 });
+const roadMaterial = surfaceMaterial(maps.texture, { ...seen }, 'road'), landMaterial = surfaceMaterial(maps.texture, { ...seen }, 'land');
 const scenery = createScenery(world, { scene, material, road: roadMaterial, land: landMaterial, sky, weak });
 const geo = vehicleGeometries();
 const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
 
 const player = new THREE.Group(), body = new THREE.Group();
 player.rotation.order = 'YXZ'; player.add(body); scene.add(player); sky.nearOnly.push(player);
-let wheels = [], front = [], tail = null;
+let wheels = [], front = [], tail = null, headLamps = null;
 // The front wheels come as a pair. Cut them apart so each one can steer.
 function splitWheels(pair) {
   const out = [];
@@ -54,7 +55,7 @@ function splitWheels(pair) {
       const cut = new THREE.BufferGeometry();
       for (const [n, a] of Object.entries(g.attributes)) { const d = new Float32Array(keep.length * a.itemSize); keep.forEach((v, i) => { for (let k = 0; k < a.itemSize; k++) d[i * a.itemSize + k] = a.getComponent(v, k); }); cut.setAttribute(n, new THREE.BufferAttribute(d, a.itemSize)); }
       cut.translate(-side * 0.79, 0, 0);
-      const m = new THREE.Mesh(cut, o.material); m.castShadow = true; spin.add(m);
+      const m = new THREE.Mesh(cut, o.material); m.receiveShadow = true; spin.add(m);
     });
     pair.parent.add(hub); out.push({ hub, spin });
   }
@@ -63,7 +64,7 @@ function splitWheels(pair) {
 }
 const carReady = new THREE.GLTFLoader().loadAsync('assets/car.glb').then(({ scene: car }) => {
   const done = finishCar(car, sky.env);
-  tail = done.tail;
+  tail = done.tail; headLamps = done.headLamps;
   body.add(car);
   for (const w of done.wheels) if (w.name.includes('front')) { front = splitWheels(w); wheels.push(...front.map((f) => f.spin)); } else wheels.push(w);
 }).catch((e) => {
@@ -84,21 +85,7 @@ const underGeo = new THREE.PlaneGeometry(2.7, 5.5).rotateX(-Math.PI / 2), under 
 under.frustumCulled = false; under.renderOrder = 6; scene.add(under);
 
 /* ---------- Traffic and fuel cans ---------- */
-const spare = {}, shown = new Map();
-function drawTraffic() {
-  const alive = new Set();
-  for (const c of sim.cars) {
-    alive.add(c.id);
-    let o = shown.get(c.id);
-    if (!o) {
-      const list = geo[c.type], key = c.type + (c.id % list.length);
-      o = spare[key]?.pop() ?? mesh(list[c.id % list.length], paint);
-      o.userData.key = key; o.rotation.order = 'YXZ'; o.visible = true; shown.set(c.id, o); scene.add(o);
-    }
-    o.position.set(c.x, c.y, c.z); o.rotation.set(c.pitch, c.h, 0);
-  }
-  for (const [id, o] of shown) if (!alive.has(id)) { o.visible = false; (spare[o.userData.key] ??= []).push(o); shown.delete(id); }
-}
+const traffic = createTraffic(scene, { envMap: sky.env });
 const cans = new THREE.InstancedMesh(geo.fuel[0], paint, world.cans.length), dummy = new THREE.Object3D();
 cans.castShadow = true; cans.frustumCulled = false; scene.add(cans);
 function drawSmall(time) {
@@ -330,7 +317,7 @@ function resize() {
 }
 const quality = createQuality(renderer.getContext(), {
   choice: asked ?? store.get('quality', 'auto'), last: store.get('autoQuality', weak ? 'low' : 'medium'), save: (tier) => store.set('autoQuality', tier),
-  apply(q, scale, all) { sharp = scale; if (all) for (const part of [sky, post, scenery]) part.setQuality?.(q); resize(); },
+  apply(q, scale, all) { sharp = scale; if (all) for (const part of [sky, post, scenery, traffic]) part.setQuality?.(q); resize(); },
 });
 addEventListener('resize', resize); quality.start();
 $('quality').value = quality.choice; $('quality').addEventListener('change', (e) => { store.set('quality', e.target.value); quality.choose(e.target.value); });
@@ -369,9 +356,10 @@ function draw(dt) {
   for (const w of wheels) if (!front.some((f) => f.spin === w)) { if (!paused) w.rotation.x -= sim.wheels[2].spin * dt; w.position.y = (w.userData.y ??= w.position.y) + (sim.wheels[2].travel + sim.wheels[3].travel) / 2; }
   front.forEach((f, i) => { if (!paused) f.spin.rotation.x -= sim.wheels[i].spin * dt; f.hub.rotation.y = -sim.wheelAngle; f.hub.position.y = (f.y ??= f.hub.position.y) + sim.wheels[i].travel; });
   if (tail) tail.emissiveIntensity = sim.brake || sim.hand ? 5 : 0.9;
-  drawTraffic(); drawSmall(time); aim(dt); hud();
+  drawSmall(time); aim(dt); hud(); traffic.update(sim.cars, camera, dt);
   sky.update(dt, camera); // also in the menu, so that rain can start there
   sky.headlights(sim.x, sim.y, sim.z, sim.h, sim.pitch, sky.time.night > 0.3 || light.rainfall.value > 0.3 ? 1 : 0);
+  if (headLamps) headLamps.emissiveIntensity = light.headOn.value * 5;
   const ahead = 34 * Math.min(1, camera.aspect); sky.follow(sim.x - Math.sin(look.h) * ahead, sim.y, sim.z - Math.cos(look.h) * ahead);
   scenery.update(camera, manual || !!look.fresh); look.fresh = false;
   Object.assign(heard, { rpm: sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: sim.speed, slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
