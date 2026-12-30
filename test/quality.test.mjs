@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createQuality, TIERS } from '../quality.js';
+// A pretend graphics card that needs ms(settings, scale) for a frame
+function rig(ms, options = {}) {
+  let now = null, saved = null, changes = [];
+  const gl = { getExtension: () => ({ TIME_ELAPSED_EXT: 1, GPU_DISJOINT_EXT: 2 }), createQuery: () => ({}), beginQuery() {}, endQuery() {}, deleteQuery() {}, getParameter: () => false, QUERY_RESULT_AVAILABLE: 3, QUERY_RESULT: 4, getQueryParameter: (_, k) => (k === 3 ? true : ms(...now) * 1e6) };
+  const q = createQuality(gl, { ...options, save: (t) => { saved = t; }, apply: (s, scale, all) => { now = [s, scale]; changes.push(all); } }); q.start();
+  return { q, changes, get saved() { return saved; }, get scale() { return now[1]; }, run(seconds, driving) { for (let t = 0; t < seconds; t += 1 / 60) { q.before(); q.after(1 / 60, driving); } } };
+}
+const cost = (base) => (s, scale) => base * scale * scale * (1 + 0.3 * s.ao + 0.15 * s.samples);
+test('a slow card gets fewer pixels while driving, and a lower step only in the menu', () => {
+  const r = rig(cost(20)); r.run(12, true);
+  assert.equal(r.q.tier, 'medium'); assert.ok(r.scale < TIERS.medium.scale); assert.ok(r.changes.slice(1).every((all) => all === false));
+  r.q.settle(); assert.equal(r.q.tier, 'low'); assert.equal(r.saved, 'low');
+  r.run(6, false); r.q.settle(); assert.equal(r.q.tier, 'low'); // and does not go back and forth
+});
+test('a fast card climbs one step at a time', () => { const r = rig(cost(2)); for (const want of ['high', 'ultra', 'ultra']) { r.run(5, false); r.q.settle(); assert.equal(r.q.tier, want); } });
+test('a card that is just right is left alone', () => { const r = rig(cost(13)); r.run(20, true); r.q.settle(); assert.equal(r.q.tier, 'medium'); assert.equal(r.changes.length, 1); });
+test('your own choice is never changed', () => { const r = rig(cost(90), { choice: 'high' }); r.run(20, true); r.q.settle(); assert.equal(r.q.tier, 'high'); assert.equal(r.scale, 1); r.q.choose('auto'); r.run(5, true); assert.ok(r.q.trim < 1); });

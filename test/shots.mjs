@@ -72,7 +72,7 @@ if (on('live')) {
     for (const [name, kind, n] of [['coast', 'coast', 0], ['town', 'street', 17], ['hills', 'country', 4]]) {
       const e = g.world.edges.filter((q) => q.kind === kind)[n], c = g.world.along(e, e.len * 0.4), s = g.sim; s.x = c.x; s.z = c.z; s.h = Math.atan2(-c.tx, -c.tz); s.y = g.world.ground(s.x, s.z); g.look.snap = true; cost[name] = time();
     }
-    return { msPerFrame: cost, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, quality: g.quality };
+    return { msPerFrame: cost, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, quality: g.quality.tier };
   }));
 }
 if (args.includes('cost')) { // what each part of the picture costs in town, in milliseconds

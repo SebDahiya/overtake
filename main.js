@@ -10,6 +10,7 @@ import { finishCar } from './car-finish.js';
 import * as audio from './audio.js';
 import { createInput } from './input.js';
 import { light } from './light.js';
+import { createQuality } from './quality.js';
 
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), weak = matchMedia('(pointer: coarse)').matches;
@@ -38,8 +39,8 @@ const geo = vehicleGeometries();
 const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
 
 const player = new THREE.Group(), body = new THREE.Group();
-player.rotation.order = 'YXZ'; player.add(body); scene.add(player);
-let wheels = [], front = [], tail = null, shiny = [];
+player.rotation.order = 'YXZ'; player.add(body); scene.add(player); sky.nearOnly.push(player);
+let wheels = [], front = [], tail = null;
 // The front wheels come as a pair. Cut them apart so each one can steer.
 function splitWheels(pair) {
   const out = [];
@@ -62,7 +63,7 @@ function splitWheels(pair) {
 }
 const carReady = new THREE.GLTFLoader().loadAsync('assets/car.glb').then(({ scene: car }) => {
   const done = finishCar(car, sky.env);
-  tail = done.tail; shiny = done.materials;
+  tail = done.tail;
   body.add(car);
   for (const w of done.wheels) if (w.name.includes('front')) { front = splitWheels(w); wheels.push(...front.map((f) => f.spin)); } else wheels.push(w);
 }).catch((e) => {
@@ -71,8 +72,6 @@ const carReady = new THREE.GLTFLoader().loadAsync('assets/car.glb').then(({ scen
 });
 function setTime(key) {
   sky.set(key); store.set('time', key); lit();
-  paint.envMap = sky.env; paint.needsUpdate = true;
-  for (const m of shiny) if ('envMap' in m) { m.envMap = sky.env; m.needsUpdate = true; }
   document.querySelectorAll('[name=time]').forEach((o) => { o.checked = o.value === key; });
 }
 
@@ -221,7 +220,7 @@ function pop(text, x, y, z, colour = '#fff') {
 let paused = false;
 const phase = (p) => { document.body.dataset.phase = p; };
 function begin() {
-  audio.wake();
+  audio.wake(); quality.settle();
   if (controls.tilt && input.tilt !== 'on') tilting(); else input.calibrate();
   if (paused) { paused = false; phase('playing'); $('go').blur(); return; }
   $('pops').replaceChildren(); sim.start(); look.snap = true; phase('playing'); $('go').blur();
@@ -318,13 +317,21 @@ function aim(dt) {
 }
 
 /* ---------- Loop ---------- */
-let quality = Math.min(devicePixelRatio || 1, weak ? 1.25 : 1.5);
-const heard = {};
+const heard = {}, asked = new URLSearchParams(location.search).get('quality');
+let sharp = 1; // size of the drawn picture against the screen
 function resize() {
-  renderer.setPixelRatio(quality); renderer.setSize(innerWidth, innerHeight, false);
-  post.size(Math.round(innerWidth * quality), Math.round(innerHeight * quality), quality); camera.aspect = innerWidth / innerHeight;
+  const ratio = Math.min(devicePixelRatio || 1, weak ? 1.25 : 1.5) * sharp;
+  renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
+  post.size(Math.round(innerWidth * ratio), Math.round(innerHeight * ratio), ratio); camera.aspect = innerWidth / innerHeight;
 }
-addEventListener('resize', resize); resize();
+const quality = createQuality(renderer.getContext(), {
+  choice: asked ?? store.get('quality', 'auto'), last: store.get('autoQuality', weak ? 'low' : 'medium'), save: (tier) => store.set('autoQuality', tier),
+  apply(q, scale, all) { sharp = scale; if (all) for (const part of [sky, post, scenery]) part.setQuality?.(q); resize(); },
+});
+addEventListener('resize', resize); quality.start();
+$('quality').value = quality.choice; $('quality').addEventListener('change', (e) => { store.set('quality', e.target.value); quality.choose(e.target.value); });
+$('rain').checked = store.get('rain', false); if ($('rain').checked) sky.setWeather(1, true);
+$('rain').addEventListener('change', (e) => { store.set('rain', e.target.checked); sky.setWeather(e.target.checked ? 1 : 0); });
 function advance(dt) {
   time += dt;
   sim.grip = 1 - 0.3 * light.wetness.value;
@@ -359,6 +366,8 @@ function draw(dt) {
   front.forEach((f, i) => { if (!paused) f.spin.rotation.x -= sim.wheels[i].spin * dt; f.hub.rotation.y = -sim.wheelAngle; f.hub.position.y = (f.y ??= f.hub.position.y) + sim.wheels[i].travel; });
   if (tail) tail.emissiveIntensity = sim.brake || sim.hand ? 5 : 0.9;
   drawTraffic(); drawSmall(time); aim(dt); hud();
+  sky.update(dt, camera); // also in the menu, so that rain can start there
+  sky.headlights(sim.x, sim.y, sim.z, sim.h, sim.pitch, sky.time.night > 0.3 || light.rainfall.value > 0.3 ? 1 : 0);
   const ahead = 34 * Math.min(1, camera.aspect); sky.follow(sim.x - Math.sin(look.h) * ahead, sim.y, sim.z - Math.cos(look.h) * ahead);
   scenery.update(camera, manual || !!look.fresh); look.fresh = false;
   Object.assign(heard, { rpm: sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: sim.speed, slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
@@ -367,19 +376,19 @@ function draw(dt) {
   const blur = calm.matches || weak || look.view === 2 ? 0 : clamp((sim.speed - 30) / 45, 0, 1) * 0.055;
   post.render(scene, camera, { blur, wet: sim.wet > 0 ? 0.6 : 0 });
 }
-let before = performance.now(), slow = 0.016, frames = 0;
+let before = performance.now();
 function frame(now) {
   const gap = (now - before) / 1000; before = now;
   const dt = clamp(gap, 0.001, 0.05);
   if (!paused) advance(dt);
-  // If the computer cannot keep up, draw fewer pixels.
-  if (gap < 0.5 && ++frames > 90) { slow += (gap - slow) * 0.03; if (slow > 0.0215 && quality > 0.65) { quality = Math.max(0.65, quality * 0.86); slow = 0.016; frames = 0; resize(); } }
-  draw(dt);
+  quality.before(); draw(dt); quality.after(gap, sim.phase === 'playing' && !paused);
   requestAnimationFrame(frame);
 }
 const mapsReady = maps.ready;
+// Build every shader before the first drive, also those of smoke and sparks
+carReady.then(() => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); renderer.compile(scene, camera); renderer.setRenderTarget(was); });
 $('go').disabled = false;
 if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016)); else requestAnimationFrame(frame);
 
 // Handles for the browser tests
-window.__game = { THREE, scene, camera, renderer, post, sky, scenery, world, sim, look, begin, pause, keys, input, setTime, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, get quality() { return quality; }, set quality(v) { quality = v; resize(); } };
+window.__game = { THREE, scene, camera, renderer, post, sky, scenery, world, sim, look, begin, pause, keys, input, setTime, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light };

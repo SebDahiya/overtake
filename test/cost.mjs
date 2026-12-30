@@ -2,6 +2,7 @@
 // node test/cost.mjs [places] [parts]    without a word it does both
 // It first measures the same picture four times and stops when the times differ too much, because then
 // another program is using the graphics card or the laptop is slowing itself down. FORCE=1 goes on anyway.
+// QUALITY=low, medium, high or ultra picks the setting; medium is what integrated graphics get.
 // Every part is switched on and off six times in turn and timed by the graphics card itself. "saves" is the middle
 // result in milliseconds and "between" leaves out the best and the worst pair. If that range crosses 0, it is noise.
 import { createServer } from 'node:http';
@@ -21,7 +22,7 @@ try {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && bad.push(m.text().slice(0, 300)));
   page.on('pageerror', (e) => bad.push(String(e)));
   await page.addInitScript(() => { let a = 7; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; });
-  await page.goto(`http://localhost:${server.address().port}/?manual`); // manual: the game draws only when asked
+  await page.goto(`http://localhost:${server.address().port}/?manual&quality=${process.env.QUALITY ?? 'medium'}`); // manual: the game draws only when asked
   await page.waitForFunction(() => window.__game, null, { timeout: 20000 });
   await page.evaluate(() => Promise.all([__game.carReady, __game.mapsReady]));
   await page.evaluate(() => {
@@ -55,7 +56,7 @@ try {
       if (timer && gl.getParameter(timer.GPU_DISJOINT_EXT)) return block(count);
       return { wall, cpu, gpu };
     };
-    const inst = () => g.scene.children.filter((o) => o.isInstancedMesh);
+    const full = [post.main.width, post.main.height];
     const samples = (n) => { post.main.samples = n; post.main.dispose(); }, usual = post.main.samples;
     const now = [post.main.texture.format, post.main.texture.type], format = (old) => { [post.main.texture.format, post.main.texture.type] = old ? [g.THREE.RGBAFormat, g.THREE.HalfFloatType] : now; post.main.dispose(); };
     const smooth = (n) => (post.smoothing ? post.smoothing(n) : samples(n ?? usual));
@@ -67,7 +68,7 @@ try {
       sixteenBitColour: [() => format(true), () => format(false)],
       noShadowPass: [() => { renderer.shadowMap.autoUpdate = false; }, () => { renderer.shadowMap.autoUpdate = true; }],
       noGrass: [() => { scenery.grass.visible = false; }, () => { scenery.grass.visible = true; }],
-      scale85: [() => post.size(1632, 775, 1.25), () => post.size(1920, 912, 1.25)],
+      scale85: [() => post.size(Math.round(full[0] * 0.85), Math.round(full[1] * 0.85), post.ratio), () => post.size(...full, post.ratio)],
     };
     window.__cost = {
       parts: Object.keys(PARTS), usual,
