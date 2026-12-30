@@ -23,6 +23,7 @@ const LIMIT = { highway: 28, avenue: 16, coast: 24, street: 12, country: 17, ram
 const CLASS = { highway: 4, avenue: 3, coast: 3, street: 2, country: 2, ramp: 1 }; // who goes first where there are no lights
 const SPLIT = 1, MERGE = 2, CROSS = 3; // how two ways through a crossing touch
 const REACH = 460, SIGHT = 380; // cars appear within REACH of the player, and beyond SIGHT when that is in front
+const GAP = { highway: 58, avenue: 30, coast: 42, street: 24, country: 48, ramp: 80 }; // metres between cars in one lane of the player's own road
 const EASY = 2.2, HARD = 10; // braking in m/s²
 const PATIENCE = 5; // seconds a car waits for a gap before the others let it go
 
@@ -187,42 +188,110 @@ export function createFlow(world, rand = Math.random) {
   function release(c) { if (!c.booked) return; const b = c.booked.joint.book, i = b.indexOf(c); if (i >= 0) b.splice(i, 1); c.booked = null; }
 
   /* ---------- Cars come and go ---------- */
-  const sx = [], sz = [], se = [], ss = []; // a place every 40 m along all roads
-  for (const e of edges) if (known[e.id]) for (let s = 20; s < e.len; s += 40) { const p = world.along(e, s); sx.push(p.x); sz.push(p.z); se.push(e.id); ss.push(s); }
-  const near = []; let want = 0, look = 0, behind = 0;
-  function survey() { // which of these places are around the player, and how many cars fit there
-    near.length = 0; let metres = 0; behind = 0;
-    for (let i = 0; i < sx.length; i++) {
-      const dx = sx[i] - player.x, dz = sz[i] - player.z;
-      if (dx * dx + dz * dz < REACH * REACH) { const e = edges[se[i]]; near.push(i); metres += 40 * e.lanes * (e.oneway ? 1 : 2); }
+  const sx = [], sz = [], se = [], ss = [], stx = [], stz = []; // a place every 40 m along all roads
+  for (const e of edges) if (known[e.id]) for (let s = 20; s < e.len; s += 40) { const p = world.along(e, s); sx.push(p.x); sz.push(p.z); stx.push(p.tx); stz.push(p.tz); se.push(e.id); ss.push(s); }
+  // How much a place matters: the road of the player first, then roads in view, then the ones behind buildings.
+  const OWN = 0, SEEN = 1, UNSEEN = 2, near = [0, 1, 2].map(() => new Int32Array(sx.length)), many = [0, 0, 0], rank = new Uint8Array(edges.length).fill(UNSEEN), own = [];
+  let want = 0, look = 0, behind = 0, quick = false;
+  function follows(e, dir, far) { // marks the road straight on from here, in both directions of traffic
+    for (let k = 0; k < 12 && far > 0; k++) {
+      const n = nodes[dir > 0 ? e.b : e.a], i = dir > 0 ? e.n - 1 : 0, tx = e.tx[i] * dir, tz = e.tz[i] * dir; let best = null, most = -0.2, way = 1;
+      for (const id of n.edges) {
+        const q = edges[id], w = q.a === n.id ? 1 : -1, j = w > 0 ? 0 : q.n - 1, c = (q.tx[j] * tx + q.tz[j] * tz) * w - (q.kind === e.kind ? 0 : 0.6);
+        if (q !== e && c > most && !(q.oneway && w < 0)) { best = q; most = c; way = w; }
+      }
+      if (!best) return;
+      e = best; dir = way; far -= e.len; mark(e);
     }
-    for (const c of flow.cars) if (back(c.x, c.z)) behind++;
+  }
+  function mark(e) { if (rank[e.id] === OWN) return; rank[e.id] = OWN; own.push(e.id); }
+  function survey() { // which of these places are around the player, and how many cars fit there
+    many.fill(0);
+    for (const id of own) rank[id] = UNSEEN; empty(own);
+    let metres = 0; behind = 0;
+    const here = world.road?.(player.x, player.z, 1, player.y);
+    if (here && here.d < 12 && known[here.edge.id]) {
+      const e = here.edge, p = world.along(e, here.s), dir = -Math.sin(player.h) * p.tx - Math.cos(player.h) * p.tz > 0 ? 1 : -1;
+      mark(e); follows(e, dir, REACH); follows(e, -dir, 260); quick = player.speed > (e.limit ?? LIMIT[e.kind] ?? 14) * 0.95;
+    }
+    walls(true);
+    for (let i = 0; i < sx.length; i++) {
+      if (Math.abs(sx[i] - player.x) > REACH) continue;
+      const dx = sx[i] - player.x, dz = sz[i] - player.z, d = dx * dx + dz * dz;
+      if (d > REACH * REACH) continue;
+      const e = edges[se[i]]; metres += 40 * e.lanes * (e.oneway ? 1 : 2);
+      const k = rank[e.id] === OWN ? OWN : d < SIGHT * SIGHT && !(around_.length && behindWall(sx[i], sz[i], player.x, player.z, player.y + 6)) ? SEEN : UNSEEN; near[k][many[k]++] = i;
+    }
     want = Math.min(CARS, Math.round(metres / 48));
+    // With all cars in use, those on hidden side roads make room for new ones on the player's own road
+    let spare = flow.cars.length > CARS - 6 ? 3 : 0;
+    for (const c of flow.cars) {
+      const far = far2(c.x - player.x, c.z - player.z); if (back(c.x, c.z)) behind++;
+      if (spare && !c.loose && far > 170 && !c.path.turn && rank[c.path.way.edge.id] !== OWN && hidden(c.x, c.z, far, c.y)) { c.dead = true; spare--; }
+    }
+  }
+  /* What stands between the player and a place. Only high buildings count, and a little less than their real size. */
+  const tall = (world.buildings ?? []).filter((b) => b.y1 !== undefined && b.y1 - b.y > 7 && b.hw > 4 && b.hd > 4 && !['crane', 'tank', 'barn'].includes(b.kind)).map((b) => ({ x: b.x, z: b.z, r: Math.hypot(b.hw, b.hd), c: Math.cos(b.turn), s: Math.sin(b.turn), hw: b.hw - 1.5, hd: b.hd - 1.5, top: b.y1 })), around_ = [];
+  let wallX = 1e9, wallZ = 1e9;
+  function walls(all) { if (!all && far2(player.x - wallX, player.z - wallZ) < 60) return; wallX = player.x; wallZ = player.z; empty(around_); for (const b of tall) if (far2(b.x - player.x, b.z - player.z) < SIGHT + 40) around_.push(b); }
+  function behindWall(x, z, ex, ez, top, wide = 0) { // wide: one and the same building hides this many metres to each side as well
+    if (wide) { for (const b of around_) if (crosses(b, x, z, ex, ez, top)) { const l = far2(x - ex, z - ez) || 1, ox = (-(z - ez) / l) * wide, oz = ((x - ex) / l) * wide; if (crosses(b, x + ox, z + oz, ex, ez, top) && crosses(b, x - ox, z - oz, ex, ez, top)) return true; } return false; }
+    for (const b of around_) if (crosses(b, x, z, ex, ez, top)) return true;
+    return false;
+  }
+  function crosses(b, x, z, ex, ez, top) {
+    const dx = x - ex, dz = z - ez, l = dx * dx + dz * dz;
+    {
+      const bx = b.x - ex, bz = b.z - ez, t = (bx * dx + bz * dz) / l;
+      if (b.top < top || t < 0 || t > 1 || (bx - dx * t) ** 2 + (bz - dz * t) ** 2 > b.r * b.r) return false;
+      const px = -bx * b.c + bz * b.s, pz = -bx * b.s - bz * b.c, qx = dx * b.c - dz * b.s, qz = dx * b.s + dz * b.c; let from = 0, to = 1; // the line of sight in the frame of the building
+      if (Math.abs(qx) > 1e-6) { const a = (-b.hw - px) / qx, c = (b.hw - px) / qx; from = Math.max(from, Math.min(a, c)); to = Math.min(to, Math.max(a, c)); } else if (Math.abs(px) > b.hw) return false;
+      if (Math.abs(qz) > 1e-6) { const a = (-b.hd - pz) / qz, c = (b.hd - pz) / qz; from = Math.max(from, Math.min(a, c)); to = Math.min(to, Math.max(a, c)); } else if (Math.abs(pz) > b.hd) return false;
+      return from < to;
+    }
+  }
+  // The whole car is behind walls, for the player and for the camera behind the player
+  function covered(x, z, y = player.y) {
+    const fx = -Math.sin(player.h), fz = -Math.cos(player.h), top = Math.max(player.y, y) + 6; walls(false);
+    for (let k = 0; k < 10; k += 9) { const ex = player.x - fx * k, ez = player.z - fz * k; if (!behindWall(x, z, ex, ez, top, 6)) return false; }
+    return true;
   }
   const back = (x, z) => { const dx = x - player.x, dz = z - player.z; return -dx * Math.sin(player.h) - dz * Math.cos(player.h) < 0.3 * far2(dx, dz); }; // more than 72 degrees off the view
-  const hidden = (x, z, far) => far > (back(x, z) ? 125 : SIGHT);
+  const hidden = (x, z, far, y) => far > (back(x, z) ? 125 : SIGHT) || (far > 90 && covered(x, z, y));
   function pickKind(e, x, z) {
     const list = world.area?.(x, z) === 'harbour' && e.kind !== 'highway' ? MIX.harbour : MIX[e.kind === 'coast' ? 'avenue' : e.kind === 'ramp' ? 'highway' : e.kind] ?? MIX.street;
     return list[Math.floor(rand() * list.length)];
   }
+  const between = (e, k) => (k === OWN ? (GAP[e.kind] ?? 70) : k === SEEN ? 64 : 110) / (1 - 0.34 * clamp(player.night ?? 0, 0, 1)); // metres from car to car in one lane
   function crowd(now) {
-    for (let tries = 0; near.length && flow.cars.length < want && tries < (now ? 1500 : 3); tries++) {
-      const i = near[Math.floor(rand() * near.length)], far = far2(sx[i] - player.x, sz[i] - player.z);
-      if (now ? far < 45 : !hidden(sx[i], sz[i], far - 20) || (back(sx[i], sz[i]) && (far > 260 || behind > 16))) continue;
-      const e = edges[se[i]], w = wayOf(e, e.oneway || rand() < 0.5 ? 1 : -1);
-      if (!w.joint.done) { prepare(w.joint); if (!now) return; }
-      const s = ss[i] + rand() * 30 - 15, p = w.lanes[Math.floor(rand() * w.lanes.length)], d = clamp(((w.way > 0 ? s : e.len - s) - w.t0) / w.use, 0, 1) * p.len, type = pickKind(e, sx[i], sz[i]), k = KINDS[type];
-      const q = place(p, d, Math.floor((d / p.len) * p.n)), v = p.cap[q.i] * 0.85;
-      if (d < 10 + v || p.len - d < 14 + (v * v) / 4 || far2(q.x - player.x, q.z - player.z) < 38) continue;
-      let free = true;
-      for (const c of flow.cars) if (c.path === p || c.was === p ? Math.abs((c.path === p ? c.d : c.wd) - d) < 14 + v * 1.3 : Math.abs(c.x - q.x) + Math.abs(c.z - q.z) < 9 && Math.abs(c.y - q.y) < 3) { free = false; break; }
-      if (!free) continue;
+    if (now) { for (const [k, tries] of [[OWN, 900], [SEEN, 700], [UNSEEN, 2500]]) for (let i = 0; i < tries && flow.cars.length < want; i++) add(k, true); for (let i = 0; i < 2000 && flow.cars.length < want; i++) add(i & 1 ? SEEN : UNSEEN, true, 0.4); return; }
+    for (let i = 0; i < 4 && flow.cars.length < want; i++) if (add(i < 3 ? OWN : rand() < 0.5 ? SEEN : UNSEEN, false)) return;
+  }
+  function add(k, now, dense = 1) { // true when it did some work
+    if (!many[k]) return false;
+    {
+      const i = near[k][Math.floor(rand() * many[k])], far = far2(sx[i] - player.x, sz[i] - player.z), rear = back(sx[i], sz[i]);
+      if (now ? far < 45 || (rear && far > 270) : far < 110 || (rear ? far < 145 || far > 260 || behind > (quick ? 5 : 13) : far < SIGHT + 20 && k === OWN)) return false;
+      const e = edges[se[i]], way = e.oneway || rand() < 0.5 ? 1 : -1;
+      if (!now && rear && ((player.x - sx[i]) * stx[i] + (player.z - sz[i]) * stz[i]) * way < 0) return false; // behind the player only those that come closer
+      const w = wayOf(e, way);
+      if (!w.joint.done) { prepare(w.joint); if (!now) return true; }
+      const s = ss[i] + rand() * 40 - 20, p = w.lanes[Math.floor(rand() * w.lanes.length)], d = clamp(((w.way > 0 ? s : e.len - s) - w.t0) / w.use, 0, 1) * p.len, type = pickKind(e, sx[i], sz[i]), k_ = KINDS[type];
+      const q = place(p, d, Math.floor((d / p.len) * p.n)), left = p.len - d, v = Math.min(p.cap[q.i] * 0.85, Math.sqrt(4 * Math.max(0, left - 14))), dist = far2(q.x - player.x, q.z - player.z);
+      if (d < 8 + v * 0.8 || left < 20 || dist < 38 || (!now && !hidden(q.x, q.z, dist - 8, q.y))) return false;
+      const room = Math.max(14 + v * 1.3, between(e, k) * dense * (0.6 + 0.8 * rand()));
+      const cars = flow.cars;
+      for (let n = 0; n < cars.length; n++) {
+        const c = cars[n];
+        if (c.path === p || c.was === p ? Math.abs((c.path === p ? c.d : c.wd) - d) < room : Math.abs(c.x - q.x) + Math.abs(c.z - q.z) < (c.path.way === w ? 17 : 9) && Math.abs(c.y - q.y) < 3) return false;
+      }
       const heavy = type === 'bus' || type === 'truck', calm = 0.92 + rand() * 0.16;
       flow.cars.push({
-        id: count++, type, l: k.l, w: k.w, x: q.x, y: q.y, z: q.z, h: Math.atan2(-q.dx, -q.dz), pitch: Math.atan(q.slope), v, braking: false, blink: 0, loose: 0, vx: q.dx * v, vz: q.dz * v, spin: 0, near: 99, dead: false,
-        path: p, d, i: q.i, was: null, wd: 0, shift: 0, aside: 0, off: 0, side: 0, dodge: 0, past: null, block: null, need: 2, want: -1, wantFor: 0, think: rand(), exit: null, turn: null, booked: null, hold: false,
-        pace: k.v * calm, pull: (heavy ? 1.1 : type === 'scooter' ? 2.3 : 1.7) * calm, space: heavy ? 1.5 : 1.15, heavy, lag: 0.25 + rand() * 0.5, go: 0, wait: 0, still: 0, stall: 0, stuck: 0, a: 0, gap: 999, lead: 0, v0: v,
+        id: count++, type, l: k_.l, w: k_.w, x: q.x, y: q.y, z: q.z, h: Math.atan2(-q.dx, -q.dz), pitch: Math.atan(q.slope), v, braking: false, blink: 0, loose: 0, vx: q.dx * v, vz: q.dz * v, spin: 0, near: 99, dead: false,
+        path: p, d, i: q.i, was: null, wd: 0, shift: 0, aside: 0, off: 0, side: 0, dodge: 0, past: null, block: null, ease: 0, want: -1, wantFor: 0, think: rand(), exit: null, turn: null, booked: null, hold: false,
+        pace: k_.v * calm, pull: (heavy ? 1.1 : type === 'scooter' ? 2.3 : 1.7) * calm, space: heavy ? 1.5 : 1.15, heavy, lag: 0.25 + rand() * 0.5, go: 0, wait: 0, still: 0, stall: 0, stuck: 0, a: 0, gap: 999, lead: 0, v0: v,
       });
+      return true;
     }
   }
   flow.clear = () => { for (const c of flow.cars) c.dead = true; flow.cars = []; };
@@ -258,15 +327,49 @@ export function createFlow(world, rand = Math.random) {
     return w.light;
   }
   const mustStop = (c, w, room) => { const l = light(w); return l === 'red' ? room > (c.v * c.v) / 18 - 0.3 : l === 'yellow' ? room > (c.v * c.v) / 8 : false; };
+  /* A wreck or the parked player on a way through the crossing. p.shut: it stands in the way. p.round: metres to the side that lead past everything, 0 when nothing does. */
+  const spans = []; let spanN = 0;
+  function span(from, to) { const s = spans[spanN] ??= { from: 0, to: 0 }; s.from = from; s.to = to; spanN++; }
+  function freeSide(left, right) { // the smallest step to the side that is clear of all spans, 0 when there is none
+    let best = 0;
+    for (let i = 0; i < spanN; i++) for (let k = 0; k < 2; k++) {
+      const v = k ? spans[i].to + 0.05 : spans[i].from - 0.05; if (v < -left || v > right || (best && Math.abs(v) >= Math.abs(best))) continue;
+      let ok = true; for (let n = 0; n < spanN; n++) if (v > spans[n].from && v < spans[n].to) { ok = false; break; }
+      if (ok) best = v;
+    }
+    return best;
+  }
+  const parked = (o) => Math.abs(o.vx) + Math.abs(o.vz) < 0.7 && (o === you || o.loose);
+  function clearWay(p) {
+    if (p.looked > flow.time) return;
+    p.looked = flow.time + 0.5; p.shut = false; p.round = 0; p.last = null; spanN = 0; let end = -1;
+    for (let n_ = 0, l_ = blocks; n_ < l_.length; n_++) { const o = l_[n_];
+      if (!parked(o) || far2(o.x - p.x[0], o.z - p.z[0]) > p.len + 8) continue;
+      let best = 1e9, i = 0; for (let k = 0; k < p.n; k++) { const dx = p.x[k] - o.x, dz = p.z[k] - o.z, d = dx * dx + dz * dz; if (d < best && Math.abs(p.y[k] - o.y) < 3) { best = d; i = k; } }
+      if (best > 64) continue;
+      i = Math.min(i, p.n - 2); const l = p.cum[i + 1] - p.cum[i], tx = (p.x[i + 1] - p.x[i]) / l, tz = (p.z[i + 1] - p.z[i]) / l, a = -(o.x - p.x[i]) * tz + (o.z - p.z[i]) * tx;
+      const f = Math.abs(-Math.sin(o.h) * tx - Math.cos(o.h) * tz), r = Math.sqrt(Math.max(0, 1 - f * f)), need = (o.w * f + o.l * r) / 2 + 1.35;
+      span(a - need, a + need); if (Math.abs(a) < need) p.shut = true; if (p.cum[i] > end) { end = p.cum[i]; p.last = o; }
+    }
+    if (p.shut) p.round = freeSide(6, 6);
+  }
+  // False: wait. Otherwise the car goes another way, or starts to go round
+  function pastWreck(c, p) {
+    clearWay(p); if (!p.shut || c.past) return true;
+    for (const q of c.exit ? p.from.way.exits : []) { const o = q.conns[c.path.lane]; if (!o || o === p || (c.heavy && q.to.edge.lanes === 1)) continue; clearWay(o); if (!o.shut) { c.exit = q; c.turn = o; return false; } }
+    if (!p.round) return false;
+    c.past = p.last; c.dodge = p.round; return true;
+  }
   function may(c, p, room) {
     c.hold = false;
     if (mustStop(c, p.from.way, room)) return false;
+    if (blocks.length > 1 || player.speed < 1) if (!pastWreck(c, p)) return false;
     // Never stop inside a crossing: there has to be a place behind it
     const j = p.joint, next = p.next.cars, last = next[next.length - 1]; let space = last ? spotOn(last, p.next) - last.l / 2 + (last.v > 3 ? last.v * 3 : 0) : 60;
-    for (const q of j.book) if (q !== c && q.booked.next === p.next && q.path !== p.next && q.v < 6) space -= q.l + 2.5;
+    if (j.book.length) for (const q of j.book) if (q !== c && q.booked.next === p.next && q.path !== p.next && q.v < 6) space -= q.l + 2.5;
     if (space < c.l + 1.5 && !(p.high && p.len > 40)) { c.hold = true; return false; }
     const urgent = c.wait > PATIENCE, here = spotIn(c, p);
-    for (const q of j.book) {
+    for (let n_ = 0, l_ = j.book; n_ < l_.length; n_++) { const q = l_[n_];
       const f = q === c ? null : p.rel[q.booked.idx];
       if (!f || f.kind === SPLIT) continue;
       const there = spotIn(q, q.booked);
@@ -280,7 +383,7 @@ export function createFlow(world, rand = Math.random) {
       if (his > mine + 2 + Math.max(0, q.v - c.v) * 0.12 || (f.first < 0 && his > mine + 1)) continue;
       return false;
     }
-    for (const f of p.foes) {
+    for (let n_ = 0, l_ = p.foes; n_ < l_.length; n_++) { const f = l_[n_];
       if (f.kind === SPLIT) continue;
       if (f.first < 0) { // somebody has waited long enough to turn: let them go when stopping is easy
         const q = f.c.from.cars[0];
@@ -289,7 +392,7 @@ export function createFlow(world, rand = Math.random) {
       }
       const lane = f.c.from, l = light(lane.way);
       if (l === 'red') continue;
-      for (const q of lane.cars) {
+      for (let n_ = 0, l_ = lane.cars; n_ < l_.length; n_++) { const q = l_[n_];
         if (q.path !== lane || q.booked) continue;
         const left = lane.len - q.d; if (left > 260) break;
         if (q.turn !== f.c || q.hold) continue;
@@ -329,22 +432,33 @@ export function createFlow(world, rand = Math.random) {
   const seen = { front: 999, frontV: 0, rear: 999, rearV: 0 };
   function around(c, to) { // the free room beside the car
     const d = same(c, to); seen.front = seen.rear = 999; seen.frontV = seen.rearV = 0;
-    for (const q of to.cars) { if (q === c || (q.path !== to && q.was !== to)) continue; const g = spotOn(q, to) - d, room = Math.abs(g) - (q.l + c.l) / 2; if (g > 0) { seen.front = room; seen.frontV = q.v; } else { seen.rear = room; seen.rearV = q.v; break; } }
+    for (let n_ = 0, l_ = to.cars; n_ < l_.length; n_++) { const q = l_[n_]; if (q === c || (q.path !== to && q.was !== to)) continue; const g = spotOn(q, to) - d, room = Math.abs(g) - (q.l + c.l) / 2; if (g > 0) { seen.front = room; seen.frontV = q.v; } else { seen.rear = room; seen.rearV = q.v; break; } }
     return seen;
   }
   function safe(c, to) {
     const s = around(c, to), firm = c.stuck > 8 ? 9 : 5; // after a long wait the others have to brake a little
     if (s.front < 1.5 + c.v * 0.4 + Math.max(0, c.v * c.v - s.frontV * s.frontV) / 5 || s.rear < 2 + s.rearV * 0.5 + Math.max(0, s.rearV * s.rearV - c.v * c.v) / firm) return false;
-    for (const o of blocks) {
+    for (let n_ = 0, l_ = blocks; n_ < l_.length; n_++) { const o = l_[n_];
       if (o === c) continue;
       const fx = -Math.sin(c.h), fz = -Math.cos(c.h), dx = o.x - c.x, dz = o.z - c.z, a = dx * fx + dz * fz, b = -dx * fz + dz * fx, go = o.vx * fx + o.vz * fz - c.v, dir = Math.sign(to.o - c.path.o);
       if (b * dir > 0.8 && b * dir < 5.4 && Math.abs(o.y - c.y) < 3 && a > -(c.l / 2 + 6 + Math.max(0, go) * 2.2) && a < c.l / 2 + 6 + Math.max(0, -go) * 2.2) return false;
     }
     return true;
   }
+  // A car that stands behind something wants to change lanes: the next one that can brake gently lets it in
+  function letIn(c, to) {
+    const d = same(c, to);
+    for (let n_ = 0, l_ = to.cars; n_ < l_.length; n_++) { const q = l_[n_]; if (q === c || q.path !== to || q.d > d) continue; const room = d - q.d - (q.l + c.l) / 2; if (room > 4 + (q.v * q.v) / 6) { follow(q, room - 2, 0); return; } }
+  }
+  // Cars side by side in all lanes leave no way through. The outer one then drops back a little.
+  function wallAcross(c, lanes) {
+    for (let k = 0; k < lanes.length - 1; k++) { let full = false; const d = same(c, lanes[k]), list = lanes[k].cars; for (let i = 0; i < list.length; i++) if (Math.abs(spotOn(list[i], lanes[k]) - d) < 20) { full = true; break; } if (!full) return false; }
+    return true;
+  }
   const allowed = (c, lane) => !c.exit || !!c.exit.conns[lane];
   function decide(c, left) {
     const lanes = c.path.way.lanes, lane = c.path.lane; c.think = 0.35 + rand() * 0.3;
+    if (lane === lanes.length - 1 && lane > 0 && c.v > 7 && wallAcross(c, lanes)) c.ease = 5;
     if (c.want >= 0) return;
     if (!allowed(c, lane)) {
       if (left > 320) return;
@@ -387,30 +501,35 @@ export function createFlow(world, rand = Math.random) {
     return bb + bp.cum[i] + dx * tx + dz * tz;
   }
   function watch(c, dt) {
-    let blocked = null, where = 0, wide = 0;
-    const reach = 14 + c.v * 1.6 + (c.v * c.v) / 7;
-    for (const o of blocks) {
+    let blocked = null, where = 0, last = null, end = 0;
+    const reach = 14 + c.v * 1.6 + (c.v * c.v) / 7; spanN = 0;
+    for (let k = 0; k < blocks.length; k++) {
+      const o = blocks[k];
       if (o === c) continue;
       const dx = o.x - c.x, dz = o.z - c.z;
       if (Math.abs(dx) + Math.abs(dz) > reach * 1.5 + 12 || -dx * Math.sin(c.h) - dz * Math.cos(c.h) < -c.l / 2 - o.l) { if (o === c.past) { c.past = null; c.dodge = 0; } continue; }
       const d = ahead(c, o, reach);
       if (d <= 0) continue;
-      const need = c.w / 2 + halfW + 0.25, now = aside - (c.past ? c.dodge : c.off), soon = now + clamp(sideV * 0.6, -4, 4);
+      const need = c.w / 2 + halfW + 0.25; if ((parked(o) || o.v < 0.3) && d < 24) { span(aside - need - 0.3, aside + need + 0.3); if (d > end && Math.abs(aside) < need + 0.3) { end = d; last = o; } }
+      const now = aside - (c.past ? c.dodge : c.off), soon = now + clamp(sideV * 0.6, -4, 4);
       if (Math.min(now, soon) > need || Math.max(now, soon) < -need) continue;
       const gap = d - c.l / 2 - halfL, standing = Math.abs(alongV) < 0.5 && Math.abs(sideV) < 0.5;
       follow(c, gap - (standing ? 2.5 : 0.8), alongV);
       if (gap < c.gap) { c.gap = gap; c.lead = Math.max(0, alongV); }
-      if (standing && gap < 9 && (!blocked || gap < where)) { blocked = o; where = gap; wide = aside; c.need = need + 0.3; }
+      if (standing && gap < 9 && (!blocked || gap < where)) { blocked = o; where = gap; }
     }
     c.block = blocked;
     if (!blocked) c.stuck = 0; else if (c.v < 0.8) c.stuck += dt;
-    if (blocked && c.stuck > 4 && !c.past && !c.was && (c.path.turn || c.path.way.lanes.length === 1 || c.stuck > 12)) {
+    if (blocked && c.stuck > 1.5 && c.was && !c.past) { // stopped halfway between two lanes: the new lane is free, so go on
+      let ok = true; for (let n = 0; n < spanN; n++) if (spans[n].from < -0.3 && spans[n].to > 0.3) ok = false;
+      if (ok) { c.past = blocked; c.dodge = 0; c.stuck = 0; blocks.push(c); }
+    }
+    if (blocked && c.stuck > (c.past ? 6 : 4) && !c.was && (c.path.turn || c.path.way.lanes.length === 1 || c.stuck > 12)) {
       // Go round it, on the other side of the road when nobody comes
-      const p = c.path, e = p.turn ? null : p.way.edge, right = wide + c.need, left = wide - c.need, most = e ? e.half - Math.abs(p.o) - c.w / 2 + 0.3 : 3.5, over = e ? (e.oneway || e.median ? p.lane * 3.5 + 0.8 : 2 * p.o + 0.4) : 3.5;
-      const canRight = right < most, canLeft = left > -over;
-      let to = canRight && (!canLeft || right < -left) ? right : canLeft ? left : 0;
+      const p = c.path, e = p.turn ? null : p.way.edge, most = e ? e.half - Math.abs(p.o) - c.w / 2 + 0.3 : 6, over = e ? (e.oneway || e.median ? p.lane * 3.5 + 0.8 : 2 * p.o + 0.4) : 6;
+      let to = freeSide(over, most);
       if (to < -1.2 && e && !e.oneway && !e.median) for (const q of flow.cars) if (!q.loose && q.path.way?.edge === e && q.path.way !== p.way && far2(q.x - c.x, q.z - c.z) < 55 && (q.x - c.x) * Math.sin(c.h) + (q.z - c.z) * Math.cos(c.h) < 4) { to = 0; break; }
-      if (to) { c.past = blocked; c.dodge = to; c.stuck = 0; blocks.push(c); }
+      if (to) { if (!c.past) blocks.push(c); c.past = last ?? blocked; c.dodge = to; c.stuck = 0; }
     }
   }
 
@@ -435,7 +554,7 @@ export function createFlow(world, rand = Math.random) {
     }
     if (!q || (!c.booked && left > 60)) return;
     const here = p.turn ? c.d : -left, bold = c.still > 8; // cars that hold each other up: after a while one goes
-    for (const o of q.joint.book) {
+    for (let n_ = 0, l_ = q.joint.book; n_ < l_.length; n_++) { const o = l_[n_];
       const f = o === c ? null : q.rel[o.booked.idx];
       if (!f) continue;
       const there = spotIn(o, o.booked);
@@ -485,17 +604,18 @@ export function createFlow(world, rand = Math.random) {
     // Out of sight cars go
     let kept = 0;
     for (let i = 0; i < cars.length; i++) {
-      const c = cars[i], far = far2(c.x - p.x, c.z - p.z), gone = hidden(c.x, c.z, far);
-      if (c.dead || far > REACH + 60 || (gone && far > 300 && back(c.x, c.z)) || (c.loose > 5 && gone) || (gone && c.still > 40)) c.dead = true;
+      const c = cars[i], far = far2(c.x - p.x, c.z - p.z), gone = c.still > 40 || c.loose > 10 ? hidden(c.x, c.z, far, c.y) : far > 300;
+      if (c.dead || far > REACH + 60 || (gone && far > 300 && back(c.x, c.z)) || (c.loose > 10 && (gone || (far > 60 && back(c.x, c.z)))) || (gone && c.still > 40)) c.dead = true;
       else cars[kept++] = c;
     }
     while (cars.length > kept) cars.pop();
-    if ((look -= dt) <= 0) { look = 0.5; survey(); }
+    if ((look -= dt) <= 0) { look = 1.2; survey(); }
 
-    for (const q of live) { empty(q.cars); q.live = false; } empty(live);
-    for (const j of busy) { empty(j.book); j.live = false; } empty(busy);
+    for (let n_ = 0, l_ = live; n_ < l_.length; n_++) { const q = l_[n_]; empty(q.cars); q.live = false; } empty(live);
+    for (let n_ = 0, l_ = busy; n_ < l_.length; n_++) { const j = l_[n_]; empty(j.book); j.live = false; } empty(busy);
     you.x = p.x; you.y = p.y; you.z = p.z; you.h = p.h; you.vx = p.vx; you.vz = p.vz; you.l = p.car?.length ?? 4.6; while (blocks.length > 1) blocks.pop();
-    for (const c of cars) {
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
       if (c.loose) { slide(c, dt); blocks.push(c); continue; }
       if (c.past) blocks.push(c);
       if (c.booked) reserve(c, c.booked);
@@ -507,6 +627,7 @@ export function createFlow(world, rand = Math.random) {
         if (c.turn) c.v0 = Math.min(c.v0, Math.sqrt((c.turn.cap[0] * c.pace) ** 2 + 2 * 1.8 * left));
         else if (c.exit && left < 130) c.v0 = Math.min(c.v0, Math.max(4, left * 0.14)); // still in the wrong lane
       }
+      if (c.ease > 0) { c.ease -= dt; c.v0 *= 0.8; }
       if (c.past) c.v0 = Math.min(c.v0, 5);
       c.a = c.v < c.v0 ? c.pull * (1 - (c.v / c.v0) ** 4) : -Math.min(4, (c.v - c.v0) * 2.5);
     }
@@ -529,9 +650,9 @@ export function createFlow(world, rand = Math.random) {
         else { ask = false; stopAt(c, room); if (room < 4 && c.v < 1 && light(q.way) === 'green') c.wait += dt; }
       }
     }
-    for (const c of cars) if (!c.loose) watch(c, dt);
-    for (const c of cars) {
-      if (c.loose) continue;
+    for (let i = 0; i < cars.length; i++) { const c = cars[i]; if (c.loose) continue; watch(c, dt); if (c.want >= 0 && c.stuck > 3 && !c.path.turn) letIn(c, c.path.way.lanes[c.want]); }
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i]; if (c.loose) continue;
       const w = c.path.way;
       if (w && w.lanes.length > 1 && !c.was && !(c.booked && c.booked.from === c.path)) {
         const left = c.path.len - c.d;
