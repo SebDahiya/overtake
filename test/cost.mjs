@@ -6,6 +6,7 @@
 // Every part is switched on and off six times in turn and timed by the graphics card itself. "saves" is the middle
 // result in milliseconds and "between" leaves out the best and the worst pair. If that range crosses 0, it is noise.
 import { createServer } from 'node:http';
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,18 @@ const server = createServer(async (q, a) => {
   try { const f = join(root, path === '/' ? 'index.html' : path), b = await readFile(f); a.setHeader('content-type', kinds[extname(f)] || 'text/plain'); a.end(b); } catch { a.statusCode = 404; a.end(); }
 }).listen(0);
 const browser = await launch(), bad = [];
+// Before our own page draws anything: what do other programs take from the graphics cards, in percent? A constant load looks steady, so times alone cannot show it.
+function others() {
+  if (process.platform !== 'win32') return null;
+  try {
+    const ask = "$n = @{}; (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -SampleInterval 1 -MaxSamples 3 -ErrorAction SilentlyContinue).CounterSamples | ForEach-Object { if ($_.InstanceName -match 'pid_(\\d+)_') { $n[$matches[1]] += $_.CookedValue / 3 } }; foreach ($k in $n.Keys) { if ($n[$k] -gt 3) { '{0} {1}' -f [math]::Round($n[$k]), (Get-Process -Id $k -ErrorAction SilentlyContinue).ProcessName } }; exit 0";
+    return execFileSync('powershell', ['-NoProfile', '-Command', ask], { encoding: 'utf8', timeout: 30000 }).trim().split(/\r?\n/).filter(Boolean).map((l) => ({ percent: parseInt(l), name: l.replace(/^\S+ /, '') }));
+  } catch { return null; }
+}
 try {
+  const busy = others(), taken = (busy ?? []).reduce((n, o) => n + o.percent, 0);
+  console.log({ otherPrograms: busy ?? 'could not be checked' });
+  if (taken > 20 && !process.env.FORCE) { process.exitCode = 1; throw new Error(`Other programs use ${taken}% of the graphics card, so the times would be wrong. Close them and try again.`); }
   const page = await (await browser.newContext({ viewport: { width: 1536, height: 730 }, deviceScaleFactor: 1.25 })).newPage();
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && bad.push(m.text().slice(0, 300)));
   page.on('pageerror', (e) => bad.push(String(e)));
