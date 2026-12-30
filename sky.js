@@ -281,6 +281,7 @@ export function createSky(renderer, scene) {
       if (now) { light.rainfall.value = light.wetness.value = target; apply(); paintAll(); bake(); }
     },
     update(dt, camera) {
+      stars.visible = sky.time.night > 0.3 && uniforms.skyRain.value < 0.6; // no stars through rain clouds
       const r = light.rainfall, w = light.wetness, near = (v, to, by) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
       r.value = near(r.value, target, dt / 6); w.value = near(w.value, target, dt / (w.value < target ? 14 : 45));
       if (r.value !== applied) apply();
