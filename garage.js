@@ -70,8 +70,8 @@ export function createHall(renderer) {
     turn(d) { angle += d; spin = d * 40; },
     draw(dt, spec, still) {
       spin *= Math.exp(-4 * dt); angle += (spin + (still ? 0 : 0.05)) * dt; if (Math.abs(spin) < 0.001) spin = 0;
-      const wide = innerWidth / innerHeight; zoom = wide < 1 ? 2.1 : wide < 1.5 ? 1.2 : 1; const r = (9.4 + (spec.length - 4.6) * 1.5) * zoom, up = 1.45 + (spec.tall - 1.3) * 0.5;
-      camera.fov = 30; const aside = wide < 1 ? 0 : -0.45; camera.position.set(aside, up, r); camera.lookAt(aside, wide < 1 ? 1.1 : 0.62 + (spec.tall - 1.3) * 0.35, 0);
+      const wide = innerWidth / innerHeight; zoom = wide < 1 ? 2.1 : wide < 1.5 ? 1.2 : 1; const r = (7.7 + (spec.length - 4.6) * 1.5) * zoom, up = 1.45 + (spec.tall - 1.3) * 0.5;
+      camera.fov = 30; const aside = wide < 1 ? 0 : -0.35; camera.position.set(aside, up, r); camera.lookAt(aside, wide < 1 ? 1.1 : 0.62 + (spec.tall - 1.3) * 0.35, 0);
       renderer.getDrawingBufferSize(size); show(size.x, size.y, null);
     },
     // A picture of the car for the tiles, as an ordinary canvas

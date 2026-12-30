@@ -130,4 +130,4 @@ body.seat #cluster { scale: .62; transform-origin: bottom center; } #cluster { w
 #menu header { grid-row: 1; } #results { grid-row: 2; } #tiles { grid-row: 3; } #menu footer { grid-row: 4; }
 .tile.big::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(170deg, rgb(16 26 43 / .85), rgb(16 26 43 / 0) 52%); } .tile.big > strong, .tile.big > span { z-index: 2; }
 .tile:not(.big) span { max-width: 92%; } .tile svg { width: 42%; max-height: 42%; }
-#options img { object-fit: cover; }
+#options img { object-fit: contain; inset: 2px 0 24px; height: calc(100% - 26px); }

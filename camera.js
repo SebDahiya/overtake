@@ -70,9 +70,9 @@ export function createCamera({ camera, world, settings = {}, calm = false, seat 
 
   /* ---------- The start screen: a slow walk round the car ---------- */
   function show(sim) {
-    const tall = camera.aspect < 0.8, a = sim.h + 0.62 + (calm === true || calm?.matches ? 0 : Math.sin(time * 0.12) * 0.55), r = (tall ? 11 : 5.6) + (sim.car.length - 4.6) + Math.max(0, sim.car.tall - 1.3) * 1.6, off = camera.aspect > 1.2 ? 1.7 : 0;
-    eye.set(sim.x - Math.sin(a) * r, 0, sim.z - Math.cos(a) * r); eye.y = Math.max(world.ground(eye.x, eye.z, sim.y + 1) + 0.5, sim.y + 1.25);
-    aim.set(sim.x + Math.cos(a) * off, sim.y + (tall ? -3.1 : 0.7), sim.z - Math.sin(a) * off);
+    const tall = camera.aspect < 0.8, a = sim.h + 0.42 + (calm === true || calm?.matches ? 0 : Math.sin(time * 0.12) * 0.3), r = (tall ? 11 : 3.3) + (sim.car.length - 4.6) + Math.max(0, sim.car.tall - 1.3) * 1.6, off = camera.aspect > 1.2 ? 0.15 : 0; // close, so that the car stands large behind the tiles
+    eye.set(sim.x - Math.sin(a) * r, 0, sim.z - Math.cos(a) * r); eye.y = Math.max(world.ground(eye.x, eye.z, sim.y + 1) + 0.5, sim.y + (tall ? 1.25 : 1.05));
+    aim.set(sim.x + Math.cos(a) * off, sim.y + (tall ? -3.1 : 0.56), sim.z - Math.sin(a) * off);
     camera.position.copy(eye); camera.up.set(0, 1, 0); camera.lookAt(aim);
   }
 
