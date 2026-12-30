@@ -24,7 +24,7 @@ export function nextBox(boxes, from, way) {
 export const star = (values, cx, cy, r) => values.map((v, i) => { const a = (i / values.length) * Math.PI * 2 - Math.PI / 2; return `${(cx + Math.cos(a) * r * v).toFixed(1)},${(cy + Math.sin(a) * r * v).toFixed(1)}`; }).join(' ');
 
 // on: what main.js does for { drive, resume, mode, traffic, garage, leave, part, option, select }. lists: { settings, time, controls, credits } each gives { title, rows }.
-export function createUI({ on, lists, device = () => 'keyboard' }) {
+export function createUI({ on, lists, device = () => 'keyboard', sound = null }) {
   const page = document.body, last = {};
   let screen = 'menu', open = null, chosen = null;
   const write = (id, v) => { if (last[id] !== v) $(id).textContent = last[id] = v; };
@@ -33,7 +33,7 @@ export function createUI({ on, lists, device = () => 'keyboard' }) {
   const here = () => $({ menu: 'menu', panel: 'panel', garage: 'garage' }[screen]);
   const targets = () => { const at = here(); return at ? all('.tile, .row, .plain, #partTiles button, #select, #options button', at).filter((o) => !o.disabled && o.offsetParent) : []; };
   function mark(o, focus = true) {
-    if (chosen !== o) { chosen?.classList.remove('on'); chosen = o; o?.classList.add('on'); }
+    if (chosen !== o) { if (chosen && o) sound?.tick(); chosen?.classList.remove('on'); chosen = o; o?.classList.add('on'); }
     if (o && focus) { o.focus({ preventScroll: true }); o.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   }
   document.addEventListener('focusin', (e) => { const o = e.target.closest?.('.tile, .row, .plain, #partTiles button, #select, #options button'); if (o) mark(o, false); });
@@ -48,7 +48,7 @@ export function createUI({ on, lists, device = () => 'keyboard' }) {
   }
 
   /* ---------- Lists ---------- */
-  const turn = (el, d) => { el.row.change(d); el.show(); };
+  const turn = (el, d) => { sound?.tick(); el.row.change(d); el.show(); };
   function list(name) {
     open = name; const { title, rows } = lists[name]();
     $('panelTitle').textContent = title;
@@ -95,6 +95,10 @@ export function createUI({ on, lists, device = () => 'keyboard' }) {
     const way = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
     if (way) { e.preventDefault(); move(way); }
   });
+
+  // Browsers allow sound only after a click or a key
+  for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { if (screen !== 'drive') sound?.wake(); }, { passive: true });
+  document.addEventListener('click', (e) => { if (e.target.closest?.('button')) sound?.choose(); });
 
   /* ---------- Driving display ---------- */
   const LIGHTS = ['abs', 'tc', 'hand', 'lights'];

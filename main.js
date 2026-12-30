@@ -282,7 +282,7 @@ const lists = {
     { head: 'Gamepad' }, key('RT LT', 'Gas and brake'), key('LS', 'Steer'), key('A', 'Handbrake'), key('Y', 'Change the camera'), key('X', 'Back to the road'), key('Start', 'Menu')] }),
   credits: () => ({ title: 'Credits', rows: [{ head: 'Cars' }, ...Object.values(CARS).map((c) => ({ html: `<a href="${c.from}" target="_blank" rel="noopener">${c.name}</a> by ${c.by}, modified, <a href="${c.license[1]}" target="_blank" rel="noopener">${c.license[0]}</a>` })), { head: 'Type' }, { html: 'Saira by Omnibus-Type, SIL Open Font License 1.1' }, { head: '3D engine' }, { html: 'Three.js, MIT License' }] }),
 };
-const ui = createUI({ device: () => input.device, lists, on: {
+const ui = createUI({ device: () => input.device, lists, sound: audio, on: {
   drive: () => { if (current || look.failed) begin(); }, mode: setMode, traffic: setTraffic, garage: () => current && openGarage('menu'), leave: closeGarage,
   part: (id) => { part = id; looking = { ...tunes[look.car] }; wear(current, CARS[look.car], looking); hall.lift(raise); rack(); },
   option: (id) => { if (part === 'car') { look.failed = null; look.want = id; pick(id); rack(); } else { looking = { ...looking, [part]: id }; wear(current, CARS[look.car], looking); hall.lift(raise); rack(); } },
@@ -336,13 +336,13 @@ function advance(dt) {
     else if (e.type === 'back') look.snap = true;
     else if (e.type === 'over') { audio.over(); finish(); }
     else if (e.type === 'garage') openGarage('drive');
-    else if (e.type === 'pump') audio.pickup();
-    else if (e.type === 'filled') { audio.pickup(); pop('The tank is full.', sim.x, sim.y, sim.z); }
+    else if (e.type === 'pump') audio.pump(true);
+    else if (e.type === 'filled') { audio.pump(false, true); pop('The tank is full.', sim.x, sim.y, sim.z); }
   }
   tyres(dt); particles.update(dt, camera);
 }
 function draw(dt) {
-  if (hall.open) { renderer.info.reset(); hall.draw(dt, sim.car, calm.matches); return; }
+  if (hall.open) { if (input.lookX) hall.turn(input.lookX * dt * 1.8); renderer.info.reset(); hall.draw(dt, sim.car, calm.matches); return; }
   sky.uniforms.clock.value = time;
   player.position.set(sim.x, sim.y, sim.z); player.rotation.set(sim.pitch, sim.h, sim.roll);
   body.rotation.set(sim.leanPitch, 0, sim.leanRoll); body.position.y = 0.012 + sim.heave + raise;
@@ -359,8 +359,9 @@ function draw(dt) {
   for (const m of headLamps) m.emissiveIntensity = light.headOn.value * 5;
   const ahead = 34 * Math.min(1, camera.aspect); sky.follow(sim.x - Math.sin(look.h) * ahead, sim.y, sim.z - Math.cos(look.h) * ahead);
   scenery.update(camera, manual || !!look.fresh); look.fresh = false;
-  Object.assign(heard, { note: sim.car.note, rpm: sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: sim.speed, slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
+  Object.assign(heard, { car: sim.car.id, rush: cam.rush, inside: driving() ? (look.view === 3 ? 1 : look.view === 2 ? 0.25 : 0) : 0, rpm: sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: sim.speed, slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
   audio.frame(heard, dt);
+  if (heard.on) { audio.traffic(sim.cars, sim, dt); if (!sim.filling) audio.pump(false); }
   renderer.info.reset();
   const blur = calm.matches || weak || !driving() ? 0 : controls.blur * (look.view >= 2 ? 0.6 : 1);
   post.render(scene, camera, { blur, wet: sim.wet > 0 ? 0.6 : 0, dt, rush: cam.rush, car: driving() ? sim : null, particles });
