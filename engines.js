@@ -25,7 +25,7 @@ const FOUR = { cylinders: 4, layout: 'inline 4', fire: [0, 180, 360, 540], bank:
 export const ENGINES = {
   porsche: { ...FLAT6, fuel: 'petrol', turbo: 2, idle: 750, max: 7500, width: 34, pipe: [3.9, 4.9], echo: 0.46, body: [[210, 1.1, 5], [640, 1.4, 5], [1900, 1.2, 3]], dark: 900, bright: 5200, rasp: 1.7, sides: 0.8, rough: 0.09, breath: 0.35, breathHz: [420, 900], tones: [[3, 0.22], [4.5, 0.06], [6, 0.05]], knock: 0, whistle: 0.018, whistleHz: 7200, blow: 0.12, whine: 0, pop: 0.8 },
   '812comp': { ...V12, fuel: 'petrol', turbo: 0, idle: 950, max: 9500, width: 30, pipe: [2.5, 2.8], echo: 0.4, body: [[430, 1, 3], [1250, 1.2, 6], [3300, 1.1, 6]], dark: 1300, bright: 10500, rasp: 2, sides: 0.93, rough: 0.05, breath: 0.4, breathHz: [600, 1500], tones: [[6, 0.42], [3, 0.12], [12, 0.13]], knock: 0, whistle: 0, blow: 0, whine: 0, pop: 0.7 },
-  '599xx': { ...V12, fuel: 'petrol', turbo: 0, idle: 1200, max: 9300, width: 25, pipe: [1.85, 1.95], echo: 0.5, body: [[330, 1, 3], [950, 1.3, 6], [2500, 1.3, 7]], dark: 1700, bright: 12000, rasp: 3.2, sides: 0.96, rough: 0.09, breath: 0.45, breathHz: [500, 1300], tones: [[6, 0.42], [3, 0.05], [9, 0.09], [12, 0.12]], knock: 0, whistle: 0, blow: 0, whine: 0.018, whineOrder: 9.7, pop: 1.2 },
+  '599xx': { ...V12, fuel: 'petrol', turbo: 0, idle: 1200, max: 9300, width: 25, pipe: [1.3, 1.45], echo: 0.5, body: [[480, 1, 3], [950, 1.3, 6], [2500, 1.3, 7]], dark: 1700, bright: 12000, rasp: 3.2, sides: 0.96, rough: 0.09, breath: 0.45, breathHz: [500, 1300], tones: [[6, 0.42], [3, 0.05], [9, 0.09], [12, 0.12]], knock: 0, whistle: 0, blow: 0, whine: 0.018, whineOrder: 9.7, pop: 1.2 },
   purosangue: { ...V12, fuel: 'petrol', turbo: 0, idle: 800, max: 8250, width: 38, pipe: [3.4, 3.7], echo: 0.36, body: [[250, 1, 4], [820, 1.2, 5], [2100, 1.1, 2]], dark: 850, bright: 6800, rasp: 1.4, sides: 0.95, rough: 0.04, breath: 0.4, breathHz: [420, 1150], tones: [[6, 0.45], [3, 0.13], [12, 0.06]], knock: 0, whistle: 0, blow: 0, whine: 0, pop: 0.45 },
   sf26: { ...V6, fuel: 'petrol', turbo: 1, idle: 4000, max: 13000, width: 42, pipe: [2.1, 2.1], echo: 0.42, body: [[380, 1, 4], [1050, 1.3, 5], [2700, 1.2, 4]], dark: 2000, bright: 9000, rasp: 2.6, sides: 1, rough: 0.05, breath: 0.2, breathHz: [500, 1100], tones: [[3, 0.55], [1.5, 0.04], [6, 0.12]], knock: 0, whistle: 0.035, whistleHz: 9500, blow: 0.16, whine: 0.05, whineOrder: 13.3, pop: 1 },
   fortuner: { ...FOUR, fuel: 'diesel', turbo: 1, idle: 750, max: 4600, width: 46, pipe: [7.6, 7.6], echo: 0.36, body: [[95, 1, 6], [290, 1.2, 4], [1300, 1.4, 2]], dark: 600, bright: 2100, rasp: 1.3, sides: 1, rough: 0.1, breath: 0.2, breathHz: [220, 420], tones: [[2, 0.24], [4, 0.08]], knock: 0.75, knockHz: [1150, 2300], whistle: 0.022, whistleHz: 5200, blow: 0.06, whine: 0, pop: 0 },
@@ -35,7 +35,7 @@ export const ENGINES = {
 const TRIM = {
   'porsche': [[0.300, 0.220, 0.182, 0.193, 0.210, 0.212, 0.195, 0.196, 0.183], [1.163, 0.531, 0.342, 0.358, 0.331, 0.285, 0.272, 0.297, 0.269]],
   '812comp': [[0.196, 0.153, 0.187, 0.176, 0.148, 0.154, 0.166, 0.133, 0.114], [0.784, 0.448, 0.456, 0.343, 0.309, 0.343, 0.307, 0.226, 0.192]],
-  '599xx': [[0.149, 0.124, 0.123, 0.166, 0.149, 0.142, 0.113, 0.094, 0.099], [0.516, 0.292, 0.283, 0.309, 0.216, 0.222, 0.172, 0.173, 0.166]],
+  '599xx': [[0.172, 0.147, 0.125, 0.117, 0.143, 0.157, 0.126, 0.109, 0.086], [0.612, 0.392, 0.260, 0.255, 0.290, 0.228, 0.166, 0.148, 0.121]],
   'purosangue': [[0.223, 0.166, 0.185, 0.180, 0.179, 0.219, 0.162, 0.138, 0.136], [0.981, 0.556, 0.456, 0.397, 0.438, 0.397, 0.285, 0.246, 0.192]],
   'sf26': [[0.113, 0.124, 0.144, 0.155, 0.152, 0.141, 0.138, 0.134, 0.119], [0.312, 0.272, 0.266, 0.239, 0.205, 0.183, 0.180, 0.169, 0.148]],
   'fortuner': [[0.179, 0.156, 0.160, 0.122, 0.119, 0.129, 0.151, 0.161, 0.159], [0.598, 0.360, 0.246, 0.177, 0.174, 0.198, 0.227, 0.231, 0.212]],
@@ -82,7 +82,7 @@ export class EngineCore {
     this.slow = new Float64Array(2); this.fast = new Float64Array(2); this.back = new Float64Array(2); // the two banks
     this.rpm1 = this.rpm = 0; this.load1 = this.load = 0; this.phase = 0; this.next = 0; this.turns = new Float64Array(5); this.steps = new Float64Array(5); this.amps = new Float64Array(5);
     this.spool = 0; this.blow = 0; this.lift = 0; this.pulled = 0; this.clock = 0; this.crack = 0; this.kick = 0; this.hiss = 0;
-    this.gain = 0; this.fade = 0; this.dcL = this.dcR = this.inL = this.inR = 0; this.want = null; this.fresh = true;
+    this.gain = 0; this.fade = 0; this.dcL = this.dcR = this.inL = this.inR = 0; this.want = null; this.fresh = true; this.awake = true; this.sing = 0;
     this.use(id);
   }
   dice() { let s = this.seed; s ^= s << 13; s ^= s >>> 17; s ^= s << 5; this.seed = s; return s / 2147483648; } // -1 to 1
@@ -101,6 +101,10 @@ export class EngineCore {
     while (count > 0) { const n = Math.min(BLOCK, count); this.block(L, R, from, n, rpm, load, cut); from += n; count -= n; }
   }
   block(L, R, from, count, rpm, load, cut) {
+    if (this.fade < 0.001 && (this.want || !this.awake)) { // silent: the moment to change cars, and no work while paused
+      if (this.want) { this.use(this.want); this.want = null; }
+      this.fresh = true; this.fade = this.gain = this.inL = this.inR = 0; for (let i = 0; i < count; i++) L[from + i] = R[from + i] = 0; return;
+    }
     const e = this.e, sr = this.sr, dt = count / sr, was = this.fresh ? rpm : this.rpm;
     if (this.fresh) { this.rpm1 = this.rpm = rpm; this.load1 = this.load = load; this.fresh = false; }
     // Two lags in a row turn the 60 steps a second of the game into a smooth line
@@ -123,9 +127,8 @@ export class EngineCore {
     const whine = e.whine * (0.25 + 0.75 * n) * (0.45 + 0.55 * pull), whistle = e.whistle * this.spool ** 2, whistleStep = (TAU * (e.whistleHz ?? 0) * (0.35 + 0.65 * this.spool)) / sr;
     const blowing = e.blow * this.blow * (0.75 + 0.25 * Math.sin(this.clock * 170));
     // Loudness, and the short silence in which the car is changed
-    if (this.want && this.fade < 0.001) { this.use(this.want); this.want = null; this.rpm = 0; for (let i = 0; i < count; i++) L[from + i] = R[from + i] = 0; return; }
-    const fade = this.fade + clamp((this.want ? 0 : 1) - this.fade, -dt / 0.03, dt / 0.04), t = Math.min(7.999, n * 8), t0 = t | 0, on = e.trim[t0] + (e.trim[t0 + 1] - e.trim[t0]) * (t - t0), off = e.rest[t0] + (e.rest[t0 + 1] - e.rest[t0]) * (t - t0), target = off * (on / off) ** open * fade;
-    this.fade = fade; const swell = (target - this.gain) / count; let gain = this.gain;
+    const fade = this.fade + clamp((this.want || !this.awake ? 0 : 1) - this.fade, -dt / 0.03, dt / 0.04), t = Math.min(7.999, n * 8), t0 = t | 0, on = e.trim[t0] + (e.trim[t0 + 1] - e.trim[t0]) * (t - t0), off = e.rest[t0] + (e.rest[t0 + 1] - e.rest[t0]) * (t - t0), target = off * (on / off) ** open * fade;
+    this.fade = fade; const tame = Math.min(1, 0.17 / Math.max(0.01, this.gain)), swell = (target - this.gain) / count; let gain = this.gain;
     const p0 = this.pipe[0], p1 = this.pipe[1], [b0, b1, b2] = this.body, { slow, fast, back, clack, top, turns } = this, twin = e.bank[1] === 1, sides = e.sides;
     for (let i = 0; i < count; i++) {
       const inc = step + grow * i; this.phase += inc;
@@ -134,7 +137,7 @@ export class EngineCore {
         const late = this.phase - e.fire[this.next] / 720; if (late < 0) break;
         const s = late / inc, b = e.bank[this.next], own = 1 + e.rough * (((this.next * 7 + 3) % 5) / 2 - 1); // each cylinder is a little different
         let a = power * own * (1 + jitter * this.dice()) * gate;
-        if (popped > 0 && Math.abs(this.dice()) < popped * this.lift) { const hit = 0.7 + 1.1 * Math.abs(this.dice()); a += hit; this.crack = Math.max(this.crack, hit); }
+        if (popped > 0 && Math.abs(this.dice()) < popped * this.lift) { const hit = (0.6 + 0.9 * Math.abs(this.dice())) * tame; a += hit; this.crack = Math.max(this.crack, hit); }
         slow[b] += a * peak * Math.exp(-s * rs); fast[b] += a * peak * Math.exp(-s * rf);
         if (e.knock) this.kick += knock * (0.55 + 0.45 * Math.abs(this.dice()));
         this.next++;
@@ -157,7 +160,7 @@ export class EngineCore {
       l = b2.left(b1.left(b0.left(l + mid))); r = b2.right(b1.right(b0.right(r + mid)));
       if (e.knock) { const hit = this.kick * white * 1.7; this.kick *= 0.972; const c = clack[0].run(hit) + 0.6 * clack[1].run(hit); l += c; r += c * 0.85; }
       if (whine > 0) { turns[3 + (tones > 3 ? 1 : 0)] += e.whineOrder * 2 * TAU * inc; const a = turns[3 + (tones > 3 ? 1 : 0)]; const w = (Math.sin(a) + 0.4 * Math.sin(a * 1.5 + 1)) * whine; l += w; r += w; }
-      if (e.turbo) { this.sing = ((this.sing ?? 0) + whistleStep * (1 + 0.02 * this.hiss)) % TAU; const w = Math.sin(this.sing) * whistle + this.air.run(white) * blowing * 3; l += w; r += w * 0.8; }
+      if (e.turbo) { this.sing = (this.sing + whistleStep * (1 + 0.02 * this.hiss)) % TAU; const w = Math.sin(this.sing) * whistle + this.air.run(white) * blowing * 3; l += w; r += w * 0.8; }
       gain += swell;
       // Nothing below 25 Hz leaves
       const x = l * gain, y = r * gain; this.inL += (x - this.inL) * 0.0033; this.inR += (y - this.inR) * 0.0033;
@@ -217,7 +220,7 @@ if (globalThis.registerProcessor) {
   registerProcessor('overtake-engine', class extends AudioWorkletProcessor {
     static get parameterDescriptors() { return ['rpm', 'load', 'cut', 'on'].map(slot); }
     constructor(o) { super(); this.core = new EngineCore(sampleRate, o.processorOptions?.id); this.port.onmessage = (m) => this.core.car(m.data); }
-    process(_, [out], p) { if (p.on[0]) this.core.render(out[0], out[1], 0, out[0].length, p.rpm[0], p.load[0], p.cut[0] > 0.5); return true; }
+    process(_, [out], p) { this.core.awake = p.on[0] > 0; this.core.render(out[0], out[1], 0, out[0].length, p.rpm[0], p.load[0], p.cut[0] > 0.5); return true; }
   });
   registerProcessor('overtake-traffic', class extends AudioWorkletProcessor {
     static get parameterDescriptors() { const all = []; for (let s = 0; s < SEATS; s++) for (const n of TRAFFIC_PARAMS) all.push(slot(n + s)); return all; }
