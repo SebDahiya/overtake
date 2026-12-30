@@ -411,7 +411,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
   const heightMap = new THREE.DataTexture(new Uint16Array(N * N * 4), N, N, THREE.RGBAFormat, THREE.HalfFloatType), hf = THREE.DataUtils.toHalfFloat;
   for (let k = 0; k < N * N; k++) { heightMap.image.data[k * 4] = hf(height[k]); heightMap.image.data[k * 4 + 1] = hf(away[k]); heightMap.image.data[k * 4 + 2] = hf(bare[k]); heightMap.image.data[k * 4 + 3] = hf(1); }
   // No grass on the floors of petrol stations and at home
-  for (const p of [...world.stations, world.home]) { const c = Math.cos(p.turn), q = Math.sin(p.turn), far = Math.hypot(p.hw, p.hd) + CELL, i0 = Math.floor((p.x - far + HALF) / CELL), j0 = Math.floor((p.z - far + HALF) / CELL), n = Math.ceil((2 * far) / CELL) + 1;
+  for (const p of [...world.stations, world.home, ...(world.views ?? [])]) { const c = Math.cos(p.turn), q = Math.sin(p.turn), far = Math.hypot(p.hw, p.hd) + CELL, i0 = Math.floor((p.x - far + HALF) / CELL), j0 = Math.floor((p.z - far + HALF) / CELL), n = Math.ceil((2 * far) / CELL) + 1;
     for (let j = j0; j <= j0 + n; j++) for (let i = i0; i <= i0 + n; i++) { const dx = i * CELL - HALF - p.x, dz = j * CELL - HALF - p.z; if (Math.abs(dx * c - dz * q) < p.hw + 4 && Math.abs(dx * q + dz * c) < p.hd + 4) heightMap.image.data[(j * N + i) * 4 + 2] = hf(1); } }
   heightMap.minFilter = heightMap.magFilter = THREE.LinearFilter; heightMap.needsUpdate = true;
   const tint = new Uint8Array(N * N * 4);

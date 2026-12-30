@@ -44,3 +44,7 @@ Real driving downtown on automatic quality in a 1000x562 window: 63 frames a sec
 - 04:00 two fresh reviewers: nine bugs proven, eight fixed. Eighteen faults in pictures, the worst ones fixed.
 - 04:33 merged: cheaper frame, car parks, gardens, quays, signs to petrol stations, new inside view, denser traffic.
 - 04:40 first live stage.
+- 05:08 merged: streets lit by lamps, shops and neon, lobbies with depth, thin smoke. Rain at night costs about 1 ms less.
+- 05:12 merged: pier, big wheel, hotel rows, viewpoints, fields, cliffs, sports grounds, foot bridges.
+- 05:13 one measuring run ended with a crashed page while the computer had little free memory. Two more runs and 98 jumps over the map showed no crash and no growing memory.
+- The test for the time to build the world now takes the better of two builds, with the same limit of 1.5 s, because the test files run at the same time.
