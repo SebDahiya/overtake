@@ -10,9 +10,10 @@
 //   grid: windows drawn by the shader. x counts bays along the walls, y counts floors, z and w describe the window (see paneOf).
 //   lamp: only in trafficLight(): 1 red, 2 yellow, 3 green, 0 everything else. Elsewhere 4 marks lamps that are
 //         on by day too, and 5 walls and floors that lie in the light of lamps: grid.x is how bright at night, grid.y by day (glow at night, where grid holds a pattern).
+//         6 marks neon: grid.x is its place in the rhythm, grid.y 0 steady, 1 flickers in some houses, 2 swells slowly.
 import * as THREE from './vendor/three.min.js';
 import { SURFACE as S } from './textures.js';
-import { addLight } from './light.js';
+import { addLight, light, CITY_LOW, CITY_TALL } from './light.js';
 import { FOUNDATION } from './world.js';
 import { FUEL_STEPS, fuelLabel } from './places.js';
 export const FLOOR = 3.2; // height of one floor above the ground floor
@@ -145,7 +146,7 @@ if ( vPane.x != 0.0 ) {
     cityPane = vPane.x < 0.0 ? 1.0 : mix( cover.x * cover.y, size.x * size.y, tiny );
     if ( cityPane > 0.0 ) { // the wall between the windows is done here
     int k = int( kindOf ); bool living = k == 0 || k == 6, shop = k == 5 || k == 7, wall = k > 1 && k < 5;
-    float own = vPane.z * 97.0, r1 = cityHash( cell, own ), r2 = cityHash( cell, own + 31.0 ), r3 = cityHash( cell, own + 57.0 ), storey = cityHash( vec2( cell.y, floor( cell.x * 0.01 ) ), own + 83.0 );
+    float own = vPane.z * 97.0, r1 = cityHash( cell, own ), r2 = cityHash( cell, own + 31.0 ), r3 = cityHash( cell, own + 57.0 ), storey = cityHash( vec2( cell.y, floor( cell.x * 0.01 ) ), own + 83.0 ), suite = cityHash( vec2( floor( cell.x * 0.5 ), 7.0 ), own );
     vec3 seen = normalize( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz ), wn = normalize( ( vec4( vNormal, 0.0 ) * viewMatrix ).xyz ), side = normalize( vec3( wn.z, 0.0001, - wn.x ) );
     vec3 pane = mix( GLOW[ k ], GHIGH[ k ], mix( wall ? 0.35 + 0.4 * at.y : smoothstep( 0.1, 1.0, at.y ), 0.55, tiny ) ) * ( wall ? 0.9 + 0.2 * r1 : 0.82 + 0.36 * r1 );
     // A room behind the glass: the view goes on until it meets the back wall, a side wall, the floor or the ceiling
@@ -158,14 +159,25 @@ if ( vPane.x != 0.0 ) {
       if ( k == 5 ) { // shelves with goods, now and then a poster between them
           vec2 g = vec2( cell.x + p.x, p.y ) * vec2( 9.0, 6.5 ), c = floor( g ), f = fract( g ); float h = cityHash( c, own ), shelf = floor( c.x / 6.0 ); vec3 goods = 0.5 + 0.4 * sin( cityHash( vec2( shelf, c.y ), own ) * 9.0 + h * 1.6 + vec3( 0.0, 0.7, 1.7 ) );
           room = p.y > 0.72 || fract( g.x / 6.0 ) < 0.06 ? vec3( 0.8, 0.74, 0.64 ) : f.y < 0.12 ? vec3( 0.7, 0.62, 0.5 ) : f.y < 0.42 + 0.45 * h && f.x > 0.08 ? goods : vec3( 0.36, 0.32, 0.27 );
-        } else if ( k == 7 ) { float x = fract( ( cell.x + p.x ) * 0.5 ); room = mix( vec3( 0.72, 0.6, 0.46 ), vec3( 0.5, 0.4, 0.3 ), step( 0.5, fract( x * 12.0 ) ) * 0.3 ); if ( p.y < 0.36 && x > 0.3 && x < 0.62 ) room = vec3( 0.3, 0.2, 0.13 ); if ( abs( x - 0.46 ) < 0.09 && abs( p.y - 0.62 ) < 0.09 ) room = vec3( 1.3, 1.1, 0.8 ); }
+        } else if ( k == 7 ) { // the back wall of a lobby: wood, stone or paint, washed by lamps from above, a picture or a lit panel
+          float x = fract( ( cell.x + p.x ) * 0.5 ); room = suite < 0.35 ? vec3( 0.42, 0.29, 0.18 ) * ( 0.8 + 0.2 * step( 0.12, fract( x * 14.0 ) ) ) : suite < 0.65 ? vec3( 0.34, 0.4, 0.42 ) : vec3( 0.58, 0.52, 0.44 );
+          float cone = abs( fract( x * 4.0 ) - 0.5 ) * 2.0; room *= 0.3 + 1.1 * p.y * p.y * ( 1.15 - 0.6 * cone );
+          if ( abs( x - 0.5 ) < 0.13 && abs( p.y - 0.56 ) < 0.13 ) room = suite > 0.5 ? vec3( 1.15, 1.0, 0.78 ) : 0.3 + 0.22 * sin( suite * 40.0 + p.x * 5.0 + vec3( 0.0, 1.3, 2.4 ) );
+        }
       else if ( p.y < 0.3 && abs( p.x - 0.35 - 0.3 * r2 ) < 0.28 ) room *= 0.35; // a sofa or a desk
       else if ( abs( p.x - 0.3 - 0.4 * r3 ) < 0.1 && abs( p.y - 0.55 ) < 0.12 ) room = 0.35 + 0.18 * sin( r1 * 30.0 + vec3( 0.0, 1.0, 2.2 ) );
     }
-    room = mix( room, vec3( 0.66, 0.58, 0.48 ), 1.0 - near_ ); }
+    if ( k == 7 ) { // what stands between the glass and the back wall is dark against the light: a desk or sofas, plants, now and then a person
+      vec2 f = q + ray.xy * 0.42; float x = fract( ( cell.x + f.x ) * 0.5 ), seat = suite < 0.5 ? step( abs( x - 0.55 ), 0.2 ) * step( f.y, 0.27 ) : step( abs( abs( x - 0.5 ) - 0.2 ), 0.13 ) * step( f.y, abs( abs( x - 0.5 ) - 0.2 ) > 0.1 ? 0.19 : 0.13 );
+      vec2 leaf = ( f - vec2( 0.0, 0.33 ) ) * vec2( 1.0, 0.75 ) ; leaf.x = ( x - 0.08 ) * 2.0; float a_ = atan( leaf.x, leaf.y ), plant = step( length( leaf ), 0.1 + 0.07 * abs( sin( a_ * 3.5 + suite * 9.0 ) ) ) + step( abs( leaf.x ), 0.05 ) * step( f.y, 0.24 );
+      vec2 who = vec2( ( x - 0.78 ) * 2.0, f.y ); float person = step( 0.72, r3 ) * max( step( length( ( who - vec2( 0.0, 0.485 ) ) * vec2( 1.3, 1.0 ) ), 0.035 ), step( abs( who.x ), 0.055 - 0.03 * smoothstep( 0.2, 0.0, who.y ) ) * step( who.y, 0.44 ) );
+      room *= 1.0 - 0.86 * min( 1.0, seat + plant + person );
+    }
+    room = mix( room, vec3( 0.66, 0.58, 0.48 ) * ( k == 7 ? 0.6 : 1.0 ), 1.0 - near_ ); }
     float cloth = 0.0; vec3 fabric = mix( vec3( 0.86, 0.8, 0.68 ), vec3( 0.62, 0.68, 0.7 ), step( 0.6, r3 ) );
     if ( living ) { float e = min( at.x, 1.0 - at.x ), w = r2 < 0.25 ? 0.0 : r2 < 0.88 ? 0.1 + 0.2 * r1 : 0.5; cloth = clamp( ( w - e ) / a.x + 0.5, 0.0, 1.0 ) * step( 0.01, w ); fabric *= 1.0 - 0.22 * near_ * ( 0.5 + 0.5 * sin( e * 95.0 ) ); }
     else if ( ! shop ) { float w = r2 < 0.45 ? 0.0 : 0.15 + 0.75 * fract( r2 * 7.0 ); cloth = clamp( ( at.y - 1.0 + w ) / a.y + 0.5, 0.0, 1.0 ) * step( 0.01, w ) * ( wall ? 0.35 : 0.8 ); fabric = vec3( 0.7, 0.72, 0.7 ) * ( 1.0 - 0.25 * near_ * step( 0.6, fract( at.y * 26.0 ) ) ); }
+    else if ( k == 7 && r2 > 0.72 ) { cloth = clamp( ( at.y - 1.0 + 0.2 + 0.5 * r3 ) / a.y + 0.5, 0.0, 1.0 ) * 0.85; fabric = vec3( 0.5, 0.49, 0.45 ) * ( 1.0 - 0.5 * near_ * step( 0.55, fract( at.y * 30.0 ) ) ); } // blinds, let down more or less
     pane = mix( pane + room * 0.1 * near_, fabric * 0.42, cloth * 0.75 );
     // Frames, in metres
     vec2 m = at * size * vec2( 3.1, 3.2 ), whole_ = size * vec2( 3.1, 3.2 ), pm = cityPx * 3.2; vec2 e = min( m, whole_ - m ); float thick = living ? 0.075 : 0.05;
@@ -175,12 +187,12 @@ if ( vPane.x != 0.0 ) {
     frame *= 1.0 - 0.8 * smoothstep( 0.08, 0.4, max( cityPx.x, cityPx.y ) );
     pane = mix( pane, living ? vec3( 0.78, 0.76, 0.7 ) : vec3( 0.11, 0.12, 0.13 ), frame );
     // Who is at home? Offices are lit floor by floor, shops nearly always
-    float chance = shop ? 0.92 : k == 1 || wall ? ( storey < 0.36 ? 0.86 : storey < 0.7 ? 0.3 : 0.06 ) : 0.46, lit = night > 0.02 ? smoothstep( r1, r1 + 0.05, chance * min( 1.0, night * 1.25 ) + 0.02 ) : 0.0;
+    float chance = k == 7 ? 0.74 : shop ? 0.92 : k == 1 || wall ? ( storey < 0.36 ? 0.86 : storey < 0.7 ? 0.3 : 0.06 ) : 0.46, lit = night > 0.02 ? smoothstep( k == 7 ? suite : r1, ( k == 7 ? suite : r1 ) + 0.05, chance * min( 1.0, night * 1.25 ) + 0.02 ) : 0.0;
     lit = mix( lit, chance * night, tiny * 0.8 );
-    vec3 lamp_ = shop ? vec3( 1.0, 0.8, 0.56 ) : r3 > 0.86 || ( ! living && r3 > 0.4 ) ? vec3( 0.72, 0.84, 1.0 ) : vec3( 1.0, 0.63, 0.3 );
-    cityShine = lamp_ * mix( room, fabric * 0.8, cloth ) * ( shop ? 0.95 : 0.2 + 0.85 * r2 * r3 + 0.2 * r3 ) * lit * ( 1.0 - 0.9 * frame );
+    vec3 lamp_ = k == 7 ? mix( vec3( 0.7, 0.86, 1.0 ), vec3( 1.0, 0.74, 0.46 ), step( 0.5, fract( vPane.z * 13.0 + 0.3 * suite ) ) ) : shop ? vec3( 1.0, 0.8, 0.56 ) : r3 > 0.86 || ( ! living && r3 > 0.4 ) ? vec3( 0.72, 0.84, 1.0 ) : vec3( 1.0, 0.63, 0.3 );
+    cityShine = lamp_ * mix( room, fabric * 0.8, cloth ) * ( k == 7 ? 0.45 + 1.7 * fract( suite * 7.3 ) * fract( suite * 7.3 ) : shop ? 0.95 : 0.2 + 0.85 * r2 * r3 + 0.2 * r3 ) * lit * ( 1.0 - 0.9 * frame );
     if ( shop ) cityShine += room * 0.1 * ( 1.0 - night ) * near_;
-    if ( vPane.x > 0.0 ) { vec3 back = reflect( seen, wn ); float f = 1.0 - max( - dot( seen, wn ), 0.0 ); cityShine += skyFull( normalize( vec3( back.x, max( back.y, 0.02 ), back.z ) ) ) * ( 0.1 + 0.9 * f * f * f * f * f ) * ( 1.0 - 0.7 * frame ); }
+    if ( vPane.x > 0.0 ) { vec3 back = reflect( seen, wn ); float f = 1.0 - max( - dot( seen, wn ), 0.0 ); back = normalize( vec3( back.x, max( back.y, 0.02 ), back.z ) ); cityShine += ( night > 0.9 ? skyBase( back ) : skyFull( back ) ) * /* dark clouds in dark glass cannot be seen */ ( 0.1 + 0.9 * f * f * f * f * f ) * ( 1.0 - 0.7 * frame ); }
     diffuseColor.rgb = mix( diffuseColor.rgb, pane, cityPane ); cityShine *= cityPane;
     }
   }
@@ -205,6 +217,16 @@ const FADE_VERTEX = `
   if ( vFade.x < 1.0 || vFade.y > 0.0 ) { float dots = fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) * 0.98 + 0.01; if ( dots > vFade.x || dots <= vFade.y ) discard; }
 #endif
 `;
+// Neon is worked out for each corner, so its rhythm costs nothing. Never more than three changes a second.
+const NEON_VERTEX = `
+attribute vec4 grid; attribute float lamp, state; varying vec2 vGrid; flat varying vec4 vPane; uniform float clock;
+float neonPulse( float house ) {
+  float t = mod( clock, 3000.0 ) + house * 37.0 + grid.x * 1.7;
+  if ( grid.y > 1.5 ) return 0.62 + 0.38 * sin( t * 0.7 );
+  if ( grid.y > 0.5 && house > 0.55 && fract( t * 0.09 ) > 0.82 ) return 0.3 + 0.7 * step( 0.45, fract( sin( floor( t * 3.0 ) * 12.9898 ) * 43758.5453 ) );
+  return 1.0;
+}
+`;
 export function cityMaterial(base, options = {}) {
   const kept = base.userData; base.userData = {}; const m = base.clone(); base.userData = kept; m.userData = { surface: kept.surface };
   m.name = 'city'; m.defines = { ...base.defines }; Object.assign(m, options);
@@ -213,7 +235,7 @@ export function cityMaterial(base, options = {}) {
     const swap = (text, part, by) => { if (!text.includes(part)) throw new Error('city-models.js: shader part not found: ' + part); return text.replace(part, () => by); };
     // Many models in one mesh (BatchedMesh): the surfaces take their place in the world from there too
     s.vertexShader = swap(s.vertexShader, 'surfaceWorld = modelMatrix * instanceMatrix;\n  #endif', 'surfaceWorld = modelMatrix * instanceMatrix;\n  #endif\n  #ifdef USE_BATCHING\n    surfaceWorld = modelMatrix * getBatchingMatrix( getIndirectIndex( gl_DrawID ) );\n  #endif');
-    s.vertexShader = FADE_VERTEX + 'attribute vec4 grid; attribute float lamp, state; varying vec2 vGrid; flat varying vec4 vPane;\n' + swap(s.vertexShader, '#include <project_vertex>', `
+    s.vertexShader = FADE_VERTEX + NEON_VERTEX + swap(s.vertexShader, '#include <project_vertex>', `
       vGrid = grid.xy; vec3 cityAt = modelMatrix[ 3 ].xyz;
       #ifdef USE_INSTANCING
         cityAt = ( modelMatrix * instanceMatrix[ 3 ] ).xyz;
@@ -224,15 +246,16 @@ export function cityMaterial(base, options = {}) {
       #ifdef CITY_FADE
         vFade = cityFade( cityAt );
       #endif
-      cityAt = floor( cityAt * 2.0 ); vPane = vec4( grid.zw, fract( dot( fract( cityAt * vec3( 0.1031, 0.1137, 0.0973 ) ), vec3( 7.13, 3.71, 11.9 ) ) ), lamp > 0.5 && lamp < 3.5 ? ( abs( lamp - state ) < 0.5 ? 1.0 : - 1.0 ) : lamp > 4.5 ? ( grid.z != 0.0 ? 5.0 + glow : 4.0 ) : lamp > 3.5 ? 2.0 + glow : 0.0 );
-      ${/varying vec4 vSurfaceTurn/.test(s.vertexShader) ? 'if ( grid.z != 0.0 ) vSurfaceTurn.w = 0.0;' : ''}
+      cityAt = floor( cityAt * 2.0 ); float cityHouse = fract( dot( fract( cityAt * vec3( 0.1031, 0.1137, 0.0973 ) ), vec3( 7.13, 3.71, 11.9 ) ) ); vPane = vec4( grid.zw, cityHouse, lamp > 0.5 && lamp < 3.5 ? ( abs( lamp - state ) < 0.5 ? 1.0 : - 1.0 ) : lamp > 5.5 ? 8.0 + neonPulse( cityHouse ) : lamp > 4.5 ? ( grid.z != 0.0 ? 5.0 + glow : 4.0 ) : lamp > 3.5 ? 2.0 + glow : 0.0 );
+      ${/varying vec4 vSurfaceTurn/.test(s.vertexShader) ? 'if ( grid.z != 0.0 || lamp > 5.5 ) vSurfaceTurn.w = 0.0;' : ''}
       #include <project_vertex>`);
     let f = swap(s.fragmentShader, 'void main() {', FADE_FRAGMENT + PANE_HEAD + 'void main() {\n' + FADE_CUT);
     f = swap(f, '#include <color_fragment>', '#include <color_fragment>\n' + PANE);
     f = swap(f, '#include <metalnessmap_fragment>', 'roughnessFactor = mix( roughnessFactor, 0.12, cityPane );\n#include <metalnessmap_fragment>');
     f = swap(f, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += cityShine;
-      if ( vPane.w > 4.5 ) totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.93, 0.82 ) * ( vPane.w - 5.0 ) * night;
+      if ( vPane.w > 7.5 ) totalEmissiveRadiance += ( diffuseColor.rgb * 3.6 + 0.02 ) * ( vPane.w - 8.0 ) * min( 1.0, night * 1.6 );
+      else if ( vPane.w > 4.5 ) totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.93, 0.82 ) * ( vPane.w - 5.0 ) * night;
       else if ( vPane.w > 3.5 ) totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.93, 0.82 ) * mix( vGrid.y, vGrid.x, night );
       else if ( vPane.w > 1.5 ) totalEmissiveRadiance += diffuseColor.rgb * 3.5 * ( vPane.w - 2.0 ) * ( 1.0 - night ); // lamps indoors are on by day too
       else if ( vPane.w > 0.5 ) totalEmissiveRadiance += diffuseColor.rgb * 5.0; else if ( vPane.w < - 0.5 ) diffuseColor.rgb *= 0.16;`);
@@ -248,7 +271,7 @@ export function signMaterial(options = {}) {
   m.onBeforeCompile = (s) => {
     s.uniforms.fadeReach = fadeReach;
     s.vertexShader = FADE_VERTEX + 'attribute float glow; varying float vShine;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShine = glow;\n#if defined( CITY_FADE ) && defined( USE_BATCHING )\nvFade = cityFade( batchingMatrix[ 3 ].xyz );\n#endif');
-    s.fragmentShader = FADE_FRAGMENT + 'varying float vShine;\n' + s.fragmentShader.replace('void main() {', () => 'void main() {\n' + FADE_CUT).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vShine * ( 0.12 + 1.5 * night );');
+    s.fragmentShader = FADE_FRAGMENT + 'varying float vShine;\n' + s.fragmentShader.replace('void main() {', () => 'void main() {\n' + FADE_CUT).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vShine * ( 0.12 + ( 1.2 + 1.7 * vShine * vShine ) * night );');
     addLight(s);
   };
   m.customProgramCacheKey = () => 'signs';
@@ -341,8 +364,8 @@ export class Shape {
   // Flat on the ground, seen from above. Letters stand upright when you look along -z turned by turn
   paint(x0, x1, z0, z1, y, colour) { this.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], colour); }
   groundSign(name, x, z, w, h, y, turn = 0, colour = '#ffffff') { const c = cos(turn), s = sin(turn), n = this.sg.length; this.sign({ x: 0, z: 0, ux: 1, uz: 0, nx: 0, nz: 1 }, name, -w / 2, w / 2, -h / 2, h / 2, 0, { glow: 0.22, colour }); for (let k = n; k < n + 4; k++) { const a = this.sp[k * 3] - this.mx, v = this.sp[k * 3 + 1] - this.my, X = x + a * c - v * s, Z = z - v * c - a * s; this.sp[k * 3] = X * this.co + Z * this.si + this.mx; this.sp[k * 3 + 1] = y + this.my; this.sp[k * 3 + 2] = Z * this.co - X * this.si + this.mz; this.sn[k * 3] = 0; this.sn[k * 3 + 1] = 1; this.sn[k * 3 + 2] = 0; } }
-  neon(colour, points, t = 0.07) {
-    if (this.far) return; let b = this.tubes.get(colour); if (!b) { this.tubes.set(colour, b = new Shape(this.level)); b.on(S.plain, 1); } Object.assign(b, { mx: this.mx, my: this.my, mz: this.mz, co: this.co, si: this.si });
+  neon(colour, points, t = 0.07, mode = 1) { // mode: 0 steady, 1 flickers now and then, 2 swells slowly
+    if (this.far) return; let b = this.tubes.get(colour); if (!b) { this.tubes.set(colour, b = new Shape(this.level)); b.on(S.plain, 1, 6); } b.grid = [this.tubes.size, mode, 0, 0]; Object.assign(b, { mx: this.mx, my: this.my, mz: this.mz, co: this.co, si: this.si });
     for (let i = 0; i < points.length - 1; i++) b.bar(points[i], points[i + 1], t, colour);
   }
   geometry() {
@@ -401,6 +424,10 @@ export function parapet(b, P, y, h, colour, { cap = colour, floor: under = '#a8a
   ring(b, P, y, y + h, 0, colour); b.on(S.stone); band(b, P, y + h, y + h + 0.12, -t, out, cap); lid(b, P, y + 0.02, -t, under);
   for (const G of P.groups) for (let k = 0; k < G.pts.length - 1; k++) { const p = G.pts[k], q = G.pts[k + 1]; b.quad(spot(q, -t, y), spot(p, -t, y), spot(p, -t, y + h), spot(q, -t, y + h), shade(colour, 0.85)); }
 }
+// A lit band round the plan. It costs two triangles for each side
+const glowBand = (b, P, y0, y1, o, colour, mode = 0, only) => { b.on(S.plain, 1, 6).grid = [y0 * 0.4, mode, 0, 0]; ring(b, P, y0, y1, o, colour, colour, only); b.grid = NONE; b.on(S.plain); };
+const glowLine = (b, W, u0, u1, y0, y1, o, colour, mode = 0) => { b.on(S.plain, 1, 6).grid = [u0, mode, 0, 0]; b.flat(W, u0, u1, y0, y1, o, colour); b.grid = NONE; b.on(S.plain); };
+export const NEONS = ['#ff2f86', '#19e3c8', '#3f9dff', '#ff9a2a', '#a64dff', '#ff4a3a'];
 const foot = (b, P, colour = '#8f877b') => { b.on(S.stone); ring(b, P, -FOUNDATION, 0.02, 0, shade(colour, 0.7), colour); };
 
 // Walls with windows. Near by: real walls in front of glass that lies deeper. Further away: one flat wall, and the shader draws the same windows.
@@ -494,6 +521,7 @@ function shops(b, W, u0, u1, H, { first = 0, units, wall = '#e8e0d0', awnings = 
       b.flat(turned(W, a, 1), 0, 0.18, 0, top, 0, shade(wall, 0.8)); b.flat(turned(W, c, -1), -0.18, 0, 0, top, 0, shade(wall, 0.8));
     }
     if (signs) { b.on(S.plain); if (b.near) b.slab(W, a, c, H - 0.86, H - 0.1, 0, 0.14, tone, 'tblr'); else b.flat(W, a, c, H - 0.86, H - 0.1, 0.05, tone); const L = min(4.6, c - a - 0.2) / 2; b.sign(W, 'shop' + id, (a + c) / 2 - L, (a + c) / 2 + L, H - 0.48 - L * 0.16, H - 0.48 + L * 0.16, b.near ? 0.155 : 0.07, { glow: 0.7 }); }
+    if (signs) { const c2 = NEONS[id % 6]; glowLine(b, W, a, c, H - 0.1, H - 0.02, b.near ? 0.16 : 0.08, c2, k % 3 === 1 ? 1 : 0); glowLine(b, W, a, c, H - 0.94, H - 0.86, b.near ? 0.16 : 0.08, c2, k % 3 === 1 ? 1 : 0); }
     if (awnings !== 'none' && (k + first) % 3 !== 2) awning(b, W, a, c, top + 0.08, tone, { stripes: awnings === 'striped' });
     // the wall between the shops
     b.on(S.plaster); for (const [p, q] of [[u0 + k * wide, a], [c, u0 + (k + 1) * wide]]) b.flat(W, p, q, 0, H, 0, wall); b.flat(W, a, c, top, H, 0, wall);
@@ -547,7 +575,8 @@ function hotel(b, w, d, floors, look) {
   if (up > 1) facade(b, P, body); b.on(S.plain);
   const eyebrow = (y, only = not, out = 0.55) => { b.on(S.plain); band(b, P, y, y + 0.16, -0.02, near ? out : out * 0.7, o.trim, only, shade(o.trim, 0.7)); };
   if (!far) { eyebrow(G - 0.45, not, 0.6); if (o.brows) for (let f = 1; f < up; f++) eyebrow(G + (f - 1) * FLOOR + 2.58); }
-  else { b.on(S.plain).flat(front, -front.len / 2, front.len / 2, G - 0.5, G - 0.1, 0.3, o.trim); }
+  else glowLine(b, front, -front.len / 2, front.len / 2, G - 0.6, G - 0.1, 0.3, o.neon);
+  if (!far) { glowBand(b, P, G - 0.38, G - 0.16, near ? 0.62 : 0.44, o.neon, 0, not); if (o.brows && !o.step && up > 2) glowBand(b, P, G + (up - 2) * FLOOR + 2.62, G + (up - 2) * FLOOR + 2.8, near ? 0.57 : 0.4, o.second, 0, not); }
   // Three thin stripes, the sign of a fast ship
   if (near && !o.balconies) { b.on(S.plain); for (let k = 0; k < 3; k++) ring(b, P, H + 0.22 + k * 0.24, H + 0.34 + k * 0.24, 0.03, o.accent, o.accent, not); }
   if (o.balconies && !far) { const n = max(1, round(front.len / 3.3)), s = front.len / n; for (let f = 1; f < up; f++) for (let k = 0; k < n; k++) balcony(b, front, -front.len / 2 + (k + 0.5) * s, s * 0.86, G + (f - 1) * FLOOR + 0.1, 1.15, { rail: up * n > 70 ? 'solid' : up * n > 36 ? 'glass' : o.rail, colour: o.trim, metal: '#eef2f2' }); if (near) for (let k = 0; k <= n; k++) b.on(S.plain).slab(front, max(-front.len / 2, -front.len / 2 + k * s - 0.09), min(front.len / 2, -front.len / 2 + k * s + 0.09), G - 0.1, H + 0.2, 0, 1.0, o.wall, 'lr'); }
@@ -564,6 +593,8 @@ function hotel(b, w, d, floors, look) {
   // The upper floor stands back
   let top = H, T = P;
   if (up < floors) { b.on(S.plain); far ? lid(b, P, H, 0, '#a8a093') : parapet(b, P, H, 0.95, o.wall, { cap: o.trim }); T = plan(W0 - 4.4, D0 - 4, { z: z0 - 0.6, r: far ? 0 : o.r.map((v) => v * R * 0.8), parts: near ? 4 : 2 }); facade(b, T, { ...body, y: H, floors: 1, from: up + 1, win: 0.8, sill: 0.2 }); top = H + FLOOR; if (near) { b.on(S.plain); band(b, T, top - 0.5, top - 0.34, 0, 0.6, o.trim, not, shade(o.trim, 0.7)); } }
+  if (!far) for (const s of [-1, 1]) b.neon(o.second, [[s * (W0 / 2 + 0.06), G + 0.2, z0 + D0 / 2 - (o.r ? o.r[s > 0 ? 0 : 3] * R : 0) - 0.1], [s * (W0 / 2 + 0.06), H + 0.3, z0 + D0 / 2 - (o.r ? o.r[s > 0 ? 0 : 3] * R : 0) - 0.1]], 0.16, 0);
+  if (!far) glowBand(b, T, top + 0.86, top + 1.18, 0.1, o.neon, look % 3 === 1 ? 2 : 0, not);
   b.on(S.plain); parapet(b, T, top, 1.05, o.wall, { cap: o.trim }); roofTop(b, T, top, { wall: o.wall });
   // The tower with the name
   const tf = zf + 0.02, high = top + (o.zig ? 2.6 : 3.4);
@@ -590,7 +621,7 @@ const SHOPS = [
 ];
 function shop(b, w, d, floors, look) {
   const o = SHOPS[look % SHOPS.length], { near, far } = b, G = 3.9, P = plan(w - 0.3, d - 0.3), W = P.walls[0], H = G + (floors - 1) * FLOOR, half = W.len / 2; foot(b, P);
-  if (far) { facade(b, P, { floors: 1, from: 0, h: G, wall: shade(SHOP_TONES[(look * 3) % 16], 0.9), kind: KIND.shop, win: 0.86, sill: 0.4, head: 2.9, bay: 4, only: (g) => g.id === 0 }); b.on(S.plaster); ring(b, P, 0, G, 0, o.wall, o.wall, (g) => g.id !== 0); }
+  if (far) { glowLine(b, { ...W }, -half, half, G - 0.75, G - 0.35, 0.06, NEONS[look % 6]); facade(b, P, { floors: 1, from: 0, h: G, wall: shade(SHOP_TONES[(look * 3) % 16], 0.9), kind: KIND.shop, win: 0.86, sill: 0.4, head: 2.9, bay: 4, only: (g) => g.id === 0 }); b.on(S.plaster); ring(b, P, 0, G, 0, o.wall, o.wall, (g) => g.id !== 0); }
   else { shops(b, W, -half, half, G, { first: look * 3, wall: o.wall, awnings: look % 3 === 2 ? 'plain' : 'striped' }); facade(b, P, { floors: 1, from: 0, h: G, wall: o.wall, only: (g) => g.id !== 0, bays: (g) => (g.id === 2 ? 2 : g.len > 8 ? 1 : 0), win: 0.3 }); }
   if (floors > 1) facade(b, P, { y: G, floors: floors - 1, wall: o.wall, surface: o.brick ? S.stone : S.plaster, bays: (g) => max(1, round(g.len / (g.id % 2 ? 4.2 : 2.9))), win: 0.46, head: 2.45 });
   if (!far) { // ledges, and frames round the windows above the shops
@@ -668,7 +699,7 @@ function tower(b, w, d, floors, look) {
   const o = TOWERS[look % TOWERS.length], { near, far } = b, G = 6.4, w0 = w - 1, d0 = d - 1, podium = floors > 12 && w > 18 && !o.split && o.kind !== KIND.office ? 2 : 0;
   const base = plan(w0, d0, { r: far || !o.r ? 0 : min(w0, d0) * o.r, parts: near ? (o.glass ? 3 : 2) : 2 }); foot(b, base); lobby(b, base, G, blend(o.wall, '#8d8a84', 0.25)); entrance(b, base, G, o.trim, 'tower' + (look % 4), o.wall);
   let y = G, from = 1, P = base, left = floors - 1; const total = left, big = total > 24;
-  const lights = (Q, h0, h1, out) => { b.on(S.plain, 1); ring(b, Q, h0, h1, out, o.light); };
+  const lights = (Q, h0, h1, out) => { glowBand(b, Q, h0, h1, out, o.light, look % 2 ? 2 : 0); b.on(S.plain, 1); };
   if (podium && !far) { facade(b, base, { y, floors: podium, from, surface: S.stone, wall: o.wall, kind: o.kind, win: 0.8, sill: 0.4, head: 2.8, bay: 4.2, recess: 0.4 }); y += podium * FLOOR; from += podium; left -= podium; b.on(S.stone); parapet(b, base, y, 0.9, o.wall, { cap: o.trim }); if (near) for (let k = 0; k < 6; k++) plant(b, -w0 * 0.42 + k * w0 * 0.168, y + 0.3, d0 / 2 - 0.9, 0.6, k % 2 ? '#738a58' : '#64804e'); }
   const shrink = podium ? 0.9 : 1;
   o.steps.forEach(([part, kw, kd], i) => {
@@ -679,6 +710,7 @@ function tower(b, w, d, floors, look) {
       for (const s of [-1, 1]) { const extra = s > 0 ? 0 : -3, Q = plan(W * 0.47, D * (s > 0 ? 1 : 0.86), { x: s * W * 0.265 }); facade(b, Q, { y, floors: max(1, n + extra), from, wall: o.wall, kind: o.kind, surface: S.metal, ...style }); details(Q, y, max(1, n + extra)); b.on(S.plain); parapet(b, Q, y + max(1, n + extra) * FLOOR, 1.2, o.trim, { cap: o.trim }); if (s > 0) P = Q; }
       b.on(S.stone).box(0, y, 0, W * 0.08, (n - 1) * FLOOR, D * 0.7, '#4d565c', 'fkt');
     } else { facade(b, P, { y, floors: n, from, wall: o.wall, kind: o.kind, surface: o.glass ? S.metal : S.plain, ...style }); details(P, y, n); }
+    if (!i && !far && !o.r && !o.split) for (const s of [-1, 1]) b.neon(look % 2 ? '#ff5aa5' : '#3f8cff', [[s * (W / 2 + 0.12), y + 0.4, D / 2 + 0.12], [s * (W / 2 + 0.12), y + n * FLOOR, D / 2 + 0.12]], 0.16, 0);
     y += n * FLOOR; from += n;
     if (i < o.steps.length - 1) { b.on(S.plain); far ? lid(b, P, y, 0, '#a8a093') : parapet(b, P, y, 1, o.trim, { cap: o.trim }); if (!far) lights(P, y + 0.25, y + 0.55, 0.03); }
   });
@@ -864,4 +896,42 @@ export function arch(width = 27, look = 0, level = 0) {
   if (b.level < 2) for (let k = 0; k < n; k++) for (const z of [-0.55, 0.55]) { const p = -X + (k * width) / n, q = p + width / n; b.bar([p, k % 2 ? y0 : y1, z], [q, k % 2 ? y1 : y0, z], 0.08, G); if (b.near) b.bar([p, k % 2 ? y0 : y1, -0.55], [p, k % 2 ? y0 : y1, 0.55], 0.07, G); }
   for (const back of [false, true]) for (const [i, u] of [[0, 0.27], [1, 0.72]]) { const W = front(0, back ? -0.66 : 0.66, back), w = min(4.8, X * 0.42), h = w * 0.344, c = X * u, r = 'route' + ((look * 2 + i + (back ? 3 : 0)) % ROUTES.length); b.on(S.metal).slab(W, c - w / 2 - 0.05, c + w / 2 + 0.05, 7.2 - h / 2 - 0.05, 7.2 + h / 2 + 0.05, -0.06, 0, '#a8b0b2', b.far ? '' : 'tblr'); b.sign(W, r, c - w / 2, c + w / 2, 7.2 - h / 2, 7.2 + h / 2, 0.015, { glow: 0.35 }); if (b.near) { const H = 7.2 - h / 2 - 0.3; b.bar(b.on3(W, c, H + 0.1, -0.1), b.on3(W, c, H, 0.8), 0.06, G); b.box(W.x + W.ux * c, H, W.z + W.nz * 0.85, 1.2, 0.1, 0.16, '#4a5256', 'fklrb'); } }
   return b.done();
+}
+
+/* ---------- Light on the streets at night ---------- */
+const STREET = { homes: ['#ffb060'], beach: ['#ff86b8', '#6fe3dc'], downtown: ['#d6e4ff', '#a9c6ff'], harbour: ['#ff9238'], country: ['#ffc58a'], hills: ['#ffc58a'], sea: ['#ffc58a'] };
+// Paints the light of all lamps, shop windows and neon into one small picture, seen from above. light.js lays it on everything
+// for one look into a texture, so a street full of neon costs no more than a dark one. Call it once, after createCity.
+// pools: city.parts.glowing, the old bright spots under the lamps. The picture holds them already, so they are no longer drawn.
+export function lightCity(world, pools = null, size = 1024, wide = 4800) {
+  const sum = new Float32Array(size * size * 5), k = size / wide, colour = new THREE.Color();
+  const put = (x, z, y, r, c, power) => { // a soft round spot
+    const u = (x + wide / 2) * k - 0.5, v = (z + wide / 2) * k - 0.5, q = r * k; colour.set(c); const { r: R, g: G, b: B } = colour;
+    for (let j = max(0, ceil(v - q)); j <= min(size - 1, floor(v + q)); j++) for (let i = max(0, ceil(u - q)); i <= min(size - 1, floor(u + q)); i++) {
+      const d = ((i - u) ** 2 + (j - v) ** 2) / (q * q); if (d >= 1) continue; const w = (1 - d) * (1 - d) * power, o = (j * size + i) * 5;
+      sum[o] += R * w; sum[o + 1] += G * w; sum[o + 2] += B * w; sum[o + 3] += w * y; sum[o + 4] += w;
+    }
+  };
+  for (const [i, l] of (world.lamps ?? []).entries()) {
+    const e = world.edges[l.edge], tones = STREET[e?.area ?? world.area(l.x, l.z)] ?? STREET.homes, tone = tones[(i >> 1) % tones.length], s = sin(l.turn), c = cos(l.turn);
+    for (const side of l.twin ? [1, -1] : [1]) { const far = side * (l.twin ? 5 : 3); put(l.x + s * far, l.z + c * far, l.y, l.twin ? 18 : 16, tone, 0.95); }
+    put(l.x, l.z, l.y, 44, tone, 0.07);
+  }
+  for (const b of world.buildings) {
+    const s = sin(b.turn), c = cos(b.turn), look = b.look ?? 0, at = (u, o, r, tone, power) => put(b.x + c * u + s * (b.d / 2 + o), b.z - s * u + c * (b.d / 2 + o), b.y, r, tone, power), half = b.w / 2;
+    if (b.kind === 'hotel') { const o = HOTELS[look % HOTELS.length]; at(-half * 0.6, 5, 17, o.neon, 1.5); at(half * 0.6, 5, 17, o.second, 1.2); at(0, 14, 32, o.neon, 0.25); }
+    else if (b.kind === 'shop' || (b.kind === 'block' && BLOCKS[look % BLOCKS.length].shops)) { at(-half * 0.45, 3, 10 + half * 0.3, '#ffd09a', 0.5); at(half * 0.45, 4, 11 + half * 0.3, b.area === 'harbour' ? '#ff8a2a' : NEONS[look % 6], b.area === 'homes' ? 0.45 : 0.9); }
+    else if (b.kind === 'office' || b.kind === 'tower') at(0, 5, 14 + half * 0.5, look % 2 ? '#8fb6ff' : '#dfeaff', 0.45);
+    else if (b.kind === 'warehouse') at(0, 5, 16, '#ff9c44', 0.45); else if (b.kind === 'house') at(0, 3, 11, '#ffab5c', 0.2);
+  }
+  for (const b of world.billboards ?? []) put(b.x + sin(b.turn) * 6, b.z + cos(b.turn) * 6, b.y, 15, BOARD_TEXT[b.look % BOARD_TEXT.length][2], 0.6);
+  for (const s of world.stations ?? []) put(s.canopy.x, s.canopy.z, s.y, max(s.canopy.hw, s.canopy.hd) + 14, '#eaf3ff', 0.35);
+  const out = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const o = i * 5, w = sum[o + 4]; if (!w) continue; // sum stays under 2, however many lamps stand together
+    for (let q = 0; q < 3; q++) out[i * 4 + q] = 255 * Math.sqrt(1 - Math.exp(-sum[o + q] / 2)); out[i * 4 + 3] = min(255, max(0, round(((sum[o + 3] / w - CITY_LOW) / CITY_TALL) * 255)));
+  }
+  const map = new THREE.DataTexture(out, size, size); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
+  light.cityLamps.value.dispose(); light.cityLamps.value = map; light.citySpan.value = 1 / wide; if (pools) pools.geometry.instanceCount = 0;
+  return map;
 }
