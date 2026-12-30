@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Surface check</title>
+<style>body{margin:0;background:#222}canvas{display:block}</style>
+<canvas id="c" width="1200" height="700"></canvas>
+<script type="module">
+// Checks surface.js with a strong test pattern: do the bumps lean the right way on every side?
+import * as THREE from '../vendor/three.min.js';
+import { createSurfaceTexture, surfaceMaterial } from '../surface.js';
+import { SURFACE as S, LAYERS, TILE } from '../textures.js';
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector('#c'), antialias: false, preserveDrawingBuffer: true });
+renderer.setSize(1200, 700, false);
+
+// Layer "roof": shade rises along +u, normal leans to +u. Layer "plaster": the same along +v. Layer "stone": round domes.
+const size = 128, data = new Uint8Array(size * size * 4 * LAYERS).fill(128);
+for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+  const put = (layer, v) => data.set(v, (layer * size * size + y * size + x) * 4);
+  put(S.roof, [200, 128, 200, 40 + x]);
+  put(S.plaster, [128, 200, 200, 40 + y]);
+  const p = (x % 32) / 16 - 1, q = (y % 32) / 16 - 1, d = p * p + q * q;
+  put(S.stone, d < 0.8 ? [128 + p * 127, 128 + q * 127, 90, 128] : [128, 128, 230, x < 16 && y < 16 ? 30 : 90]);
+}
+const texture = createSurfaceTexture(renderer, data);
+const debug = (show) => {
+  const m = surfaceMaterial(texture), was = m.onBeforeCompile;
+  m.onBeforeCompile = (s) => { was(s); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', `gl_FragColor = vec4( ${show}, 1.0 );`); };
+  m.customProgramCacheKey = () => show;
+  return m;
+};
+const showNormal = debug('normal * 0.5 + 0.5'), showShade = debug('vec3( surfaceTexel.a )');
+
+const withSurface = (g, id) => {
+  g = g.index ? g.toNonIndexed() : g;
+  g.computeVertexNormals();
+  const n = g.attributes.position.count;
+  g.setAttribute('surface', new THREE.BufferAttribute(new Float32Array(n).fill(id), 1));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.6), 3));
+  return g;
+};
+const read = (x, y) => { const b = new Uint8Array(4), gl = renderer.getContext(); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+
+window.check = () => {
+  const rows = [];
+  const sides = { '+x': [1, 0, 0], '-x': [-1, 0, 0], '+y': [0, 1, 0], '-y': [0, -1, 0], '+z': [0, 0, 1], '-z': [0, 0, -1], 'roof left': [-1, 1, 0], 'roof right': [1, 1, 0], 'roof front': [0, 1.2, 1], 'roof back': [0.3, 1.2, -1] };
+  for (const [name, dir] of Object.entries(sides)) for (const turn of [0, 0.7, 2.4]) for (const layer of ['roof', 'plaster']) {
+    // A square facing dir, away from the origin, on an object that is moved and turned.
+    const n = new THREE.Vector3(...dir).normalize();
+    const g = new THREE.PlaneGeometry(1, 1);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n)).translate(1.13, 0.83, 0.37);
+    const scene = new THREE.Scene(), o = new THREE.Mesh(withSurface(g, S[layer]));
+    o.position.set(5, 1, -20); o.rotation.y = turn;
+    scene.add(o, new THREE.HemisphereLight());
+    o.updateMatrixWorld();
+    const middle = new THREE.Vector3(1.13, 0.83, 0.37).applyMatrix4(o.matrixWorld), nw = n.clone().transformDirection(o.matrixWorld);
+    const camera = new THREE.PerspectiveCamera(10, 1200 / 700, 0.1, 50);
+    camera.position.copy(middle).addScaledVector(nw, 3).add(new THREE.Vector3(0.4, 0.5, 0.3));
+    camera.lookAt(middle); camera.updateMatrixWorld();
+    // Which way does the pattern get lighter in the world?
+    const at = (v) => { const p = v.clone().project(camera); return read(Math.round((p.x + 1) * 600), Math.round((p.y + 1) * 350)); };
+    const a = new THREE.Vector3(0, 1, 0).cross(nw).lengthSq() < 1e-4 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(nw).normalize(), b = nw.clone().cross(a);
+    const step = 0.1;
+    o.material = showShade; renderer.render(scene, camera);
+    const slope = new THREE.Vector3();
+    for (const e of [a, b]) {
+      let d = at(middle.clone().addScaledVector(e, step))[0] - at(middle.clone().addScaledVector(e, -step))[0];
+      if (Math.abs(d) > 40) d -= Math.sign(d) * 128 * 0.999; // crossed a tile edge
+      slope.addScaledVector(e, d);
+    }
+    const uphill = slope.length(); slope.normalize();
+    o.material = showNormal; renderer.render(scene, camera);
+    const c = at(middle), lean = new THREE.Vector3(c[0], c[1], c[2]).divideScalar(127.5).subScalar(1).transformDirection(camera.matrixWorld);
+    lean.addScaledVector(nw, -lean.dot(nw));
+    const expected = (128 * 2 * step) / TILE[S[layer]];
+    rows.push({ name, turn, layer, agree: +lean.clone().normalize().dot(slope).toFixed(3), lean: +lean.length().toFixed(2), metres: +(uphill / expected).toFixed(2), up: +slope.y.toFixed(2), across: [slope.x, slope.z].map((q) => +q.toFixed(2)).join() });
+  }
+  return rows;
+};
+window.domes = () => {
+  const scene = new THREE.Scene(), m = surfaceMaterial(texture);
+  scene.background = new THREE.Color('#345');
+  scene.add(new THREE.HemisphereLight('#fff', '#888', 0.8));
+  const sun = new THREE.DirectionalLight('#fff', 3); sun.position.set(-6, 9, 7); scene.add(sun);
+  const add = (g, x, ry) => { const o = new THREE.Mesh(withSurface(g, S.stone), m); o.position.set(x, 0, 0); o.rotation.y = ry; scene.add(o); };
+  add(new THREE.BoxGeometry(2, 2, 2), -3.4, 0.5); add(new THREE.ConeGeometry(1.7, 1.6, 4), 0, 0.3); add(new THREE.CylinderGeometry(0.8, 1, 2, 8), 3, 0);
+  const camera = new THREE.PerspectiveCamera(35, 1200 / 700, 0.1, 50); camera.position.set(0, 4, 9); camera.lookAt(0, 0, 0);
+  renderer.render(scene, camera);
+};
+window.ready = true;
+</script>

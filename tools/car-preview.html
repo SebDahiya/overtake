@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><title>Car preview</title><style>body{margin:0;background:#a9dc4a}</style>
+<script type="module">
+import * as THREE from '../vendor/three.min.js';
+import { reflections, finishCar } from '../car-finish.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#a9dc4a'); scene.fog = new THREE.Fog('#c5e27a', 70, 260);
+scene.add(new THREE.HemisphereLight('#fff8ea', '#a3a77e', 1.7));
+const sun = new THREE.DirectionalLight('#fff0d2', 2.5);
+sun.position.set(-50, 72, -8); sun.target.position.set(4, 0, -44); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -72, right: 72, top: 66, bottom: -66, near: 5, far: 220 });
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
+scene.add(sun, sun.target);
+const flat = (w, y, c) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 600), new THREE.MeshLambertMaterial({ color: c })); m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true; scene.add(m); };
+flat(600, -0.05, '#8fd01f'); flat(18, 0, '#75675a');
+const { scene: car } = await new THREE.GLTFLoader().loadAsync('../assets/car.glb');
+const old = new Map(); car.traverse((o) => o.isMesh && old.set(o, o.material));
+const env = reflections(renderer), done = finishCar(car, env);
+if (done.tail) done.tail.emissiveIntensity = 0.5;
+const holder = new THREE.Group(); holder.add(car); scene.add(holder);
+window.preview = { THREE, scene, car, holder, renderer, env, ...done,
+  names: done.wheels.map((w) => [w.name, w.type]),
+  look(at, to, fov, w, h, near = 0.02) {
+    renderer.setSize(w, h); const c = new THREE.PerspectiveCamera(fov, w / h, near, 420);
+    c.position.set(...at); c.lookAt(...to); renderer.render(scene, c);
+  },
+  game(w, h, far = 1) {
+    renderer.setSize(w, h); const c = new THREE.PerspectiveCamera(52, w / h, 2, 420);
+    c.position.set(0, 11 * far, 12.2 * far); c.rotation.set(-0.558, 0, 0); renderer.render(scene, c);
+  },
+  pixels(x, y, w, h) { const g = renderer.getContext(), a = new Uint8Array(w * h * 4); g.readPixels(x, y, w, h, g.RGBA, g.UNSIGNED_BYTE, a); return a; },
+  plain() { car.traverse((o) => { if (o.isMesh) { const m = o.material = o.material.clone(); m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'plain'; } }); },
+};
+</script>

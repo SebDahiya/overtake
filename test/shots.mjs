@@ -21,7 +21,8 @@ const open = async (size, query, extra = {}) => {
   page.on('pageerror', (e) => bad.push(String(e)));
   await page.goto(base + query);
   await page.waitForFunction(() => window.__game);
-  await page.evaluate(() => __game.carReady);
+  await page.evaluate(() => Promise.all([__game.carReady, __game.mapsReady]));
+  await page.waitForTimeout(200);
   return page;
 };
 const shot = (p, n) => p.screenshot({ path: join(root, 'shots', n + '.png') });
@@ -67,11 +68,19 @@ const x1 = await p.evaluate(() => __game.sim.x);
 await p.keyboard.down('ArrowUp'); await p.waitForTimeout(3000); await p.keyboard.up('ArrowUp');
 const fps = await p.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { n++; performance.now() - t > 3000 ? r(Math.round(n / 3)) : requestAnimationFrame(f); }; f(); }));
 const info = await p.evaluate(() => { const g = __game.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return { gpu: g.getParameter(e.UNMASKED_RENDERER_WEBGL), calls: __game.renderer.info.render.calls, triangles: __game.renderer.info.render.triangles, quality: __game.quality }; });
+// Real cost of one frame at the size of a 1536x730 window on a 125% screen
+const cost = await p.evaluate(() => {
+  const { renderer, scene, camera } = __game, gl = renderer.getContext(), px = new Uint8Array(4), ms = [];
+  renderer.setPixelRatio(1.25); renderer.setSize(1536, 730, false);
+  for (let i = 0; i < 70; i++) { const t = performance.now(); renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 9) ms.push(performance.now() - t); }
+  ms.sort((a, b) => a - b);
+  return { median: +ms[30].toFixed(1), slowest5: +ms[56].toFixed(1) };
+});
 await p.keyboard.press('p');
 const pausedAt = await p.evaluate(() => __game.sim.distance); await p.waitForTimeout(300);
 const held = pausedAt === await p.evaluate(() => __game.sim.distance);
 await shot(p, 'wide-pause');
 await p.click('#go');
 const again = await p.evaluate(() => document.body.dataset.phase);
-console.log({ steered: x1 > x0 + 0.5, fps, ...info, pauseHolds: held, afterPause: again, problems: bad });
+console.log({ steered: x1 > x0 + 0.5, fps, cost, ...info, pauseHolds: held, afterPause: again, problems: bad });
 await browser.close(); server.close();

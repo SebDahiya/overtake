@@ -1,6 +1,8 @@
 import * as THREE from './vendor/three.min.js';
 import { createSim, TOP, CRUISE } from './sim.js';
 import { vehicleGeometries, chunkGeometry, CHUNK } from './models.js';
+import { loadSurfaceTexture, surfaceMaterial } from './surface.js';
+import { reflections, finishCar } from './car-finish.js';
 import * as audio from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,8 +30,10 @@ sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.06;
 scene.add(sun, sun.target);
 
-const world = new THREE.MeshLambertMaterial({ vertexColors: true });
-const paint = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#4a4a48', shininess: 40 });
+const maps = loadSurfaceTexture(renderer, matchMedia('(pointer: coarse)').matches ? 256 : 512);
+const sky = reflections(renderer);
+const world = surfaceMaterial(maps.texture);
+const paint = surfaceMaterial(maps.texture, { envMap: sky, envMapIntensity: 0.5 });
 const geo = vehicleGeometries();
 
 const mesh = (g, m) => {
@@ -63,56 +67,10 @@ const playerBody = new THREE.Group();
 player.add(playerBody);
 scene.add(player);
 
-// The car is a real model (see assets/LICENSE.txt). It needs something to reflect,
-// so a tiny sky and ground are baked into a reflection map for it.
-function reflections() {
-  const sky = new THREE.Scene();
-  const ball = new THREE.SphereGeometry(10, 24, 16), p = ball.attributes.position, c = [];
-  const stops = [[-1, '#4f5a2c'], [-0.05, '#7d8a45'], [0.02, '#fff3dc'], [0.35, '#bfe0f5'], [1, '#6fb2e6']].map(([y, k]) => [y, new THREE.Color(k)]);
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i) / 10, n = Math.max(1, stops.findIndex((s) => s[0] >= y - 1e-6));
-    const [a, b] = [stops[n - 1], stops[n]];
-    const k = a[1].clone().lerp(b[1], (y - a[0]) / (b[0] - a[0]));
-    c.push(k.r, k.g, k.b);
-  }
-  ball.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-  sky.add(new THREE.Mesh(ball, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.5, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.4, 7.2) }));
-  lamp.position.set(-5, 7, 1);
-  sky.add(lamp);
-  const maker = new THREE.PMREMGenerator(renderer), map = maker.fromScene(sky, 0.02).texture;
-  maker.dispose();
-  return map;
-}
-const FINISH = {
-  paint: { color: '#bd0a06', metalness: 0, roughness: 0.34, envMapIntensity: 0.42 },
-  window: { color: '#0b1116', metalness: 0.4, roughness: 0.12, envMapIntensity: 0.9 },
-  glass: { color: '#aab6bf', metalness: 0.25, roughness: 0.12, envMapIntensity: 0.8 },
-  lights: { color: '#e8eef2', metalness: 0.3, roughness: 0.1 },
-  silver: { color: '#b9bdc2', metalness: 0.85, roughness: 0.32 },
-  plastic: { color: '#101012', metalness: 0.1, roughness: 0.55 },
-  full_black: { color: '#050505', metalness: 0, roughness: 0.9 },
-  rubber: { color: '#141414', metalness: 0, roughness: 0.85 },
-  'Material.001': { color: '#f0a500', metalness: 0.2, roughness: 0.5 },
-};
-const wheels = [];
-let tail = null;
+// The car is a real model (see assets/LICENSE.txt), painted in car-finish.js
+let wheels = [], tail = null;
 const carReady = new THREE.GLTFLoader().loadAsync('assets/car.glb').then(({ scene: car }) => {
-  const envMap = reflections(), made = {};
-  car.traverse((o) => {
-    if (o.name.startsWith('wheels')) wheels.push(o);
-    if (!o.isMesh) return;
-    o.castShadow = true;
-    const name = o.material.name;
-    if (!made[name]) {
-      const look = FINISH[name];
-      made[name] = look
-        ? new THREE.MeshStandardMaterial({ ...look, envMap })
-        : new THREE.MeshStandardMaterial({ map: o.material.map, color: name === 'tail' ? '#ff3a2a' : '#ffffff', emissive: name === 'tail' ? '#ff2a18' : '#ffffff', emissiveMap: o.material.map, emissiveIntensity: 0.35, roughness: 0.3, envMap });
-      if (name === 'tail') tail = made[name];
-    }
-    o.material = made[name];
-  });
+  ({ wheels, tail } = finishCar(car, sky));
   playerBody.add(car);
 }).catch((e) => {
   // No model, no problem: drive the simple car instead.
@@ -368,7 +326,7 @@ function draw(dt) {
   player.rotation.y = -lean * 0.022 - (turn ? (1 - (1 - turn) ** 2) * Math.PI * 4 : 0);
   playerBody.rotation.z = lean * 0.007;
   playerBody.position.y = Math.sin(time * 38) * 0.008;
-  if (!paused) for (const w of wheels) w.rotation.x -= (sim.v * dt) / 0.36;
+  if (!paused) for (const w of wheels) w.rotation.x -= (sim.v * dt) / 0.346;
   if (tail) tail.emissiveIntensity = readInput().brake && sim.phase === 'playing' ? 2.2 : 0.5;
   player.visible = !(sim.safe > 0 && !sim.spin && time % 0.18 < 0.07);
   drawTraffic(time);
@@ -395,7 +353,7 @@ function frame(now) {
   draw(dt);
   requestAnimationFrame(frame);
 }
-if (manual) carReady.then(() => draw(0.016)); else requestAnimationFrame(frame);
+if (manual) Promise.all([carReady, maps.ready]).then(() => draw(0.016)); else requestAnimationFrame(frame);
 
 // Handles for the browser tests
-window.__game = { THREE, scene, camera, carReady, sim, begin, pause, keys, renderer, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) advance(1 / 60); draw(1 / 60); }, get quality() { return quality; }, get slow() { return slow; } };
+window.__game = { THREE, scene, camera, carReady, mapsReady: maps.ready, sim, begin, pause, keys, renderer, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) advance(1 / 60); draw(1 / 60); }, get quality() { return quality; }, get slow() { return slow; } };

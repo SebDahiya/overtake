@@ -1,5 +1,6 @@
 // Everything on screen is built here from plain polygons with a colour per face.
 import * as THREE from './vendor/three.min.js';
+import { SURFACE as S } from './textures.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const colours = new Map();
@@ -10,7 +11,11 @@ const col = (c) => {
 };
 
 class Builder {
-  pos = []; colour = []; m = new THREE.Matrix4();
+  pos = []; colour = []; surface = []; m = new THREE.Matrix4(); now = S.plain;
+
+  constructor(surface = S.plain) { this.now = surface; }
+  // Everything added after this is made of the given surface.
+  on(surface) { this.now = surface; return this; }
 
   at(x = 0, y = 0, z = 0, ry = 0, scale = 1) {
     this.m.compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), V(scale, scale, scale));
@@ -22,6 +27,7 @@ class Builder {
       const q = p.clone().applyMatrix4(this.m);
       this.pos.push(q.x, q.y, q.z);
       this.colour.push(C.r, C.g, C.b);
+      this.surface.push(this.now);
     }
   }
   // Flat polygon. With a centre point it always faces away from that point.
@@ -86,6 +92,7 @@ class Builder {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colour, 3));
+    g.setAttribute('surface', new THREE.Float32BufferAttribute(this.surface, 1));
     g.computeVertexNormals();
     g.computeBoundingSphere();
     return g;
@@ -99,13 +106,13 @@ const RED_LIGHT = '#ff3b1f', AMBER = '#ffb02e';
 
 function wheels(b, x, zBack, zFront, r = 0.37) {
   for (const z of [zBack, zFront]) for (const side of [-1, 1]) {
-    b.cylinder(side * x, r, z, r, r, 0.3, 12, TYRE, 'x');
-    b.cylinder(side * (x + 0.03), r, z, r * 0.55, r * 0.55, 0.28, 8, HUB, 'x');
+    b.on(S.rubber).cylinder(side * x, r, z, r, r, 0.3, 12, TYRE, 'x');
+    b.on(S.metal).cylinder(side * (x + 0.03), r, z, r * 0.55, r * 0.55, 0.28, 8, HUB, 'x');
   }
 }
 
 function cabin(b, { back, front, roofBack, roofFront, y0, y1, w0, w1, paint, glass = GLASS }) {
-  const c = b.loft([
+  const c = b.on(S.paint).loft([
     { z: back, zt: roofBack, y0, y1, w0, w1 },
     { z: front, zt: roofFront, y0, y1, w0, w1 },
   ], paint);
@@ -113,17 +120,19 @@ function cabin(b, { back, front, roofBack, roofFront, y0, y1, w0, w1, paint, gla
   const mid = V(0, (y0 + y1) / 2, (back + front) / 2);
   b.face(c.back, paint, mid);
   b.face(c.front, paint, mid);
+  b.on(S.glass);
   b.patch(c.back, 0.09, 0.91, 0.12, 0.86, glass, mid);
   b.patch(c.front, 0.07, 0.93, 0.08, 0.9, glass, mid);
   for (const s of [c.left[0], c.right[0]]) {
     b.patch(s, 0.1, 0.5, 0.16, 0.86, glass, mid);
     b.patch(s, 0.54, 0.9, 0.16, 0.86, glass, mid);
   }
+  b.on(S.paint);
   return { ...c, mid };
 }
 
 function playerCar() {
-  const b = new Builder(), P = '#e3241c', DEEP = '#b51612';
+  const b = new Builder(S.paint), P = '#e3241c', DEEP = '#b51612';
   const body = b.loft([
     { z: 2.3, y0: 0.42, y1: 0.9, w0: 0.95, w1: 0.95 },
     { z: 1.3, y0: 0.24, y1: 0.98, w0: 1.06, w1: 1.0 },
@@ -134,26 +143,31 @@ function playerCar() {
   const c = V(0, 0.5, 0);
   b.patch(body.tops[2], 0.16, 0.2, 0.05, 0.95, DEEP, c);
   b.patch(body.tops[2], 0.8, 0.84, 0.05, 0.95, DEEP, c);
+  b.on(S.plain);
   for (const s of [body.left[0], body.right[0], body.left[1], body.right[1]]) b.patch(s, 0, 1, 0.08, 0.2, DARK, c);
+  b.on(S.paint);
   for (const s of [body.left[1], body.right[1]]) for (const v of [0.4, 0.52, 0.64]) b.patch(s, 0.04, 0.34, v, v + 0.06, DEEP, c);
 
   const top = cabin(b, { back: 1.75, front: -0.95, roofBack: 0.55, roofFront: -0.15, y0: 0.86, y1: 1.34, w0: 0.9, w1: 0.68, paint: P });
   // Rear window louvres
+  b.on(S.plain);
   b.patch(top.back, 0.13, 0.87, 0.04, 0.94, '#0c0c0f', top.mid, 0.02);
   for (let i = 0; i < 5; i++) b.patch(top.back, 0.13, 0.87, 0.07 + i * 0.175, 0.17 + i * 0.175, '#34353b', top.mid, 0.06);
 
   // Spoiler
+  b.on(S.paint);
   b.box(0, 1.2, 2.14, 2.12, 0.08, 0.42, P);
   b.box(0, 1.245, 2.32, 2.12, 0.05, 0.07, DEEP);
   for (const x of [-0.92, 0.92]) b.box(x, 1.03, 2.12, 0.09, 0.32, 0.34, P);
   // Back end
+  b.on(S.plain);
   b.box(0, 0.7, 2.31, 1.76, 0.24, 0.06, '#17171a');
   for (const s of [-1, 1]) {
     b.box(s * 0.62, 0.7, 2.35, 0.46, 0.16, 0.04, RED_LIGHT);
     b.box(s * 0.3, 0.7, 2.35, 0.14, 0.16, 0.04, AMBER);
-    b.cylinder(s * 0.45, 0.36, 2.34, 0.08, 0.08, 0.2, 8, '#6d7076', 'z');
-    b.box(s * 1.06, 0.98, -0.62, 0.26, 0.15, 0.2, P);
-    b.box(s * 0.6, 0.56, -2.2, 0.36, 0.08, 0.1, '#ffe9b0');
+    b.on(S.metal).cylinder(s * 0.45, 0.36, 2.34, 0.08, 0.08, 0.2, 8, '#6d7076', 'z');
+    b.on(S.paint).box(s * 1.06, 0.98, -0.62, 0.26, 0.15, 0.2, P);
+    b.on(S.plain).box(s * 0.6, 0.56, -2.2, 0.36, 0.08, 0.1, '#ffe9b0');
   }
   b.box(0, 0.44, 2.28, 1.8, 0.2, 0.12, DARK);
   wheels(b, 0.96, 1.42, -1.42, 0.38);
@@ -161,7 +175,7 @@ function playerCar() {
 }
 
 function sedan(P, { hatch = false } = {}) {
-  const b = new Builder();
+  const b = new Builder(S.paint);
   b.loft([
     { z: 2.35, y0: 0.4, y1: 0.95, w0: 0.96, w1: 0.92 },
     { z: 1.2, y0: 0.26, y1: 1.0, w0: 1.04, w1: 0.97 },
@@ -169,19 +183,20 @@ function sedan(P, { hatch = false } = {}) {
     { z: -2.35, y0: 0.38, y1: 0.86, w0: 0.97, w1: 0.9 },
   ], P);
   cabin(b, { back: hatch ? 2.2 : 1.5, front: -1.15, roofBack: hatch ? 1.7 : 0.95, roofFront: -0.4, y0: 0.97, y1: 1.56, w0: 0.92, w1: 0.74, paint: P });
+  b.on(S.metal);
   for (const z of [2.38, -2.38]) b.box(0, 0.5, z, 2.0, 0.16, 0.16, '#c9ccd0');
   for (const s of [-1, 1]) {
-    b.box(s * 0.72, 0.76, 2.36, 0.4, 0.17, 0.05, RED_LIGHT);
+    b.on(S.plain).box(s * 0.72, 0.76, 2.36, 0.4, 0.17, 0.05, RED_LIGHT);
     b.box(s * 0.66, 0.7, -2.36, 0.36, 0.18, 0.05, '#fff3cf');
-    b.box(s * 1.06, 1.08, -0.75, 0.2, 0.14, 0.14, P);
+    b.on(S.paint).box(s * 1.06, 1.08, -0.75, 0.2, 0.14, 0.14, P);
   }
-  b.box(0, 0.74, 2.37, 0.52, 0.16, 0.04, '#eeeeea');
+  b.on(S.plain).box(0, 0.74, 2.37, 0.52, 0.16, 0.04, '#eeeeea');
   wheels(b, 0.95, 1.45, -1.45);
   return b.build();
 }
 
 function coupe(P, stripe) {
-  const b = new Builder(), c = V(0, 0.5, 0);
+  const b = new Builder(S.paint), c = V(0, 0.5, 0);
   const body = b.loft([
     { z: 2.2, y0: 0.4, y1: 0.98, w0: 0.92, w1: 0.86 },
     { z: 1.3, y0: 0.25, y1: 1.0, w0: 1.02, w1: 0.95 },
@@ -195,42 +210,44 @@ function coupe(P, stripe) {
     b.patch(body.back, 0.38, 0.62, 0.1, 1, stripe, c, 0.014);
   }
   b.box(0, 1.06, 2.1, 1.7, 0.06, 0.26, P);
-  b.box(0, 0.45, 2.2, 1.74, 0.16, 0.1, DARK);
+  b.on(S.plain).box(0, 0.45, 2.2, 1.74, 0.16, 0.1, DARK);
   for (const s of [-1, 1]) {
-    b.box(s * 0.62, 0.76, 2.21, 0.4, 0.15, 0.05, RED_LIGHT);
+    b.on(S.plain).box(s * 0.62, 0.76, 2.21, 0.4, 0.15, 0.05, RED_LIGHT);
     b.box(s * 0.6, 0.6, -2.18, 0.34, 0.14, 0.06, '#fff3cf');
-    b.box(s * 1.0, 1.02, -0.6, 0.2, 0.13, 0.15, P);
+    b.on(S.paint).box(s * 1.0, 1.02, -0.6, 0.2, 0.13, 0.15, P);
   }
   wheels(b, 0.92, 1.36, -1.36);
   return b.build();
 }
 
 function truck() {
-  const b = new Builder(), W = '#f3efe4', T = '#2f9c95';
+  const b = new Builder(S.paint), W = '#f3efe4', T = '#2f9c95';
   const cargo = b.box(0, 1.85, 1.0, 2.24, 2.2, 5.2, W);
   const c = V(0, 1.85, 1.0);
   b.patch(cargo.back, 0.05, 0.485, 0.05, 0.95, '#dcd6c6', c);
   b.patch(cargo.back, 0.515, 0.95, 0.05, 0.95, '#dcd6c6', c);
   for (const s of [cargo.left[0], cargo.right[0]]) b.patch(s, 0, 1, 0.2, 0.42, T, c);
   b.patch(cargo.tops[0], 0.05, 0.95, 0.03, 0.97, '#fffcf3', c);
-  b.box(0, 0.62, 0.2, 1.7, 0.3, 7.0, DARK);
-  b.loft([
+  b.on(S.metal).box(0, 0.62, 0.2, 1.7, 0.3, 7.0, DARK);
+  b.on(S.paint).loft([
     { z: -1.75, y0: 0.45, y1: 2.2, w0: 1.06, w1: 0.95 },
     { z: -3.65, zt: -3.05, y0: 0.45, y1: 2.2, w0: 1.06, w1: 0.95 },
   ], T);
-  b.box(0, 0.6, 3.62, 2.1, 0.18, 0.12, '#c9ccd0');
+  b.on(S.metal).box(0, 0.6, 3.62, 2.1, 0.18, 0.12, '#c9ccd0');
+  b.on(S.plain);
   for (const s of [-1, 1]) b.box(s * 0.85, 0.62, 3.7, 0.3, 0.14, 0.04, RED_LIGHT);
   wheels(b, 1.0, 2.3, -2.5, 0.48);
   return b.build();
 }
 
 function fuelCan() {
-  const b = new Builder(), G = '#18b85c', c = V(0, 1, 0);
+  const b = new Builder(S.paint), G = '#18b85c', c = V(0, 1, 0);
   const can = b.box(0, 1.0, 0, 1.25, 1.5, 0.6, G);
   b.box(0, 1.92, 0, 0.8, 0.12, 0.24, '#0f8f45');
   for (const x of [-0.34, 0.34]) b.box(x, 1.8, 0, 0.12, 0.2, 0.24, '#0f8f45');
   b.box(0.46, 1.84, 0, 0.24, 0.2, 0.24, '#ffd23c');
   // Drop shape on both sides and a light top so it reads from above
+  b.on(S.plain);
   for (const q of [can.back, can.front]) {
     const z = q[0].z + Math.sign(q[0].z) * 0.02;
     b.face([V(0, 1.55, z), V(0.32, 0.95, z), V(0.22, 0.62, z), V(-0.22, 0.62, z), V(-0.32, 0.95, z)], '#ffffff', c);
@@ -256,7 +273,7 @@ const ROAD = '#6f6763', LINE = '#fbf6ea', STONE = '#d8cbb8';
 
 function tree(b, r, x, z, size, detail) {
   b.at(x, 0, z, r() * 6.28, size);
-  b.cylinder(0, 0.9, 0, 0.26, 0.17, 1.8, 5, '#8a5530');
+  b.on(S.bark).cylinder(0, 0.9, 0, 0.26, 0.17, 1.8, 5, '#8a5530');
   const hue = 0.245 + r() * 0.05, light = 0.29 + r() * 0.06;
   const blobs = detail ? [[0, 2.9, 0, 1.55], [0.85, 2.35, 0.35, 1.05], [-0.75, 2.45, -0.45, 1.1]] : [[0, 2.7, 0, 1.75]];
   const shape = new THREE.IcosahedronGeometry(1, 1);
@@ -267,6 +284,7 @@ function tree(b, r, x, z, size, detail) {
     const k = moved.get(key);
     p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
   }
+  b.on(S.foliage);
   for (const [bx, by, bz, s] of blobs) {
     const m = new THREE.Matrix4().compose(V(bx, by, bz), new THREE.Quaternion(), V(s, s * 0.9, s));
     b.mesh(shape, m, (q) => new THREE.Color().setHSL(hue, 0.62, light + (q.y - 2.6) * 0.035));
@@ -283,22 +301,24 @@ function house(b, r, x, z, ry) {
     const ridge = Math.max(0.3, c - a * 0.85);
     const [t0, t1] = [V(cx, y + h, cz + ridge), V(cx, y + h, cz - ridge)];
     const mid = V(cx, y + 0.2, cz);
+    b.on(S.roof);
     b.face([base[0], base[1], t0], roof, mid);
     b.face([base[1], base[2], t1, t0], roof, mid);
     b.face([base[2], base[3], t1], roof, mid);
     b.face([base[3], base[0], t0, t1], roof, mid);
-    b.face(base, '#c9b48e', mid);
+    b.on(S.plaster).face(base, '#c9b48e', mid);
   };
-  const main = b.box(0, 1.6, 0, 7, 3.2, 9, wall);
+  const main = b.on(S.plaster).box(0, 1.6, 0, 7, 3.2, 9, wall);
   hip(0, 0, 7, 9, 3.2, 2.7);
   b.box(4.1, 1.35, 1.6, 3, 2.7, 4.2, wall);
   hip(4.1, 1.6, 3, 4.2, 2.7, 1.7);
-  b.box(-1.7, 5.2, -1.4, 0.75, 1.7, 0.75, '#c98f63');
+  b.on(S.stone).box(-1.7, 5.2, -1.4, 0.75, 1.7, 0.75, '#c98f63');
   const c = V(0, 1.6, 0);
+  b.on(S.glass);
   b.patch(main.back, 0.14, 0.38, 0.38, 0.74, '#3d5f80', c, 0.03);
   b.patch(main.back, 0.6, 0.84, 0.38, 0.74, '#3d5f80', c, 0.03);
-  b.patch(main.right[0], 0.62, 0.74, 0.0, 0.62, '#9a4f2b', c, 0.03);
-  b.patch(main.right[0], 0.8, 0.93, 0.38, 0.74, '#3d5f80', c, 0.03);
+  b.on(S.plain).patch(main.right[0], 0.62, 0.74, 0.0, 0.62, '#9a4f2b', c, 0.03);
+  b.on(S.glass).patch(main.right[0], 0.8, 0.93, 0.38, 0.74, '#3d5f80', c, 0.03);
   for (const s of [0.3, 1.2, 2.2]) {
     b.face([V(5.62, 0.9 + 0, s), V(5.62, 0.9, s + 0.6), V(5.62, 1.8, s + 0.6), V(5.62, 1.8, s)], '#3d5f80', c);
   }
@@ -306,8 +326,8 @@ function house(b, r, x, z, ry) {
 
 function palmSign(b, x, z) {
   b.at(x, 0, z, -0.12);
-  b.cylinder(0, 1.6, 0, 0.07, 0.07, 3.2, 6, '#b9b6c4');
-  b.cylinder(0, 3.9, 0, 1.08, 1.08, 0.12, 20, '#c9b7f2', 'z');
+  b.on(S.metal).cylinder(0, 1.6, 0, 0.07, 0.07, 3.2, 6, '#b9b6c4');
+  b.on(S.plain).cylinder(0, 3.9, 0, 1.08, 1.08, 0.12, 20, '#c9b7f2', 'z');
   b.cylinder(0, 3.9, 0.05, 0.96, 0.96, 0.12, 20, '#5b1fb0', 'z');
   const white = '#ffffff', f = 0.125, back = V(0, 3.9, -1);
   b.face([V(-0.12, 3.22, f), V(0.06, 3.22, f), V(0.1, 4.05, f), V(0.0, 4.05, f)], white, back);
@@ -321,7 +341,7 @@ function palmSign(b, x, z) {
 export function chunkGeometry(r, index) {
   const b = new Builder(), L = CHUNK;
   // Local z runs from 0 back to minus L.
-  b.at();
+  b.at().on(S.grass);
   b.ground(-190, -6.4, 0, -L, -0.02, '#8bc926');
   b.ground(6.0, 190, 0, -L, -0.02, '#8ecc28');
   for (let i = 0; i < 16; i++) {
@@ -329,16 +349,19 @@ export function chunkGeometry(r, index) {
     b.ground(x - w, x + w, z, z - 4 - r() * 8, 0.0, r() < 0.5 ? '#82c022' : '#97d333');
   }
 
-  b.ground(-6.4, 6.0, 0, -L, 0.01, ROAD);
+  b.on(S.asphalt).ground(-6.4, 6.0, 0, -L, 0.01, ROAD);
+  b.on(S.plain);
   for (const x of [-5.25, 5.25]) b.ground(x - 0.09, x + 0.09, 0, -L, 0.035, LINE);
   for (let z = 0; z < L; z += 10) for (const x of [-1.65, 1.65]) b.ground(x - 0.09, x + 0.09, -z - 3, -z - 7, 0.035, LINE);
 
   // Guard rail on the left
+  b.on(S.metal);
   b.box(-6.15, 0.8, -L / 2, 0.1, 0.34, L, '#c3c6cd');
   b.box(-6.09, 0.8, -L / 2, 0.06, 0.1, L, '#8d929d');
   for (let z = 2; z < L; z += 4) b.box(-6.3, 0.45, -z, 0.14, 0.9, 0.18, '#8b8f99');
 
   // Kerb on the right, with a parking bay in most chunks
+  b.on(S.stone);
   const bay = index % 3 !== 2;
   const [z0, z1] = [-12, -36];
   const kerb = (x, a, c) => {
@@ -349,15 +372,17 @@ export function chunkGeometry(r, index) {
   if (bay) {
     kerb(6.25, 0, z0); kerb(6.25, z1, -L); kerb(10.4, z0, z1);
     flat(6.0, 10.65, z0); flat(6.0, 10.65, z1);
-    b.ground(5.95, 10.2, z0, z1, 0.015, '#746c68');
+    b.on(S.asphalt).ground(5.95, 10.2, z0, z1, 0.015, '#746c68');
+    b.on(S.plain);
     for (const z of [z0 - 8, z0 - 16]) b.ground(6.1, 10.0, z + 0.09, z - 0.09, 0.03, LINE);
     const greys = [sedan('#8b8d90', { hatch: true }), sedan('#9c9ea0'), sedan('#77797d', { hatch: true })];
     [0, 1, 2].filter(() => r() < 0.8).forEach((i) => {
-      const g = greys[Math.floor(r() * 3)], p = g.attributes.position, k = g.attributes.color;
+      const g = greys[Math.floor(r() * 3)], p = g.attributes.position, k = g.attributes.color, s = g.attributes.surface;
       const [dx, dz] = [8.1 + r() * 0.2, z0 - 4 - i * 8 + r() * 0.6];
       for (let n = 0; n < p.count; n++) {
         b.pos.push(p.getX(n) + dx, p.getY(n), p.getZ(n) + dz);
         b.colour.push(k.getX(n), k.getY(n), k.getZ(n));
+        b.surface.push(s.getX(n));
       }
     });
   } else kerb(6.25, 0, -L);
