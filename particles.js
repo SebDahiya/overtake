@@ -10,7 +10,7 @@ const WORDS = 12; // numbers for each particle: place and birth, speed and life,
 // drag: how quickly the air stops it. pull: metres a second per second upwards. grow: how many sizes it gains.
 // loose: random speed sideways and up. life and size: least and most.
 const CLOUDS = {
-  smoke: { id: 0, tone: [0.9, 0.89, 0.88], thick: 0.5, drag: 1.5, pull: 0.75, grow: 3.6, loose: [1.3, 0.5], life: [1.5, 2.7], size: [0.38, 0.6] },
+  smoke: { id: 0, tone: [0.9, 0.89, 0.88], thick: 0.44, drag: 1.5, pull: 0.75, grow: 3.6, loose: [1.3, 0.5], life: [1.5, 2.7], size: [0.38, 0.6] },
   dust: { id: 1, tone: [0.6, 0.47, 0.31], thick: 0.46, drag: 1.7, pull: -0.25, grow: 3.2, loose: [1.5, 0.7], life: [0.9, 1.9], size: [0.35, 0.6] },
   spray: { id: 2, tone: [0.85, 0.92, 1], thick: 0.3, drag: 1.9, pull: -5, grow: 2.6, loose: [0.9, 0.8], life: [0.45, 0.85], size: [0.28, 0.5] },
   exhaust: { id: 3, tone: [0.5, 0.5, 0.53], thick: 0.26, drag: 2.4, pull: 0.5, grow: 3, loose: [0.4, 0.2], life: [0.35, 0.7], size: [0.1, 0.16] },
@@ -51,7 +51,7 @@ function ring(most, material) {
 // Lumps for the clouds, made once: soft noise that repeats, 64 by 64
 function lumps() {
   const N = 64, out = new Uint8Array(N * N * 4), grid = (n, seed) => { let s = seed; return Float32Array.from({ length: n * n }, () => (s = (s * 16807) % 2147483647) / 2147483647); };
-  const layers = [[4, 0.5], [8, 0.3], [16, 0.2]].map(([n, k], i) => [n, k, grid(n, 71 + i * 13)]);
+  const layers = [[4, 0.42], [8, 0.33], [16, 0.25]].map(([n, k], i) => [n, k, grid(n, 71 + i * 13)]);
   const at = (x, y) => layers.reduce((sum, [n, k, g]) => {
     const u = (((x + N) % N) / N) * n, v = (((y + N) % N) / N) * n, i = Math.floor(u), j = Math.floor(v), e = (t) => t * t * (3 - 2 * t), a = e(u - i), b = e(v - j), q = (p, r) => g[(r % n) * n + (p % n)];
     return sum + k * ((q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b);
@@ -77,7 +77,7 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
         vec3 way = ways[ id ], p = birth.xyz + fly( flight.xyz, vec3( 0.0, way.y, 0.0 ), way.x, t ); float size = kind.z * ( 1.0 + way.z * ( 1.0 - exp( - 2.6 * k ) ) );
         p.y = max( p.y, kind.w + size * 0.12 );
         vec4 eye = viewMatrix * vec4( p, 1.0 ); float z = - eye.z;
-        float fade = ( 1.0 - k ) * ( 1.0 - k * 0.35 ) * min( 1.0, t * 14.0 ) * smoothstep( 0.5, 1.6 + size * 1.1, z ); // thin right in front of the lens
+        float fade = ( 1.0 - k ) * ( 1.0 - k * 0.35 ) * min( 1.0, 0.15 + t * 4.5 ) * smoothstep( 0.5, 1.6 + size * 1.1, z ); // thin right in front of the lens
         if ( fade < 0.01 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); return; }
         float turn = kind.y * 6.2832 + ( kind.y - 0.5 ) * 5.0 * ( 1.0 - exp( - 1.4 * t ) ); // rolls, and slows down
         vAt = position.xy; vRoll = vec2( cos( turn ), sin( turn ) ); vPuff = vec4( z, size, kind.y, t ); vTone = vec4( tone[ id ].rgb, tone[ id ].a * fade );
@@ -90,11 +90,11 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
         float ball = sqrt( 1.0 - r ), z = texelFetch( deep, ivec2( gl_FragCoord.xy ) * 2, 0 ).r; z = nearFar.x * nearFar.y / ( nearFar.y - ( nearFar.y - nearFar.x ) * z );
         float room = ( z - vPuff.x + ball * vPuff.y * 0.55 ) / ( vPuff.y * 0.75 ); if ( room <= 0.0 ) discard; // soft where something solid is close behind
         vec2 p = vec2( vRoll.x * vAt.x + vRoll.y * vAt.y, vRoll.x * vAt.y - vRoll.y * vAt.x );
-        vec3 n = texture2D( noise, p * 0.31 + vPuff.z * 7.0 ).rgb, m = texture2D( noise, p * 0.47 - vPuff.z * 3.0 + vec2( vPuff.w * 0.09, 0.0 ) ).rgb;
-        float lump = n.r * 0.6 + m.r * 0.4, a = smoothstep( 0.18, 0.95, ball * ( 0.45 + 1.15 * lump ) ) * vTone.a * min( room, 1.0 ); if ( a < 0.004 ) discard;
+        vec3 n = texture2D( noise, p * 0.42 + vPuff.z * 7.0 ).rgb, m = texture2D( noise, p * 0.7 - vPuff.z * 3.0 + vec2( vPuff.w * 0.09, 0.0 ) ).rgb;
+        float lump = clamp( ( n.r * 0.6 + m.r * 0.4 - 0.5 ) * 2.4 + 0.5, 0.0, 1.0 ), a = smoothstep( 0.0, 0.7, ball * 1.12 - ( 1.0 - lump ) * ( 0.62 + min( vPuff.w, 2.0 ) * 0.12 ) ) * vTone.a * min( room, 1.0 ); if ( a < 0.004 ) discard;
         vec2 g = ( n.gb + m.gb - 1.0 ) * 1.3; g = vec2( vRoll.x * g.x - vRoll.y * g.y, vRoll.x * g.y + vRoll.y * g.x );
         vec3 normal_ = normalize( vec3( vAt - g, ball + 0.25 ) ); float up = dot( normal_, upView ) * 0.5 + 0.5, sun = dot( normal_, sunView ) * 0.5 + 0.5;
-        vec3 c = vTone.rgb * ( mix( lowLight, skyLight, up ) + sunLight * sun * sun * ( 0.6 + 0.6 * lump ) + vLamp );
+        vec3 c = vTone.rgb * ( mix( lowLight, skyLight, up ) * ( 0.7 + 0.45 * lump ) + sunLight * sun * sun * ( 0.45 + 0.75 * lump ) + vLamp );
         gl_FragColor = vec4( c * a, a ); }`,
   }));
   const hard = ring(256, new THREE.ShaderMaterial({
@@ -157,9 +157,9 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
       if (wet > 0.12 && down && sim.onRoad && v > 7) drops += dt * wet * Math.min(80, (v - 5) * 2.1);
       while (drops > 1) { drops--; at(soft, CLOUDS.spray, (rand() < 0.5 ? -0.82 : 0.82) + some() * 0.3, rand() < 0.75 ? -1.5 : 1.2, 0.18, 0.55, 0, 0.8 + v * 0.014, rand() * dt); }
       if (wet > 0.12) { // the cars around throw up water too
-        mist += dt * wet * 26;
-        while (mist > 1) { mist--; const c = sim.cars[Math.floor(rand() * sim.cars.length)]; if (!c || !(c.v > 8) || Math.abs(c.x - sim.x) + Math.abs(c.z - sim.z) > 90) continue;
-          const cx = -Math.sin(c.h), cz = -Math.cos(c.h), s = some() * 1.7, b = c.l / 2; one(soft, CLOUDS.spray, c.x - cx * b - cz * s, c.y + 0.25, c.z - cz * b + cx * s, cx * c.v * 0.55, 0.5, cz * c.v * 0.55, c.y, rand() * dt, 1.3); }
+        mist += dt * wet * 34;
+        while (mist > 1) { mist--; const c = sim.cars[Math.floor(rand() * sim.cars.length)]; if (!c || !(c.v > 8) || rand() > 0.12 * sim.cars.length || Math.abs(c.x - sim.x) + Math.abs(c.z - sim.z) > 90) continue;
+          const cx = -Math.sin(c.h), cz = -Math.cos(c.h), s = some() * 1.7, b = c.l / 2; one(soft, CLOUDS.spray, c.x - cx * b - cz * s, c.y + 0.25, c.z - cz * b + cx * s, cx * c.v * 0.55, 0.5, cz * c.v * 0.55, c.y, rand() * dt, 1); }
       }
       if (world && (looked -= dt) < 0) { looked = 0.5; const r = world.road(sim.x, sim.z, 1, sim.y); green = !r || r.edge.kind === 'country'; }
       if (green && down && v > 14 && wet < 0.6) leaves += dt * Math.min(16, (v - 10) * (sim.onRoad ? 0.16 : 0.42));
@@ -175,9 +175,9 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
     update(dt, camera) {
       now.value += dt;
       if (sky?.sun) { // the same light that falls on the road
-        sunLight.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * 0.3); skyLight.value.copy(sky.hemi.color).multiplyScalar(sky.hemi.intensity * 0.36); lowLight.value.copy(sky.hemi.groundColor).multiplyScalar(sky.hemi.intensity * 0.3).lerp(skyLight.value, 0.25);
+        sunLight.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * 0.3); skyLight.value.copy(sky.hemi.color).multiplyScalar(sky.hemi.intensity * (0.36 - 0.16 * light.night.value)); lowLight.value.copy(sky.hemi.groundColor).multiplyScalar(sky.hemi.intensity * 0.3).lerp(skyLight.value, 0.25);
       }
-      u.tailOn.value = light.headOn.value * tail * 1.4;
+      u.tailOn.value = light.headOn.value * tail * (0.04 + 0.12 * light.night.value);
       soft.send(now.value); hard.send(now.value);
       if (camera) hard.mesh.material.uniforms.pixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / 900;
     },

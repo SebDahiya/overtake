@@ -4,7 +4,7 @@ import * as THREE from './vendor/three.min.js';
 import { SKY } from './sky.js';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
-const SHUTTER = 1 / 75; // seconds the blur of one picture covers at full strength
+const SHUTTER = 1 / 45; // seconds the blur of one picture covers at full strength
 export function createPost(renderer, sky, { light = false } = {}) {
   const half = { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter };
   // 32 bits per pixel instead of 64. It has no alpha and no negative colours, and the scene needs neither.
