@@ -223,7 +223,8 @@ function finish(texels, layer, size, H, R, C, limit) {
 // The layers. Capital letters are full size fields, small letters half size ones, all shared scratch
 // space that starts out dirty. a, b and d are cleared before each layer. Each returns its slope limit.
 
-// Stones about 4 cm across, worn smoother patches. No cracks: they gave the 4 m repeat away.
+// Stones about 4 cm across, patches that are worn a little. Large differences in roughness look like
+// puddles against a low sun, so they stay small. No cracks: they gave the 4 m repeat away.
 function asphalt({ size, half, H, R, C, A, B, D, N, ID, a, b, d }) {
   fbm(a, half, 3, 3, 3, 1, 101); // broad unevenness
   noise(noise(b, half, 4, 3, 0.7, 131), half, 7, 6, 0.45, 132); // wear
@@ -234,8 +235,8 @@ function asphalt({ size, half, H, R, C, A, B, D, N, ID, a, b, d }) {
   for (let i = 0; i < H.length; i++) {
     const r = RND[ID[i] & 4095], q = RND[(ID[i] * 7 + 13) & 4095] - 0.5, near = N[i];
     const worn = B[i], dome = near > 0.38 ? 0 : 1 - near / 0.38;
-    H[i] = 0.0045 * dome * (0.45 + 0.55 * r) * (1 - 0.65 * worn) + A[i] * 0.012;
-    R[i] = 226 - 72 * worn + q * 22 - dome * 6;
+    H[i] = 0.0045 * dome * (0.45 + 0.55 * r) * (1 - 0.65 * worn) + A[i] * 0.004;
+    R[i] = 224 - 14 * worn + q * 16 - dome * 6;
     C[i] = q * 0.36 * dome + dome * 0.06 + worn * 0.04 + A[i] * 0.03 + D[i] * 0.07;
   }
   return 4;
