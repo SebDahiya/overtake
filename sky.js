@@ -2,47 +2,53 @@
 // the haze in the distance and the reflections on the car, so they always agree.
 import * as THREE from './vendor/three.min.js';
 import { light, HEAD_BEAM } from './light.js';
+import { skyTable, WIDE as AIR_W, TALL as AIR_H } from './atmosphere.js';
 
 const c = (r, g, b) => new THREE.Color(r, g, b);
 // high, round: where the sun or moon stands, in degrees. lift is added to the darkest parts of the picture,
 // shadows and lights tint dark and bright parts, rays is how strong the beams of light are.
 export const TIMES = {
   evening: {
-    name: 'Evening', high: 17, round: 118, night: 0.1,
+    name: 'Evening', high: 17, round: 118, night: 0.1, air: [13, 11.5, 13.5], dust: 0.007,
     sun: c(1.0, 0.63, 0.33), sunPower: 6.2, skyLight: c(0.56, 0.7, 1.0), groundLight: c(0.36, 0.33, 0.18), soft: 1.9,
     top: c(0.075, 0.2, 0.48), low: c(0.92, 0.6, 0.4), glow: c(1.5, 0.62, 0.2), cloudLit: c(1.45, 0.92, 0.6), cloudDark: c(0.44, 0.4, 0.5), haze: 1 / 1500,
     exposure: 0.9, shadows: c(0.86, 0.98, 1.16), lights: c(1.06, 1.0, 0.9), lift: c(0.004, 0.006, 0.014), saturation: 1.12, contrast: 1.1, rays: 0.55, cloud: 0.5,
   },
   noon: {
-    name: 'Noon', high: 52, round: 140, night: 0,
+    name: 'Noon', high: 52, round: 140, night: 0, air: [8.5, 11.5, 15.5], dust: 0.004,
     sun: c(1.0, 0.94, 0.83), sunPower: 5.4, skyLight: c(0.6, 0.78, 1.0), groundLight: c(0.45, 0.42, 0.28), soft: 1.7,
     top: c(0.035, 0.17, 0.52), low: c(0.5, 0.71, 0.92), glow: c(0.5, 0.42, 0.3), cloudLit: c(1.45, 1.43, 1.38), cloudDark: c(0.56, 0.65, 0.8), haze: 1 / 2100,
     exposure: 0.84, shadows: c(0.9, 0.99, 1.1), lights: c(1.04, 1.005, 0.94), lift: c(0.0, 0.004, 0.012), saturation: 1.1, contrast: 1.13, rays: 0.4, cloud: 0.54,
   },
   dusk: {
-    name: 'Dusk', high: 5.5, round: 105, night: 0.45,
+    name: 'Dusk', high: 5.5, round: 105, night: 0.45, air: [15, 13, 24], dust: 0.008, city: [0.05, 0.02, 0.05],
     sun: c(1.0, 0.42, 0.2), sunPower: 4.4, skyLight: c(0.46, 0.5, 0.86), groundLight: c(0.34, 0.23, 0.22), soft: 1.55,
     top: c(0.03, 0.065, 0.24), low: c(0.8, 0.34, 0.27), glow: c(2.0, 0.62, 0.16), cloudLit: c(1.6, 0.58, 0.32), cloudDark: c(0.2, 0.17, 0.32), haze: 1 / 1250,
     exposure: 1.08, shadows: c(0.9, 0.97, 1.13), lights: c(1.1, 0.98, 0.86), lift: c(0.004, 0.006, 0.022), saturation: 1.08, contrast: 1.1, rays: 0.6, cloud: 0.54,
   },
   night: {
-    name: 'Night', high: 27, round: 128, night: 1,
+    name: 'Night', high: 27, round: 128, night: 1, city: [0.13, 0.055, 0.12],
     sun: c(0.5, 0.68, 1.0), sunPower: 1.25, skyLight: c(0.3, 0.44, 0.88), groundLight: c(0.13, 0.15, 0.22), soft: 0.7,
     top: c(0.006, 0.014, 0.046), low: c(0.035, 0.065, 0.135), glow: c(0.07, 0.1, 0.17), cloudLit: c(0.17, 0.215, 0.32), cloudDark: c(0.018, 0.027, 0.055), haze: 1 / 1500,
-    exposure: 1.35, shadows: c(0.84, 0.97, 1.18), lights: c(1.05, 1.0, 0.93), lift: c(0.003, 0.007, 0.02), saturation: 1.02, contrast: 1.06, rays: 0.16, cloud: 0.47,
+    exposure: 1.35, shadows: c(0.84, 0.97, 1.18), lights: c(1.05, 1.0, 0.93), lift: c(0.003, 0.007, 0.02), saturation: 1.2, contrast: 1.1, rays: 0.16, cloud: 0.47,
   },
 };
 const CLOUD_TIME = 5; // seconds in which one new picture of the clouds is painted, a few rows every frame
 
 export const SKY = `
 uniform vec3 sunDir, skyTop, skyLow, skyGlow, cloudLit, cloudDark;
-uniform float clock, cloudMix, skyRain;
+uniform float clock, cloudMix, skyRain, skyPlain;
+uniform vec3 cityGlow;
+uniform sampler2D skyAir;
 uniform sampler2D cloudA, cloudB;
 vec3 skyBase( vec3 d ) {
   float y = max( d.y, 0.0 ), s = max( dot( d, sunDir ), 0.0 );
   vec3 c = mix( skyLow, skyTop, 1.0 - exp( - y * 4.2 ) );
   float flat_ = max( dot( normalize( d.xz + 1e-5 ), normalize( sunDir.xz ) ), 0.0 );
   c += skyGlow * ( 0.34 * pow( flat_, 5.0 ) * exp( - y * 6.0 ) + 0.4 * pow( s, 24.0 ) );
+  float around = dot( normalize( d.xz + 1e-5 ), normalize( sunDir.xz ) );
+  vec3 air = texture2D( skyAir, vec2( 0.0104 + 0.9792 * sqrt( max( 0.0, 0.5 - 0.5 * around ) ), 0.0104 + 0.9792 * sqrt( y ) ) ).rgb; // worked out in atmosphere.js
+  c = mix( air, c, skyPlain ) + cityGlow * exp( - y * 7.0 );
   return c;
 }
 float skyHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
@@ -84,7 +90,14 @@ const DOME = 'varying vec3 vDir; void main() { vDir = ( modelMatrix * vec4( posi
 const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export function createSky(renderer, scene) {
-  const uniforms = { sunDir: { value: new THREE.Vector3() }, clock: { value: 0 }, sunBall: { value: 1 }, moon: { value: 0 }, cloudA: { value: null }, cloudB: { value: null }, cloudMix: { value: 0 }, skyRain: { value: 0 } };
+  const uniforms = { sunDir: { value: new THREE.Vector3() }, clock: { value: 0 }, sunBall: { value: 1 }, moon: { value: 0 }, cloudA: { value: null }, cloudB: { value: null }, cloudMix: { value: 0 }, skyRain: { value: 0 }, skyPlain: { value: 0.3 }, cityGlow: { value: new THREE.Color(0, 0, 0) } };
+  const airData = new Uint16Array(AIR_W * AIR_H * 4), airMap = new THREE.DataTexture(airData, AIR_W, AIR_H, THREE.RGBAFormat, THREE.HalfFloatType); airMap.magFilter = airMap.minFilter = THREE.LinearFilter; uniforms.skyAir = { value: airMap };
+  const airs = {};
+  function setAir(key, t) { // each time of day is worked out once
+    const table = airs[key] ??= skyTable(Math.max(3, t.high) * THREE.MathUtils.DEG2RAD, t.dust ?? 0.006), k = t.air ?? [13, 13, 13];
+    for (let i = 0; i < table.length; i++) airData[i] = i % 4 === 3 ? 15360 : THREE.DataUtils.toHalfFloat(Math.min(30, table[i] * k[i % 4]));
+    airMap.needsUpdate = true;
+  }
   for (const k of ['skyTop', 'skyLow', 'skyGlow', 'cloudLit', 'cloudDark', 'sunColour']) uniforms[k] = { value: new THREE.Color() };
   const quality = { shadowSize: 1024, shadowRanges: 2, rain: 3000 };
 
@@ -237,7 +250,7 @@ export function createSky(renderer, scene) {
   function apply() {
     const t = sky.time, r = light.rainfall.value, u = uniforms, k = 0.85 * smooth(0, 0.7, r); applied = r;
     u.skyRain.value = k;
-    toGrey(u.skyTop.value.copy(t.top), k); toGrey(u.skyLow.value.copy(t.low), k, 0.78); u.skyTop.value.lerp(u.skyLow.value, 0.55 * k);
+    u.skyPlain.value = Math.max(t.night > 0.9 ? 1 : 0.3, k); toGrey(u.skyTop.value.copy(t.top), k); toGrey(u.skyLow.value.copy(t.low), k, 0.78); u.skyTop.value.lerp(u.skyLow.value, 0.55 * k);
     u.skyGlow.value.copy(t.glow).multiplyScalar(1 - 0.9 * k); toGrey(u.cloudLit.value.copy(t.cloudLit), k, 0.62); toGrey(u.cloudDark.value.copy(t.cloudDark), k, 0.8);
     u.sunColour.value.copy(t.sun).multiplyScalar(1 - 0.9 * k);
     toGrey(sun.color.copy(t.sun), k * 0.8); sun.intensity = t.sunPower * (1 - 1.08 * k); toGrey(hemi.color.copy(t.skyLight), k * 0.7); toGrey(hemi.groundColor.copy(t.groundLight), k * 0.5); hemi.intensity = t.soft * (1 + 0.25 * k);
@@ -255,7 +268,7 @@ export function createSky(renderer, scene) {
       const t = TIMES[key], a = (t.round * Math.PI) / 180, e = (t.high * Math.PI) / 180;
       sky.time = t; sky.key = key; light.night.value = t.night;
       uniforms.sunDir.value.set(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e));
-      uniforms.moon.value = key === 'night' ? 1 : 0; starU.starry.value = smooth(0.3, 1, t.night); stars.visible = t.night > 0.3;
+      setAir(key, t); uniforms.cityGlow.value.setRGB(...(t.city ?? [0, 0, 0])); uniforms.moon.value = key === 'night' ? 1 : 0; starU.starry.value = smooth(0.3, 1, t.night); stars.visible = t.night > 0.3;
       apply(); paintAll(); bake(); wait = 0;
       return t;
     },
