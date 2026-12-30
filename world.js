@@ -39,9 +39,15 @@ const COAST = [[-1950, -200], [-1905, 400], [-1655, 850], [-1255, 1130], [-800, 
 const CANAL = [[660, 1700], [690, 1480], [705, 1300], [745, 1080], [730, 850], [700, 700]], CANAL_HALF = 17;
 // The grid of the downtown lies along the beach: u runs east, v runs away from the sea
 const grid = (u, v) => [-290 + 0.9917 * u + 0.1288 * v, 1205 + 0.1288 * u - 0.9917 * v];
-const along_ = (u0, u1, v) => [grid(u0, v), grid((u0 + u1) / 2, v), grid(u1, v)], inland = (u, v0, v1) => [grid(u, v0), grid(u, (v0 + v1) / 2), grid(u, v1)];
+const eastward = (u0, u1, v) => [grid(u0, v), grid((u0 + u1) / 2, v), grid(u1, v)], northward = (u, v0, v1) => [grid(u, v0), grid(u, (v0 + v1) / 2), grid(u, v1)];
 const HIGHWAY = [[-900, 240], [-500, 338], [-60, 398], [372, 458], [800, 455], [1200, 330], [1440, -80], [1420, -560], [1060, -870], [560, -930], [100, -830], [-380, -860], [-880, -910], [-1270, -640], [-1300, -130]];
 const VIADUCT = [[-900, 240], [800, 455]]; // from here to there the highway runs over the streets of the downtown
+const HOME = { x: -1790, z: -330, kind: 'country' };
+const STATION = [ // canopy, shop: middle and half sizes. pumps and sign: middle. All seen from the middle of the lot, v towards the road
+  { canopy: [0, 3.5, 11, 5.5], pumps: [[-6, 0.8], [6, 0.8], [-6, 6.2], [6, 6.2]], shop: [0, -9.3, 8, 4], sign: [-19.4, 12.4] },
+  { canopy: [6, 1, 9, 7], pumps: [[1, -2.2], [11, -2.2], [1, 4.2], [11, 4.2]], shop: [-14, -4, 5, 8], sign: [19.4, 12.4] },
+  { canopy: [-5, 2.5, 13, 4.5], pumps: [[-13, 2.5], [-5, 2.5], [3, 2.5]], shop: [13, -8.6, 7, 4.6], sign: [-19.4, 12.4] },
+];
 const OUT = 46, RAMP = 290; // how far from the highway a ramp meets the road, and how long it is
 // Roads end where they meet another one: ends reach a little too far and are cut
 const ROADS = [
@@ -53,8 +59,8 @@ const ROADS = [
   { name: 'harbour', exits: true, kind: () => 'avenue', pts: [[1000, -215], [1050, 50], [1110, 360], [1095, 600], [1060, 900], [1040, 1300], [1030, 1610]] },
   { name: 'central', kind: (x) => (x < 1420 ? 'avenue' : 'country'), pts: [[-1710, 550], [-1350, 640], [-1000, 745], grid(-330, 330), grid(110, 330), grid(560, 330), [700, 960], [1060, 905], [1400, 850], [1780, 830]] },
   // Downtown
-  { pts: inland(-215, -15, 740) }, { pts: inland(-110, 85, 740) }, { pts: inland(0, -15, 540) }, { pts: inland(215, -15, 740) }, { pts: inland(330, 190, 740) }, { pts: inland(440, -15, 655) },
-  { pts: [...along_(-345, 560, 205), [430, 1090], [560, 1080]] }, { pts: along_(-345, 575, 430) }, { pts: [...along_(-345, 560, 640), [450, 655], [560, 670]] }, { pts: along_(-230, 345, 735) },
+  { pts: northward(-215, -15, 740) }, { pts: northward(-110, 85, 740) }, { pts: northward(0, -15, 540) }, { pts: northward(215, -15, 740) }, { pts: northward(330, 190, 740) }, { pts: northward(440, -15, 655) },
+  { pts: [...eastward(-345, 560, 205), [430, 1090], [560, 1080]] }, { pts: eastward(-345, 575, 430) }, { pts: [...eastward(-345, 560, 640), [450, 655], [560, 670]] }, { pts: eastward(-230, 345, 735) },
   { pts: [[545, 1350], [530, 1200], [555, 1000], [590, 800], [540, 640], [455, 560], [345, 560]] },
   // Between the beach and the first hills in the west
   { pts: [[-1440, 600], [-1400, 760], [-1120, 915], [-820, 1025], grid(-330, 100), grid(-200, 100), grid(100, 100), grid(455, 100)] }, { pts: [[-1265, 650], [-1260, 800], [-1225, 1000]] }, { pts: [[-1010, 730], [-990, 900], [-955, 1100]] }, { pts: [[-800, 780], [-790, 950], [-800, 1150]] },
@@ -62,8 +68,8 @@ const ROADS = [
   { pts: [[-1400, 400], [-1490, 120], [-1470, -160], [-1530, -450], [-1430, -750], [-1540, -990]] }, { pts: [[-1840, 80], [-1650, 130], [-1455, 100]] }, { pts: [[-1750, -520], [-1640, -430], [-1520, -430], [-1390, -480], [-1360, -330], [-1370, -140]] }, { pts: [[-1650, -740], [-1540, -700], [-1420, -760]] },
   // Homes inside the highway
   { pts: [[-770, -330], [-450, -385], [-150, -345], [110, -345], [440, -410], [790, -350]] }, { pts: [[-800, -600], [-500, -625], [-200, -560], [150, -600], [500, -660], [960, -570]] },
-  { pts: [[-380, 95], [-400, -110], [-460, -380], [-480, -640]] }, { pts: [[-180, -100], [-155, -350], [-215, -580]] }, { pts: [[-620, 130], [-380, 78], [-200, 125], [-40, 150]] },
-  { pts: [[-960, -115], [-1020, -350], [-930, -560], [-770, -520]] }, { pts: [[-920, -140], [-930, 40], [-790, 120], [-590, 110]] },
+  { pts: [[-380, 95], [-400, -110], [-460, -380], [-480, -640]] }, { pts: [[-180, -100], [-155, -350], [-215, -580]] }, 
+  { pts: [[-960, -115], [-1020, -350], [-930, -560], [-770, -520]] }, { pts: [[-920, -140], [-930, 40], [-790, 120], [-595, 113], [-380, 78], [-200, 125], [-40, 150]] },
   { pts: [[-60, 50], [220, 75], [460, 90], [760, 60], [1070, 80]] }, { pts: [[240, 95], [290, -140], [340, -400], [310, -640]] }, { pts: [[760, 80], [790, -160], [870, -360], [830, -440]] },
   // Harbour
   { area: 'harbour', pts: [[1290, 1620], [1290, 1400], [1270, 1100], [1250, 850]] }, { area: 'harbour', pts: [[860, 1110], [1060, 1095], [1300, 1080], [1460, 1040]] },
@@ -71,7 +77,7 @@ const ROADS = [
   // Country and hills
   { kind: () => 'country', pts: [[-1520, -1060], [-1200, -1080], [-830, -1130], [-450, -1250], [-100, -1190], [150, -1150], [600, -1240], [1080, -1100], [1390, -900], [1720, -730]] },
   { kind: () => 'country', pts: [[-460, -1235], [-530, -1420], [-380, -1570], [-320, -1790]] },
-  { kind: (x, z) => (z > 850 ? 'street' : 'country'), pts: [[1345, -930], [1410, -760], [1550, -540], [1620, -200], [1630, 180], [1560, 520], [1455, 840], [1440, 1000], [1470, 1190]] }, { kind: (x) => (x < 1095 ? 'street' : 'country'), pts: [[890, 960], [860, 780], [930, 650], [1095, 604], [1300, 610], [1560, 520], [1860, 470]] },
+  { kind: (x, z) => (z > 850 ? 'street' : 'country'), pts: [[1325, -945], [1375, -770], [1550, -540], [1620, -200], [1630, 180], [1560, 520], [1455, 840], [1440, 1000], [1470, 1190]] }, { kind: (x) => (x < 1095 ? 'street' : 'country'), pts: [[890, 960], [860, 780], [930, 650], [1095, 604], [1300, 610], [1560, 520], [1860, 470]] },
 ];
 const KIND = { // lanes each way, their width, room between the divider and the first lane, room at the side, divider, pavement, speed in m/s
   highway: { lanes: 3, wide: 3.6, gap: 0.4, side: 1.6, median: 0.9, walk: 0, limit: 33 }, avenue: { lanes: 2, wide: 3.4, gap: 0.3, side: 0.6, median: 0.8, walk: 4, limit: 16.7 }, coast: { lanes: 2, wide: 3.4, gap: 0.3, side: 0.6, median: 0.8, walk: 4, limit: 18 },
@@ -99,7 +105,7 @@ function through(pts, closed) {
   return out;
 }
 // Closed curve near the points, with the gentlest bends: for the highway
-function beside(pts) {
+function gentle(pts) {
   const n = pts.length, out = [];
   for (let i = 0; i < n; i++) for (let s = 0; s < 90; s++) {
     const t = s / 90, u = 1 - t, w = [u * u * u / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, (t * t * t) / 6];
@@ -149,19 +155,22 @@ export function createWorld(seed = 5) {
 
   /* ---------- The lie of the land, before roads and hills ---------- */
   // Metres from the shore, positive on land: worked out on a coarse grid, read smoothly
-  const DC = 24, DN = (2 * HALF) / DC + 1, shore = new Float32Array(DN * DN), rim = measured(through(COAST, true), true, 14);
+  const DC = 24, DN = (2 * HALF) / DC + 1, shore = new Float32Array(DN * DN), gap2 = new Float32Array(DN * DN).fill(500 * 500), rim = measured(through(COAST, true), true, 14);
+  for (let i = 0; i < rim.n - 1; i++) {
+    const a = Math.round((rim.x[i] + HALF) / DC), b = Math.round((rim.z[i] + HALF) / DC);
+    for (let j = Math.max(0, b - 21); j <= Math.min(DN - 1, b + 21); j++) for (let k = Math.max(0, a - 21); k <= Math.min(DN - 1, a + 21); k++) { const dx = k * DC - HALF - rim.x[i], dz = j * DC - HALF - rim.z[i], d = dx * dx + dz * dz; if (d < gap2[j * DN + k]) gap2[j * DN + k] = d; }
+  }
   for (let j = 0; j < DN; j++) {
     const z = j * DC - HALF, cuts = [];
     for (let i = 0; i < rim.n - 1; i++) if (rim.z[i] <= z !== rim.z[i + 1] <= z) cuts.push(rim.x[i] + ((z - rim.z[i]) / (rim.z[i + 1] - rim.z[i])) * (rim.x[i + 1] - rim.x[i]));
     for (let k = 0; k < DN; k++) {
-      const x = k * DC - HALF; let inside = false, best = Infinity;
+      const x = k * DC - HALF; let inside = false;
       for (const c of cuts) if (c > x) inside = !inside;
-      for (let i = 0; i < rim.n - 1; i++) { const dx = x - rim.x[i], dz = z - rim.z[i], d = dx * dx + dz * dz; if (d < best) best = d; }
       const rough = Math.max(smooth(-500, -900, z), smooth(1500, 1700, x) * smooth(1000, 700, z)); // bays and points in the north and east
-      shore[j * DN + k] = Math.sqrt(best) * (inside ? 1 : -1) + rough * (60 * noise(x / 330, z / 330 + 5) - 5);
+      shore[j * DN + k] = Math.sqrt(gap2[j * DN + k]) * (inside ? 1 : -1) + rough * (60 * noise(x / 330, z / 330 + 5) - 5);
     }
   }
-  function inland_(x, z) {
+  function fromSea(x, z) {
     const fx = clamp((x + HALF) / DC, 0, DN - 1.001), fz = clamp((z + HALF) / DC, 0, DN - 1.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * DN + i;
     return (shore[k] * (1 - u) + shore[k + 1] * u) * (1 - v) + (shore[k + DN] * (1 - u) + shore[k + DN + 1] * u) * v;
   }
@@ -169,7 +178,7 @@ export function createWorld(seed = 5) {
   const wild = (x, z) => clamp(smooth(-780, -1250, z + 60 * Math.sin(x / 300)) + 0.55 * smooth(1180, 1500, x) * smooth(900, 500, z) + 0.35 * smooth(-1300, -1650, x) * smooth(-300, -700, z), 0, 1); // where hills may stand
   function lie(x, z, far) { // far: metres from the shore
     const m = wild(x, z), n = noise(x / 660 + 3.1, z / 660), k = smooth(60, 420, far);
-    return mix(5, 3.4, quay(x, z)) + 4 * smooth(120, 800, far) + k * (2.5 * n * (1 - m) + m * (18 + 26 * n + 3 * noise(x / 230, z / 230 + 7)));
+    return mix(5, 3.4, quay(x, z)) + 4 * smooth(100, 500, far) + k * (2.5 * n * (1 - m) + m * (18 + 26 * n + 3 * noise(x / 230, z / 230 + 7)));
   }
 
   /* ---------- Roads ---------- */
@@ -180,11 +189,11 @@ export function createWorld(seed = 5) {
   };
   function curve(spec, pts, closed, soft) {
     const c = Object.assign(measured(pts, closed), spec, { cuts: [] }), low = new Float64Array(c.n);
-    for (let i = 0; i < c.n; i++) low[i] = lie(c.x[i], c.z[i], inland_(c.x[i], c.z[i]));
+    for (let i = 0; i < c.n; i++) low[i] = lie(c.x[i], c.z[i], fromSea(c.x[i], c.z[i]));
     c.y = blur(low, soft, closed); curves.push(c);
     return c;
   }
-  const highway = curve({ kind: () => 'highway' }, beside(HIGHWAY), true, 28);
+  const highway = curve({ kind: () => 'highway' }, gentle(HIGHWAY), true, 28);
   for (const r of ROADS) curve({ kind: () => 'street', ...r }, through(r.pts, r.closed), !!r.closed, r.kind?.(0, -2000) === 'country' ? 24 : 14);
   // Every place where two roads meet or pass over each other
   const HX = 40, HM = (2 * HALF) / HX, places = new Map(), over = [];
@@ -246,7 +255,7 @@ export function createWorld(seed = 5) {
 
   function edge(kind, a, b, c, more = {}) {
     const k = KIND[kind], f = (v) => Float32Array.from(v);
-    const e = { id: edges.length, a, b, n: c.n, x: f(c.x), y: f(c.y), z: f(c.z), tx: f(c.tx), tz: f(c.tz), len: c.len, step: c.step, lanes: k.lanes, half: k.median + k.gap + k.wide * k.lanes + k.side, kind, oneway: false, median: k.median, walk: k.walk, limit: k.limit, bridge: [], gaps: [], area: '', ...more };
+    const e = { id: edges.length, a, b, n: c.n, x: f(c.x), y: f(c.y), z: f(c.z), tx: f(c.tx), tz: f(c.tz), len: c.len, step: c.step, lanes: k.lanes, half: k.median + k.gap + k.wide * k.lanes + k.side, kind, oneway: false, median: k.median, walk: k.walk, limit: k.limit, bridge: [], gaps: [], open: [], area: '', ...more };
     edges.push(e); nodes[a].edges.push(e.id); if (b !== a) nodes[b].edges.push(e.id);
     return e;
   }
@@ -297,6 +306,7 @@ export function createWorld(seed = 5) {
       if (steep < 0.078) break;
       for (let k = 0; k < 8; k++) for (let i = first + 1; i < last; i++) e.y[i] += 0.6 * ((e.y[i - 1] + e.y[i + 1]) / 2 - e.y[i]);
     }
+    for (let k = 0; k < 12; k++) for (let i = Math.max(1, first - 2); i < Math.min(e.n - 1, last + 3); i++) e.y[i] += 0.5 * ((e.y[i - 1] + e.y[i + 1]) / 2 - e.y[i]); // no creases
   }
 
   /* ---------- Look up roads by place ---------- */
@@ -357,6 +367,86 @@ export function createWorld(seed = 5) {
     return own >= 0 && own < GREEN ? 'green' : own >= GREEN && own < GREEN + YELLOW ? 'yellow' : 'red';
   }
 
+  function area(x, z) {
+    const far = fromSea(x, z); if (far < 0) return 'sea';
+    const u = (x + 290) * 0.9917 + (z - 1205) * 0.1288, v = (x + 290) * 0.1288 - (z - 1205) * 0.9917;
+    if (far < 160 && x < 640 && z > -100 && (x < 0 || z > 900)) return 'beach';
+    if (x > 760 && z > 640 && (z > 870 || x < 1080) && x < 1660) return 'harbour';
+    if (u > -350 && u < 660 && v > -30 && v < 800) return 'downtown';
+    if (wild(x, z) > 0.5) return 'hills';
+    if (x > 1350 || z < -880) return 'country';
+    return 'homes';
+  }
+  for (const e of edges) if (!e.area) e.area = area(e.x[e.n >> 1], e.z[e.n >> 1]);
+  const stream = measured(through(CANAL), false, 12), water = (x, z) => { let best = 1e9; for (let i = 0; i < stream.n; i++) best = Math.min(best, (x - stream.x[i]) ** 2 + (z - stream.z[i]) ** 2); return Math.sqrt(best) - CANAL_HALF; };
+
+  /* ---------- Places with a flat floor: the home and the petrol stations ---------- */
+  // A place has its own directions: u to the right and v towards the road, seen from above with the front at the road
+  const spot = (o, u, v) => ({ x: o.x + u * Math.cos(o.turn) + v * Math.sin(o.turn), z: o.z - u * Math.sin(o.turn) + v * Math.cos(o.turn) });
+  const pads = [], stations = [];
+  // Is there room for a floor of 2 hw by 2 hd beside the road, off any other road and nearly level?
+  function plot(e, s, hand, hw, hd) {
+    const nA = nodes[e.a], nB = nodes[e.b];
+    if (s - hw < nA.r + 8 || s + hw > e.len - nB.r - 8) return null;
+    const p = along(e, s), o = (e.half + e.walk + 0.3 + hd) * hand, at = { x: p.x - p.tz * o, z: p.z + p.tx * o, y: p.y, turn: Math.atan2(p.tz * hand, -p.tx * hand), hw, hd, edge: e.id, s, side: hand };
+    for (const k of [-1, -0.5, 0.5, 1]) { const q = along(e, s + hw * k); if (Math.abs(q.y - p.y) > 0.22 || Math.abs((q.x - at.x) * Math.sin(at.turn) + (q.z - at.z) * Math.cos(at.turn) - hd - e.half - e.walk - 0.3) > 0.7) return null; }
+    for (let u = -1; u <= 1; u += 0.25) for (const v of [-1, -0.5, 0, 0.5, 0.98]) {
+      const q = spot(at, u * hw, v * hd), r = road(q.x, q.z, 2);
+      if (r && r.d < (r.edge === e ? e.walk : r.edge.walk + 3)) return null;
+      if (fromSea(q.x, q.z) < 25 || (q.x > 600 && q.x < 820 && water(q.x, q.z) < 14)) return null;
+    }
+    for (const q of pads) if (Math.hypot(q.x - at.x, q.z - at.z) < Math.hypot(hw, hd) + Math.hypot(q.hw, q.hd) + 4) return null;
+    return at;
+  }
+  // Openings in the kerb and in the divider
+  function enter(e, hand, from, to) { e.gaps.push({ side: hand, from, to }); if (e.median) e.open.push([from - 3, to + 3]); }
+  let home = null;
+  { // The home stands in the west, between the road and the sea
+    let best = Infinity, at = null, e0 = null;
+    for (const e of edges) if (e.kind === HOME.kind) for (let s = 40; s < e.len - 40; s += 10) for (const hand of [-1, 1]) {
+      const p = along(e, s), d = Math.hypot(p.x - HOME.x, p.z - HOME.z); if (d > best || false) continue;
+      const q = plot(e, s, hand, 15, 13); if (q && fromSea(q.x, q.z) < fromSea(p.x, p.z)) { best = d; at = q; e0 = e; }
+    }
+    const g = spot(at, 6, -4.6), st = spot(at, 6, 6.6), h = spot(at, -4.7, -5);
+    home = { ...at, house: { ...h, hw: 6.6, hd: 5.5 }, garage: { ...g, h: at.turn, hw: 3.2, hd: 3.6 }, parking: [-3, -6.6, -10.2].map((u) => ({ ...spot(at, u, 7.2), h: at.turn })), start: { ...st, h: Math.atan2(Math.sin(at.turn + Math.PI), Math.cos(at.turn + Math.PI)) } };
+    pads.push(home); enter(e0, at.side, at.s - 13, at.s + 13);
+  }
+  { // Stations: as few as it takes so that a driver on any lane finds one within reach, without turning round
+    const REACH = 1350, m = edges.length * 2, len = (q) => edges[q >> 1].len, before = Array.from({ length: m }, () => []); // way 1 is 2 * id, way -1 is 2 * id + 1
+    for (const n of nodes) for (const i of n.edges) for (const o of n.edges) if (i !== o) {
+      const p = edges[i].b === n.id ? 2 * i : 2 * i + 1, q = edges[o].a === n.id ? 2 * o : 2 * o + 1;
+      if ((p & 1 && edges[i].oneway) || (q & 1 && edges[o].oneway)) continue;
+      if (edges[i].kind === 'highway' && edges[o].kind === 'highway' && (p & 1) !== (q & 1)) continue;
+      before[q].push(p);
+    }
+    const reach = (e, s) => { // metres from the start of each lane to the station
+      const far = new Float64Array(m).fill(Infinity), list = [2 * e.id]; far[2 * e.id] = s;
+      if (!e.oneway) { far[2 * e.id + 1] = e.len - s; list.push(2 * e.id + 1); }
+      for (let k = 0; k < list.length; k++) { const q = list[k]; for (const p of before[q]) { const d = far[q] + len(p); if (d < far[p] - 1e-6 && d < 2200) { far[p] = d; list.push(p); } } }
+      return far;
+    };
+    const sites = [];
+    for (const e of edges) if (e.len > 110 && (e.kind === 'avenue' || e.kind === 'coast' || e.kind === 'country' || (e.kind === 'street' && e.area !== 'downtown')) && !(e.kind === 'country' && e.area === 'hills' && e.len < 250)) {
+      let found = 0;
+      for (const f of [0.5, 0.35, 0.65, 0.22, 0.78]) { if (found > 1) break; for (const hand of hash(e.id, 5) & 1 ? [1, -1] : [-1, 1]) { const at = plot(e, e.len * f, hand, 21, 14); if (at) { sites.push({ at, e, far: reach(e, e.len * f) }); found++; break; } } }
+    }
+    const least_ = new Float64Array(m).fill(Infinity), worth = { avenue: 1.12, coast: 1.05, country: 1, street: 0.9 };
+    while (stations.length < 24) {
+      let best = null, most = 0;
+      for (const c of sites) {
+        if (pads.some((q) => Math.hypot(q.x - c.at.x, q.z - c.at.z) < 320)) continue;
+        let gain = 0; for (let q = 0; q < m; q++) if (least_[q] > REACH && c.far[q] <= REACH) gain += 1; else if (least_[q] > 900 && c.far[q] < 700) gain += 0.05;
+        gain *= worth[c.e.kind]; if (gain > most) { most = gain; best = c; }
+      }
+      if (!best || (stations.length >= 14 && most < 1)) break;
+      const { at, e } = best, id = stations.length, layout = id % 3, plan = STATION[layout], put = (p) => ({ ...spot(at, p[0], p[1]), hw: p[2], hd: p[3] });
+      for (let q = 0; q < m; q++) least_[q] = Math.min(least_[q], best.far[q]);
+      const s = { id, ...at, layout, brand: hash(id, 11) % 3, area: e.area, canopy: put(plan.canopy), pumps: plan.pumps.map((p) => spot(at, ...p)), shop: put(plan.shop), sign: spot(at, ...plan.sign), entrances: [-1, 1].map((k) => spot(at, 14 * k, 14)) };
+      stations.push(s); pads.push(s); for (const k of [-1, 1]) enter(e, at.side, at.s + 14 * k - 5, at.s + 14 * k + 5);
+    }
+    if (stations.length === 24) problems.push(['stations do not reach', [...least_].filter((d, q) => d > REACH && !(q & 1 && edges[q >> 1].oneway)).length]);
+  }
+
   /* ---------- Heights ---------- */
   const away = new Float32Array(N * N).fill(200); // metres to the nearest road edge, bridges too
   const near = new Float32Array(N * N).fill(99), roadY = new Float32Array(N * N), least = new Float32Array(N * N).fill(999); // nearest road that lies on the ground, its height, and the lowest one close by
@@ -372,16 +462,15 @@ export function createWorld(seed = 5) {
       if (d < 9 && y0 + dy * t < least[c]) least[c] = y0 + dy * t;
     }
   }
-  const stream = measured(through(CANAL), false, 12), water = (x, z) => { let best = 1e9; for (let i = 0; i < stream.n; i++) best = Math.min(best, (x - stream.x[i]) ** 2 + (z - stream.z[i]) ** 2); return Math.sqrt(best) - CANAL_HALF; };
   for (const e of edges) {
     const lies = new Uint8Array(e.n);
-    for (let i = 0; i < e.n; i++) lies[i] = (e.kind !== 'highway' && e.kind !== 'ramp') || e.y[i] - lie(e.x[i], e.z[i], inland_(e.x[i], e.z[i])) < 3 ? 1 : 0;
+    for (let i = 0; i < e.n; i++) lies[i] = (e.kind !== 'highway' && e.kind !== 'ramp') || e.y[i] - lie(e.x[i], e.z[i], fromSea(e.x[i], e.z[i])) < 3 ? 1 : 0;
     for (let i = 0; i < e.n - 1; i++) stamp(e, i, i + 1, 45, lies[i] && lies[i + 1]);
     if (e.kind === 'country' || e.kind === 'highway' || e.kind === 'ramp') for (let i = 0; i < e.n - 1; i += 8) stamp(e, i, Math.min(e.n - 1, i + 8), 160, false);
   }
   const height = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = i * CELL - HALF, z = j * CELL - HALF, k = j * N + i, far = inland_(x, z), e = away[k];
+    const x = i * CELL - HALF, z = j * CELL - HALF, k = j * N + i, far = fromSea(x, z), e = away[k];
     let h = -15;
     if (far > -140) {
       h = lie(x, z, far);
@@ -404,6 +493,19 @@ export function createWorld(seed = 5) {
     }
     height[k] = h;
   }
+  // Pads are flat. Their floor lies a little above the land
+  const padCell = new Int8Array(HN * HN).fill(-1), padNear = (x, z) => { const k = padCell[cellOf(z) * HN + cellOf(x)]; return k < 0 ? null : pads[k]; };
+  const fromPad = (p, x, z) => { const c = Math.cos(p.turn), q = Math.sin(p.turn), dx = x - p.x, dz = z - p.z; return Math.hypot(Math.max(0, Math.abs(dx * c - dz * q) - p.hw), Math.max(0, Math.abs(dx * q + dz * c) - p.hd)); };
+  const inPad = (p, x, z, extra = 0) => fromPad(p, x, z) <= extra;
+  pads.forEach((p, id) => {
+    const r = Math.hypot(p.hw, p.hd) + 26;
+    for (let j = cellOf(p.z - r); j <= cellOf(p.z + r); j++) for (let i = cellOf(p.x - r); i <= cellOf(p.x + r); i++) padCell[j * HN + i] = id;
+    for (let j = Math.floor((p.z - r + HALF) / CELL); j <= (p.z + r + HALF) / CELL; j++) for (let i = Math.floor((p.x - r + HALF) / CELL); i <= (p.x + r + HALF) / CELL; i++) {
+      const k = j * N + i, d = fromPad(p, i * CELL - HALF, j * CELL - HALF); let h = mix(p.y - 0.06, height[k], smooth(8.5, 26, d));
+      if (near[k] < 5.5) h = Math.min(h, roadY[k] - 0.32 * (1 - smooth(0.8, 5.5, near[k])));
+      height[k] = h;
+    }
+  });
   // Height map between its points, split into the same triangles as the drawn ground
   function land(x, z) {
     const fx = clamp((x + HALF) / CELL, 0, N - 1.001), fz = clamp((z + HALF) / CELL, 0, N - 1.001);
@@ -415,24 +517,25 @@ export function createWorld(seed = 5) {
   // What the wheels touch: the highest road, pavement or land not above y + 1.5
   const VERGE = 0.9;
   function ground(x, z, y = Infinity) {
-    const base = land(x, z);
+    let base = land(x, z);
+    const pad = padNear(x, z); if (pad && inPad(pad, x, z)) base = pad.y;
     if (clear(x, z) > 12) return base;
     let best = -Infinity, walk = -Infinity, slope = -Infinity;
     const cell = cellOf(z) * HN + cellOf(x);
     for (let k = touch.from[cell], end = touch.from[cell + 1]; k < end;) {
       const id = touch.id[k], e = edges[id], wide = e.half + e.walk + VERGE;
-      let l2 = wide * wide, a = -1, t = 0, side_ = 1, past = false; // the closest point of this road
+      let l2 = wide * wide, a = -1, t = 0, hand = 1, past = false; // the closest point of this road
       for (; k < end && touch.id[k] === id; k++) {
         const i = touch.at[k], ax = e.x[i], az = e.z[i], dx = e.x[i + 1] - ax, dz = e.z[i + 1] - az, raw = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
         if (e.walk === 0 && ((i === 0 && raw < -0.06) || (i === e.n - 2 && raw > 1.06))) { past = true; continue; } // before or behind it: the next road knows better
         const u = clamp(raw, 0, 1), qx = x - ax - dx * u, qz = z - az - dz * u, q2 = qx * qx + qz * qz;
-        if (q2 < l2) { l2 = q2; a = i; t = u; side_ = dx * qz - dz * qx > 0 ? 1 : -1; }
+        if (q2 < l2) { l2 = q2; a = i; t = u; hand = dx * qz - dz * qx > 0 ? 1 : -1; }
       }
       if (a < 0 || (past && (t === 0 || t === 1))) continue;
       const h = e.y[a] + (e.y[a + 1] - e.y[a]) * t, d = Math.sqrt(l2) - e.half;
       if (h > y + 1.5) continue;
       if (d <= 0.05) { if (h > best) best = h; continue; }
-      const kerb = e.walk && !(e.gaps.length && lowered(e, (a + t) * e.step, side_)) ? h + 0.13 * Math.min(1, d / 0.3) : h;
+      const kerb = e.walk && !(e.gaps.length && lowered(e, (a + t) * e.step, hand)) ? h + 0.13 * Math.min(1, d / 0.3) : h;
       if (d <= e.walk) { if (kerb > walk) walk = kerb; }
       else { const v = h - base > 1.2 ? kerb : mix(kerb, base, (d - e.walk) / VERGE); if (v > slope) slope = v; }
     }
@@ -440,7 +543,7 @@ export function createWorld(seed = 5) {
     return best > -Infinity ? best : walk > -Infinity ? walk : slope > -Infinity ? Math.max(slope, Math.min(base, y + 1.5)) : base;
   }
   // Places where the kerb is low: entrances of stations and driveways. side 1 is to the right of the edge
-  function lowered(e, s, side_) { for (const g of e.gaps) if (g.side === side_ && s > g.from && s < g.to) return true; return false; }
+  function lowered(e, s, hand) { for (const g of e.gaps) if (g.side === hand && s > g.from && s < g.to) return true; return false; }
   newest = (x, z) => { const r = clear(x, z) < 8 ? road(x, z) : null; return r && r.d < 0.9 ? r.y : land(x, z); };
   // Stretches where a road hangs in the air
   for (const e of edges) {
@@ -450,19 +553,333 @@ export function createWorld(seed = 5) {
       if (air && from < 0) from = i; if (!air && from >= 0) { e.bridge.push([Math.max(0, from - 1) * e.step, Math.min(e.n - 1, i) * e.step]); from = -1; }
     }
   }
-  function area(x, z) {
-    const far = inland_(x, z); if (far < 0) return 'sea';
-    const u = (x + 290) * 0.9917 + (z - 1205) * 0.1288, v = (x + 290) * 0.1288 - (z - 1205) * 0.9917;
-    if (far < 112 && x < 640 && z > -100 && (x < 0 || z > 900)) return 'beach';
-    if (x > 760 && z > 640 && (z > 870 || x < 1080) && x < 1660) return 'harbour';
-    if (u > -350 && u < 660 && v > -30 && v < 800) return 'downtown';
-    if (wild(x, z) > 0.5) return 'hills';
-    if (x > 1350 || z < -880) return 'country';
-    return 'homes';
-  }
-  for (const e of edges) if (!e.area) e.area = area(e.x[e.n >> 1], e.z[e.n >> 1]);
 
-  /* TAIL */
-  const none = () => [], e0 = edges.find((e) => e.kind === 'coast' && e.len > 150), p0 = along(e0, 60);
-  return { nodes, edges, road, along, height, away, land, clear, ground, area, laneAt, signalOf, problems, solids: none, buildings: [], trees: [], rocks: [], rails: [], lamps: [], signs: [], cans: [], fences: [], benches: [], bins: [], bollards: [], stops: [], boards: [], boats: [], buoys: [], bushes: [], dividers: [], parked: [], lights: [], poles: [], billboards: [], arches: [], stations: [], home: null, start: { x: p0.x - p0.tz * 1.85, z: p0.z + p0.tx * 1.85, h: Math.atan2(-p0.tx, -p0.tz) } };
+  /* ---------- Things that stand around ---------- */
+  const solid = Array.from({ length: HN * HN }, () => []);
+  const block = (o, reach) => {
+    for (let j = cellOf(o.z - reach); j <= cellOf(o.z + reach); j++) for (let i = cellOf(o.x - reach); i <= cellOf(o.x + reach); i++) solid[j * HN + i].push(o);
+    return o;
+  };
+  const solids = (x, z) => solid[cellOf(z) * HN + cellOf(x)];
+  const wall = (a, b, r, y0, y1) => block({ wall: true, x0: a[0], z0: a[1], x1: b[0], z1: b[1], x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, r, y0, y1 }, Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 3);
+  // Metres from a place to the nearest solid thing, measured to its real shape
+  const room = (x, z) => {
+    let least_ = 99;
+    for (const o of solids(x, z)) {
+      if (o.wall) { const dx = o.x1 - o.x0, dz = o.z1 - o.z0, t = clamp(((x - o.x0) * dx + (z - o.z0) * dz) / (dx * dx + dz * dz), 0, 1); least_ = Math.min(least_, Math.hypot(x - o.x0 - dx * t, z - o.z0 - dz * t) - o.r); continue; }
+      if (!o.box) { least_ = Math.min(least_, Math.hypot(x - o.x, z - o.z) - o.r); continue; }
+      const c = Math.cos(o.turn), q = Math.sin(o.turn), dx = x - o.x, dz = z - o.z;
+      least_ = Math.min(least_, Math.hypot(Math.max(0, Math.abs(dx * c - dz * q) - o.hw), Math.max(0, Math.abs(dx * q + dz * c) - o.hd)));
+    }
+    return least_;
+  };
+  const onPad = (x, z, more = 0) => { const p = padNear(x, z); return !!p && inPad(p, x, z, more); };
+  const box = (o, y0, y1, extra) => block({ x: o.x, z: o.z, turn: o.turn, box: true, hw: o.hw, hd: o.hd, r: Math.hypot(o.hw, o.hd), y0, y1, ...extra }, Math.hypot(o.hw, o.hd) + 1);
+  // o is metres to the right of the middle of the road when looking along it
+  const beside = (e, s, o) => { const p = along(e, s); return { x: p.x - p.tz * o, z: p.z + p.tx * o, y: p.y, tx: p.tx, tz: p.tz }; };
+  const toRoad = (p, hand) => Math.atan2(p.tz * hand, -p.tx * hand);
+  // Is this part of the kerb an entrance?
+  const entrance = (e, s, hand, more = 1) => { for (const g of e.gaps) if (g.side === hand && s > g.from - more && s < g.to + more) return true; return false; };
+
+  // The home: walls round the garage, open to the driveway
+  box({ ...home.house, turn: home.turn }, home.y - 1, home.y + 7, { home: true });
+  { const g = home.garage, t = 0.15; for (const [u, v, hw, hd] of [[-g.hw - t, 0, t, g.hd + t], [g.hw + t, 0, t, g.hd + t], [0, -g.hd - t, g.hw, t]]) box({ ...spot({ x: g.x, z: g.z, turn: home.turn }, u, v), turn: home.turn, hw, hd }, home.y - 1, home.y + 3.4, { home: true }); }
+  for (const s of stations) {
+    box({ ...s.shop, turn: s.turn }, s.y - 1, s.y + 4.5);
+    for (const p of s.pumps) box({ ...p, turn: s.turn, hw: 0.75, hd: 0.4 }, s.y - 1, s.y + 2);
+    block({ x: s.sign.x, z: s.sign.z, r: 0.35, y0: s.y - 1, y1: s.y + 8 }, 2);
+  }
+
+  /* Bridges and the highway: rails, dividers, pillars, signs over the lanes */
+  const rails = [], dividers = [], pillars = [], arches = [], lamps = [];
+  const aloft = (e, s) => { for (const b of e.bridge) if (s > b[0] && s < b[1]) return true; return false; };
+  for (const e of edges) {
+    const fast = e.kind === 'highway' || e.kind === 'ramp', bends = Math.max(1, Math.round(10 / e.step));
+    const seaside = e.kind === 'country' && Math.abs(fromSea(e.x[e.n >> 1], e.z[e.n >> 1]) - fromSea(e.x[1], e.z[1])) < 90 && fromSea(e.x[e.n >> 1], e.z[e.n >> 1]) < 260;
+    for (const hand of [-1, 1]) {
+      const off = (e.half + e.walk + 0.45) * hand; let list = [];
+      const close = () => { if (list.length > 1) { rails.push(list); for (let i = 0; i < list.length - 1; i++) { const a = list[i], b = list[i + 1]; wall(a, b, 0.2, Math.min(a[2], b[2]) - 1, Math.max(a[2], b[2]) + 1); } } list = []; };
+      const p0 = seaside ? beside(e, e.len / 2, 30 * hand) : null, sea = p0 && fromSea(p0.x, p0.z) < fromSea(e.x[e.n >> 1], e.z[e.n >> 1]) - 12;
+      for (let i = 0; i < e.n; i += i + bends < e.n ? bends : Math.max(1, e.n - 1 - i)) {
+        const s = i * e.step, p = beside(e, s, off), end = Math.min(s - (fast ? 0 : nodes[e.a].r + 3), e.len - s - (fast ? 0 : nodes[e.b].r + 3));
+        const free = (fast || aloft(e, s) || sea) && end >= 0 && !entrance(e, s, hand, 2);
+        if (!free) { close(); continue; }
+        // Open where another road joins at the same height
+        let other = false;
+        for (let k = touch.from[cellOf(p.z) * HN + cellOf(p.x)], stop = touch.from[cellOf(p.z) * HN + cellOf(p.x) + 1]; k < stop && !other; k++) {
+          const q = edges[touch.id[k]], a = touch.at[k]; if (q === e) continue;
+          const dx = q.x[a + 1] - q.x[a], dz = q.z[a + 1] - q.z[a], t = clamp(((p.x - q.x[a]) * dx + (p.z - q.z[a]) * dz) / (dx * dx + dz * dz), 0, 1);
+          if (Math.hypot(p.x - q.x[a] - dx * t, p.z - q.z[a] - dz * t) < q.half + 0.7 && Math.abs(mix(q.y[a], q.y[a + 1], t) - p.y) < 4) other = !(e.kind === 'highway' && q.kind === 'highway' && (a < 2 || a > q.n - 4));
+        }
+        if (other) close(); else list.push([p.x, p.z, p.y]);
+      }
+      close();
+    }
+    if (e.median) {
+      const from = fast ? 0 : nodes[e.a].r + 2.5, to = e.len - (fast ? 0 : nodes[e.b].r + 2.5), n = Math.max(1, Math.round((to - from) / 10)); let list = [];
+      const close = () => { if (list.length > 1) { dividers.push(list); for (let i = 0; i < list.length - 1; i++) { const a = list[i], b = list[i + 1]; wall([a[0], a[2]], [b[0], b[2]], e.median - 0.2, Math.min(a[1], b[1]) - 1, Math.max(a[1], b[1]) + 1).divider = true; } } list = []; };
+      if (to - from > 12) for (let i = 0; i <= n; i++) { const s = mix(from, to, i / n); if (e.open.some((g) => s > g[0] - 1 && s < g[1] + 1)) { close(); continue; } const p = along(e, s); list.push([p.x, p.y, p.z]); }
+      close();
+    }
+    for (const [from, to] of e.bridge) for (let s = from + 14; s < to - 10; s += 32) {
+      if (!fast) continue;
+      for (const o of e.kind === 'ramp' ? [0] : [-6, 6]) for (const move of [0, 5, -5, 10, -10]) {
+        const p = beside(e, s + move, o), low = road(p.x, p.z, 1, p.y - 4), h = land(p.x, p.z);
+        if ((low && low.d < 1.6 + low.edge.walk * 0.7) || p.y - h < 2.5) continue;
+        const top = p.y - 1.1; pillars.push({ x: p.x, z: p.z, y: h, top, r: 0.9, turn: Math.atan2(-p.tx, -p.tz) }); wall([p.x - 0.1, p.z], [p.x + 0.1, p.z], 0.9, h - 1, top); break;
+      }
+    }
+    if (e.kind === 'highway') {
+      for (const way of [1, -1]) { // before each exit
+        const at = nodes[way > 0 ? e.b : e.a]; if (e.len < 260 || !at.edges.some((id) => edges[id].kind === 'ramp' && edges[id].a === at.id)) continue;
+        const s = way > 0 ? e.len - 110 : 110, p = beside(e, s, (e.half / 2) * way); arches.push({ x: p.x, z: p.z, y: p.y, turn: Math.atan2(-p.tx * way, -p.tz * way), edge: e.id, s });
+        const q = beside(e, s, (e.half + 1.1) * way); block({ x: q.x, z: q.z, r: 0.3, y0: p.y - 1, y1: p.y + 7 }, 3);
+      }
+      for (let s = 25; s < e.len - 10; s += 45) { const p = along(e, s); lamps.push({ x: p.x, z: p.z, y: p.y, turn: Math.atan2(p.tz, -p.tx), r: 0.12, twin: true, edge: e.id }); } // on the divider, with an arm to each side
+    }
+  }
+
+  /* Buildings */
+  const buildings = [];
+  // Do two boxes come closer than gap?
+  const meets = (a, b, gap) => {
+    const dx = b.x - a.x, dz = b.z - a.z;
+    if (dx * dx + dz * dz > (a.r + b.r + gap) ** 2) return false;
+    for (const o of [a, b]) for (const k of [0, 1]) {
+      const ax = k ? Math.sin(o.turn) : Math.cos(o.turn), az = k ? Math.cos(o.turn) : -Math.sin(o.turn);
+      const size = (q) => q.hw * Math.abs(Math.cos(q.turn) * ax - Math.sin(q.turn) * az) + q.hd * Math.abs(Math.sin(q.turn) * ax + Math.cos(q.turn) * az);
+      if (Math.abs(dx * ax + dz * az) > size(a) + size(b) + gap) return false;
+    }
+    return true;
+  };
+  const TYPES = { house: 0, shop: 3, block: 5, hotel: 6, office: 6, tower: 7, warehouse: 4, tank: 3, crane: 7, barn: 3 };
+  const HIGH = (b) => (b.kind === 'house' ? b.floors * 3 + 3 : b.kind === 'warehouse' || b.kind === 'barn' ? 11 : b.kind === 'tank' ? 12 : b.kind === 'crane' ? 30 : b.floors * 3.6 + 2);
+  function build(kind, x, z, turn, w, d, floors, zone) {
+    const o = { kind, type: TYPES[kind] + (kind === 'house' ? buildings.length % 3 : 0), x, z, y: 0, turn, w, d, floors, area: zone, look: Math.floor(rand() * 4), r: Math.hypot(w, d) / 2, box: true, hw: w / 2, hd: d / 2 };
+    if (fromSea(x, z) < (kind === 'crane' ? 8 : 30) || onPad(x, z, o.r) || (x > 580 && x < 840 && z > 560 && water(x, z) < o.r + 6)) return null;
+    for (let j = cellOf(z - o.r - 2); j <= cellOf(z + o.r + 2); j++) for (let i = cellOf(x - o.r - 2); i <= cellOf(x + o.r + 2); i++) for (const q of solid[j * HN + i]) {
+      if (q.kind && q.w ? meets(o, q, kind === 'house' ? 1.6 : 0.6) : !q.wall && Math.hypot(q.x - x, q.z - z) < q.r + o.r) return null;
+    }
+    let low = Infinity, high = -Infinity;
+    const n = Math.ceil(w / 9), m = Math.ceil(d / 9);
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+      const u = (i / n - 0.5) * w, v = (j / m - 0.5) * d, p = spot(o, u, v), h = land(p.x, p.z); low = Math.min(low, h); high = Math.max(high, h);
+      if ((i % n && j % m) || clear(p.x, p.z) > 14) continue;
+      const c = road(p.x, p.z); if (c && c.d < c.edge.walk + (c.edge.kind === 'highway' || c.edge.kind === 'ramp' ? 5 : 1)) return null;
+    }
+    if (high - low > 3 || low < 2) return null;
+    o.y = high - 0.05; o.y0 = low - 1; o.y1 = o.y + HIGH(o); o.edge = -1;
+    buildings.push(o); block(o, o.r);
+    return o;
+  }
+  const between = (a, b) => a + rand() * (b - a), whole = (a, b) => Math.floor(between(a, b + 1)), pick = (list) => list[Math.floor(rand() * list.length)];
+  const HEART = grid(230, 430), big = (e) => e.kind === 'avenue' || e.kind === 'coast';
+  // What gets built here: kind, width, depth, floors, room to the pavement
+  function plan(e, p, zone) {
+    const wide = big(e), heart = 1 - smooth(90, 500, Math.hypot(p.x - HEART[0], p.z - HEART[1])), r = rand();
+    if (e.kind === 'coast') {
+      const sea = fromSea(p.x, p.z) < fromSea(e.x[e.n >> 1], e.z[e.n >> 1]);
+      if (sea) return r < 0.12 ? ['shop', between(9, 14), 8, 1, 3] : null; // small places on the beach
+      if (r < 0.5) return ['hotel', between(26, 44), between(15, 20), whole(6, 15), between(4, 9)];
+      return r < 0.75 ? ['block', between(15, 22), between(13, 16), whole(4, 9), 1.5] : ['shop', between(10, 18), between(10, 13), whole(1, 3), 1.2];
+    }
+    if (zone === 'downtown') {
+      const rest = rand(); if (r < 0.6 * heart ** 0.7) return ['tower', between(24, 38), between(24, 32), whole(16 + 8 * heart, 26 + 26 * heart), 2];
+      if (rest < 0.25 + 0.35 * heart) return ['office', between(20, 36), between(18, 26), whole(6, 9 + 9 * heart), 1.2];
+      return rest < 0.7 + 0.1 * heart ? ['block', between(16, 28), between(14, 20), whole(4, 10), 1.2] : ['shop', between(12, 22), between(10, 14), whole(2, 4), 1.1];
+    }
+    if (zone === 'harbour') {
+      if (wide && r < 0.4) return ['shop', between(12, 18), between(11, 14), whole(1, 2), 2];
+      return r < 0.72 ? ['warehouse', between(26, 48), between(18, 28), whole(1, 2), between(4, 10)] : r < 0.86 ? ['office', between(16, 24), 14, whole(2, 4), 3] : ['tank', 0, 0, 1, 7];
+    }
+    if (zone === 'beach' || (zone === 'homes' && wide)) return r < 0.42 ? ['shop', between(12, 24), between(11, 15), whole(1, 3), 1.2] : r < 0.8 ? ['block', between(16, 32), between(13, 17), whole(3, 7), 1.5] : ['house', between(9, 13), between(8, 11), 2, 5];
+    if (zone === 'homes') return r < 0.03 ? ['shop', between(10, 14), 10, 2, 1.1] : r < 0.07 ? ['block', between(14, 20), 13, whole(3, 4), 3] : ['house', between(8.5, 13.5), between(8, 11), whole(1, 2), pick([3.5, 5, 6.8, 6.8, 9])];
+    return r < 0.55 ? ['house', between(9, 13), between(8, 11), whole(1, 2), between(6, 14)] : ['barn', between(13, 18), between(10, 13), 1, between(8, 16)];
+  }
+  const parked = [], CARS = ['kei', 'sedan', 'hatch', 'suv', 'van', 'pickup', 'hatch', 'suv', 'kei', 'sedan'];
+  function park(x, z, y, h, types = CARS) {
+    const o = { x, z, y, h, type: pick(types), seed: Math.floor(rand() * 1e6), hw: 0.95, hd: 2.35, r: 2.5 };
+    for (const k of [-2.2, 0, 2.2]) if (room(x - Math.sin(h) * k, z - Math.cos(h) * k) < 1.15) return null;
+    parked.push(o); box({ x, z, turn: h, hw: 0.95, hd: 2.35 }, y - 1, y + 1.5, { car: o });
+    return o;
+  }
+  const DENSE = { downtown: 1, beach: 0.9, homes: 0.45, harbour: 0.5, country: 0.12, hills: 0.05 };
+  // Cranes along the quay
+  for (let x = 860; x < 1640; x += 118) { let z = 1750; while (fromSea(x, z) < 15 && z > 1300) z -= 3; const g = [fromSea(x + 12, z) - fromSea(x - 12, z), fromSea(x, z + 12) - fromSea(x, z - 12)]; build('crane', x, z, Math.atan2(-g[0], -g[1]), 14, 11, 10, 'harbour'); }
+  for (const e of [...edges].sort((a, b) => (b.lanes - a.lanes) || a.id - b.id)) {
+    if (e.kind === 'highway' || e.kind === 'ramp') continue;
+    for (const hand of [-1, 1]) for (let s = nodes[e.a].r + 4; s < e.len - nodes[e.b].r - 4;) {
+      const p = beside(e, s, (e.half + 12) * hand), zone = area(p.x, p.z), d = DENSE[zone === 'sea' ? 'hills' : zone];
+      if (rand() > d || (zone === 'downtown' && rand() < 0.08)) { s += zone === 'country' || zone === 'hills' ? between(25, 60) : between(6, 16); continue; }
+      const what = plan(e, p, zone); if (!what) { s += 20; continue; }
+      let [kind, w, dd, floors, back] = what; if (kind === 'tank') w = dd = between(13, 20);
+      const c = beside(e, s + w / 2, (e.half + e.walk + back + dd / 2) * hand), turn = toRoad(c, hand);
+      if (s + w > e.len - nodes[e.b].r - 3) { s += 5; continue; }
+      const b = build(kind, c.x, c.z, turn, w, dd, floors, zone);
+      if (!b) { s += 5; continue; }
+      b.edge = e.id;
+      if (back > 6 && back < 7 && kind === 'house' && rand() < 0.75) { const q = beside(e, s + w * pick([0.25, 0.75]), (e.half + e.walk + 3.4) * hand); if (!entrance(e, s, hand, 9)) park(q.x, q.z, land(q.x, q.z), turn + (rand() < 0.7 ? 0 : Math.PI)); }
+      s += w + (zone === 'downtown' ? (rand() < 0.14 ? 24 : between(1.5, 9)) : zone === 'homes' || zone === 'beach' ? (big(e) ? between(12, 50) : between(22, 50)) : between(8, 22));
+    }
+  }
+
+  /* Lamps, traffic lights, cars at the kerb */
+  const lights = [], signs = [];
+  // Puts something thin or small down if nothing is in its way
+  function stand(list, p, turn, r, high, extra = {}, shape = null) {
+    const c = road(p.x, p.z, 2), wide = shape ? shape.hd : r;
+    if ((c && c.d < wide + 0.25) || room(p.x, p.z) < wide + 0.1 || onPad(p.x, p.z, 0.5)) return null;
+    if (shape) for (const k of [-1, 1]) if (room(p.x + Math.cos(turn) * shape.hw * k, p.z - Math.sin(turn) * shape.hw * k) < 0.3) return null;
+    const y = ground(p.x, p.z, p.y ?? Infinity), o = { x: p.x, z: p.z, y, turn, r, ...extra, y0: y - 1, y1: y + high };
+    list.push(o); block(shape ? Object.assign(o, shape) : o, 3);
+    return o;
+  }
+  for (const e of edges) {
+    if (e.kind === 'highway' || e.kind === 'ramp') continue;
+    const a = nodes[e.a], b = nodes[e.b];
+    for (const [n, way] of [[b, 1], [a, -1]]) if (n.signal) {
+      const s = way > 0 ? e.len - n.r - 0.5 : n.r + 0.5, p = beside(e, s, (e.half + 0.7) * way), y = ground(p.x, p.z, p.y);
+      const o = { x: p.x, z: p.z, y, turn: Math.atan2(-p.tx * way, -p.tz * way), node: n.id, edge: e.id, r: 0.15, y0: y - 1, y1: y + 6 }, c = road(p.x, p.z, 2, p.y); if (c && c.d < 0.4) { problems.push(['light on a road', Math.round(p.x), Math.round(p.z)]); continue; }
+      lights.push(o); block(o, 2);
+    }
+    const paved = e.walk > 0, gap = e.kind === 'street' ? 38 : 32;
+    if (paved || (e.kind === 'country' && e.area !== 'hills' && e.area !== 'country')) for (let s = a.r + 7, k = e.id; s < e.len - b.r - 6; s += gap, k++) for (const hand of e.lanes > 1 ? [-1, 1] : [k % 2 ? 1 : -1]) {
+      const at = s + (hand > 0 && e.lanes > 1 ? gap / 2 : 0); if (at > e.len - b.r - 5 || entrance(e, at, hand)) continue;
+      const p = beside(e, at, (e.half + 0.6) * hand); stand(lamps, p, toRoad(p, hand), 0.12, 8, { edge: e.id });
+    }
+    // Parked half on the pavement, where it is wide or the street is quiet
+    if (e.walk && e.kind !== 'coast' && e.area !== 'harbour') for (const hand of [-1, 1]) for (let s = a.r + 14; s < e.len - b.r - 14; s += between(5.6, 7.5)) {
+      if (rand() > (e.area === 'downtown' ? 0.3 : 0.07) * (e.kind === 'street' ? 1 : 0.4) || aloft(e, s) || entrance(e, s, hand, 9)) continue;
+      const p = beside(e, s, (e.half + 1.2) * hand), y = ground(p.x, p.z, p.y); park(p.x, p.z, y, Math.atan2(-p.tx * hand, -p.tz * hand), e.area === 'downtown' ? [...CARS, 'taxi'] : CARS);
+    }
+  }
+
+  /* Trees and rocks */
+  const trees = []; // kind 0 round, 1 pine, 2 palm
+  function plant(kind, x, z, size) {
+    const o = { kind, x, z, y: ground(x, z) - 0.12, turn: rand() * 6.28, size, r: (kind === 2 ? 0.3 : 0.36) * size }; o.y0 = o.y - 1; o.y1 = o.y + 7 * size;
+    trees.push(o); block(o, 2);
+  }
+  const PALMS = new Set(['coast']);
+  for (const e of edges) { // along the streets
+    if (!e.walk) continue;
+    const palms = PALMS.has(e.kind) || (e.kind === 'avenue' && (e.area === 'downtown' || e.area === 'beach') && e.id % 3 !== 0), gap = e.kind === 'coast' ? 15 : palms ? 20 : 17 + (e.id % 4) * 3;
+    if (e.area === 'harbour' || (e.kind === 'street' && e.id % 5 === 0)) continue;
+    for (const hand of [-1, 1]) for (let s = nodes[e.a].r + 9; s < e.len - nodes[e.b].r - 8; s += gap) {
+      const p = beside(e, s, (e.half + 1.35) * hand), c = road(p.x, p.z);
+      if (aloft(e, s) || entrance(e, s, hand, 2) || room(p.x, p.z) < 0.9 || (c && c.d < 1.1) || onPad(p.x, p.z, 1)) continue;
+      plant(palms ? 2 : 0, p.x, p.z, palms ? 0.95 + rand() * 0.35 : 0.6 + rand() * 0.18);
+    }
+  }
+  for (const e of edges) if (e.kind === 'country') for (let s = 22; s < e.len - 22; s += 11 + rand() * 11) for (const hand of [-1, 1]) { // roadside trees
+    if (rand() < 0.45) continue;
+    const p = beside(e, s, (e.half + 3.2 + rand() * 7) * hand), c = road(p.x, p.z);
+    if ((!c || c.d > 2.6) && room(p.x, p.z) > 1.8 && clear(p.x, p.z) > 2 && land(p.x, p.z) > 2 && !onPad(p.x, p.z, 2)) plant(land(p.x, p.z) > 32 || rand() < 0.15 ? 1 : fromSea(p.x, p.z) < 130 && p.z > -500 ? 2 : 0, p.x, p.z, 0.8 + rand() * 0.8);
+  }
+  // Woods in the hills, trees in gardens, parks and yards, palms on the beach
+  const LIKES = { hills: 1, country: 0.75, homes: 0.62, downtown: 0.5, beach: 0.16, harbour: 0.05, sea: 0 };
+  for (let i = 0; i < 60000 && trees.length < 8800; i++) {
+    const x = (rand() * 2 - 1) * 2020, z = (rand() * 2 - 1) * 1980, e = clear(x, z);
+    if (e < 4) continue;
+    const h = land(x, z); if (h < 1.6) continue;
+    const zone = area(x, z), far = fromSea(x, z);
+    if (rand() > LIKES[zone] * (e > 120 && zone !== 'homes' ? 0.3 : 1) || e < (zone === 'homes' || zone === 'downtown' ? 5 : 7) || (e > 45 && zone === 'homes' && rand() < 0.5) || (z > 550 && x > 580 && x < 840 && water(x, z) < 10)) continue;
+    if (Math.hypot(land(x + 4, z) - land(x - 4, z), land(x, z + 4) - land(x, z - 4)) / 8 > 0.75) continue;
+    if ((zone === 'hills' || zone === 'country') && rand() > smooth(-0.3, 0.4, noise(x / 170 + 50, z / 170) + (h > 40 ? 0.15 : 0))) continue;
+    if (room(x, z) < (zone === 'hills' ? 2.6 : 2.2) || onPad(x, z, 3)) continue;
+    const kind = zone === 'beach' || (far < 160 && z > 0 && x < 700) ? 2 : zone === 'downtown' ? (rand() < 0.3 ? 2 : 0) : h > 34 + 14 * noise(x / 90, z / 90) ? 1 : rand() < 0.1 ? 1 : zone === 'homes' && rand() < 0.12 ? 2 : 0;
+    plant(kind, x, z, kind === 1 ? 1.1 + rand() * 0.9 : kind === 2 ? 0.9 + rand() * 0.5 : (zone === 'hills' || zone === 'country' ? 1.05 : 0.75) + rand() * 0.7);
+  }
+  const rocks = [];
+  for (let i = 0; i < 9000 && rocks.length < 520; i++) {
+    const x = (rand() * 2 - 1) * 2050, z = (rand() * 2 - 1) * 2050, h = land(x, z), zone = area(x, z);
+    if (h < -1.5 || clear(x, z) < 9 || zone === 'homes' || zone === 'downtown' || zone === 'harbour' || (zone === 'beach' && rand() < 0.85) || (h > 3 && h < 26) || room(x, z) < 3) continue;
+    const size = 0.6 + rand() ** 2 * 2.6, o = { x, z, y: h - 0.25 * size, turn: rand() * 6.28, size, r: 0.95 * size, kind: i % 2 };
+    rocks.push(o); block(o, 4);
+  }
+
+  /* ---------- Small things. They use their own random numbers, so changes here leave the city as it is ---------- */
+  const more = random(seed + 977), fences = [], benches = [], bins = [], bollards = [], stops = [], boards = [], boats = [], buoys = [], bushes = [], billboards = [], poles = [];
+  for (const e of edges) if (e.walk) {
+    const a = nodes[e.a].r, b = nodes[e.b].r, back = e.walk - 0.35;
+    if (e.lanes > 1 || e.id % 6 === 1) for (const hand of [-1, 1]) for (let s = a + 24; s < Math.min(e.len - b - 20, a + 70); s += 4) if (!entrance(e, s, hand, 8) && stand(stops, beside(e, s, (e.half + e.walk - 0.5) * hand), toRoad(beside(e, s, 1), hand), 1.75, 2.6, { edge: e.id }, { box: true, hw: 1.6, hd: 0.6 })) break;
+    if (aloft(e, e.len / 2) || e.area === 'harbour') continue;
+    for (const hand of [-1, 1]) for (let s = a + 13; s < e.len - b - 10; s += (e.area === 'homes' ? 40 : 16) + more() * 34) {
+      if (entrance(e, s, hand, 2)) continue;
+      const p = beside(e, s, (e.half + back) * hand), turn = toRoad(p, hand) + (e.kind === 'coast' && fromSea(p.x, p.z) < fromSea(e.x[e.n >> 1], e.z[e.n >> 1]) ? Math.PI : 0); // benches on the coast avenue look at the sea
+      if (more() < 0.65 && stand(benches, p, turn, 0.55, 1) && more() < 0.7) stand(bins, beside(e, s + 1.7, (e.half + back) * hand), turn, 0.27, 1.1);
+    }
+    // Bollards keep cars off the corners of the pavement
+    if (e.area === 'downtown' || e.area === 'beach') for (const [at, way] of [[a + 2.5, 1], [e.len - b - 2.5, -1]]) for (const hand of [-1, 1]) if (more() < 0.4) for (let k = 0; k < 3; k++) stand(bollards, beside(e, at + k * 1.5 * way, (e.half + 0.45) * hand), 0, 0.11, 1);
+  }
+  // Road signs. way 1 is for drivers going along the edge, -1 for the others. They stand on the right.
+  const board = (kind, e, s, way, off = e.walk ? 0.75 : 1.9) => { if (s < 8 || s > e.len - 8 || entrance(e, s, way)) return null; const p = beside(e, s, (e.half + off) * way); return stand(boards, p, Math.atan2(-p.tx * way, -p.tz * way), 0.12, 2.8, { kind }); };
+  for (const e of edges) {
+    if (e.kind === 'highway' || e.kind === 'ramp') continue;
+    const a = nodes[e.a], b = nodes[e.b];
+    for (const [n, way] of [[a, -1], [b, 1]]) {
+      const s = (d) => (way > 0 ? e.len - n.r - d : n.r + d), wide = n.edges.some((i) => edges[i].lanes > e.lanes);
+      if (!n.signal) { if (wide) board('yield', e, s(3), way); else if (e.walk && more() < 0.5) board('crossing', e, s(6), way); }
+      if (e.kind === 'country' && n.edges.some((i) => edges[i].walk)) { board('limit50', e, s(40), way); if (more() < 0.6) board('town', e, s(60), way, 2.6); board('limit80', e, s(34), -way); }
+      if (e.lanes > 1 && e.len > 170 && n.edges.length > 3 && more() < 0.6) board('ahead', e, s(55), way, 0.9);
+    }
+    // Bends: a warning before them, arrows on their outer side
+    if (e.kind === 'country') for (let s = 50; s < e.len - 50; s += 12) {
+      const p = along(e, s - 22), q = along(e, s + 22), turn = Math.atan2(p.tx * q.tz - p.tz * q.tx, p.tx * q.tx + p.tz * q.tz); // positive bends right
+      if (Math.abs(turn) < 0.3) continue;
+      for (const way of [1, -1]) {
+        const right = turn * way > 0;
+        if (s - 58 * way > 20 && s - 58 * way < e.len - 20) board(right ? 'bendRight' : 'bendLeft', e, s - 58 * way, way);
+        for (const k of [-9, 0, 9]) { const o = beside(e, s + k, (e.half + 2.3) * (turn > 0 ? -1 : 1)); stand(boards, o, Math.atan2(-o.tx * way, -o.tz * way) + (right ? 0.5 : -0.5), 0.12, 2, { kind: right ? 'arrowRight' : 'arrowLeft' }); }
+      }
+      s += 110;
+    }
+  }
+  // Fences and field walls, along the country roads behind the first trees
+  for (const e of edges) if (e.kind === 'country') for (const hand of [-1, 1]) for (let s = 40; s < e.len - 60;) {
+    if (more() < 0.4) { s += 50; continue; }
+    const kind = more() < 0.45 ? 'stone' : 'wood', off = (e.half + 11.5 + more() * 3) * hand, end = Math.min(e.len - 40, s + 60 + more() * 90), thick = kind === 'stone' ? 0.28 : 0.1;
+    let list = [];
+    const close = () => {
+      if (list.length > 3) { fences.push({ kind, points: list }); for (let i = 0; i < list.length - 1; i++) { const [a, b] = [list[i], list[i + 1]]; wall([a[0], a[2]], [b[0], b[2]], thick, Math.min(a[1], b[1]) - 1, Math.max(a[1], b[1]) + 1.1); } }
+      list = [];
+    };
+    for (; s < end; s += 3) {
+      const p = beside(e, s, off), y = land(p.x, p.z), last = list[list.length - 1], c = road(p.x, p.z, 2);
+      if (y < 3 || (c && c.d < 7) || room(p.x, p.z) < 0.9 || onPad(p.x, p.z, 1) || (last && Math.abs(y - last[1]) > 1.6)) { close(); continue; }
+      list.push([p.x, y, p.z]);
+    }
+    close(); s += 14 + more() * 60;
+  }
+  // Power lines along country roads and quiet streets
+  for (const e of edges) if ((e.kind === 'country' && e.id % 3 !== 0) || (e.kind === 'street' && e.area === 'homes' && e.id % 2)) {
+    const hand = e.id % 4 < 2 ? 1 : -1; let list = [];
+    const close = () => { if (list.length > 2) poles.push(list); list = []; };
+    for (let s = nodes[e.a].r + 10; s < e.len - nodes[e.b].r - 6; s += 36) {
+      let put = null;
+      for (const d of [0, 3, -3, 6]) { const p = beside(e, s + d, (e.half + (e.walk ? e.walk - 0.4 : 5)) * hand), c = road(p.x, p.z, 2), y = ground(p.x, p.z); if (y > 1 && room(p.x, p.z) > 0.5 && (!c || c.d > 0.6) && !onPad(p.x, p.z, 1) && !entrance(e, s + d, hand)) { put = { x: p.x, z: p.z, y, r: 0.18, y0: y - 1, y1: y + 9 }; break; } }
+      if (!put) { close(); continue; }
+      list.push([put.x, put.y, put.z]); block(put, 2);
+    }
+    close();
+  }
+  // Big pictures beside the avenues and the highway
+  for (const e of edges) if (billboards.length < 30 && (e.kind === 'avenue' || e.kind === 'highway' || (e.kind === 'country' && e.area === 'country'))) for (let s = 70 + more() * 60; s < e.len - 60; s += 380) {
+    const way = more() < 0.5 ? 1 : -1, w = 10 + Math.floor(more() * 3) * 2;
+    for (const off of [9, 14, 20, 27, 34]) {
+      const p = beside(e, s, (e.half + e.walk + off) * way), turn = Math.atan2(-p.tx * way, -p.tz * way) - 0.35 * way, ends = [-0.5, -0.25, 0, 0.25, 0.5].map((k) => ({ x: p.x + Math.cos(turn) * w * k, z: p.z - Math.sin(turn) * w * k }));
+      if (ends.some((q) => { const c = road(q.x, q.z, 2); return room(q.x, q.z) < 1.5 || (c && c.d < c.edge.walk + 1) || onPad(q.x, q.z, 2) || land(q.x, q.z) < 2.5; })) continue;
+      const o = { x: p.x, z: p.z, y: land(p.x, p.z), turn, look: Math.floor(more() * 8), w, h: w * 0.5, r: w / 2 }; billboards.push(o); box({ ...o, hw: w / 2 - 1, hd: 0.35 }, o.y - 1, o.y + 5 + o.h); break;
+    }
+  }
+  // Bushes are soft: you can drive through them
+  const bush = (x, z, size) => { const c = road(x, z); if ((!c || c.d > size + c.edge.walk + 0.3) && land(x, z) > 3 && room(x, z) > size * 0.5 && !onPad(x, z, 1)) bushes.push({ x, z, y: land(x, z) - 0.1, turn: more() * 6.28, size }); };
+  for (const b of buildings) if (b.kind === 'house' || b.kind === 'hotel') for (let k = 0; k < 2; k++) { const q = spot(b, (more() < 0.5 ? -1 : 1) * (b.hw + 0.7 + more()), (more() * 2 - 1) * b.hd); bush(q.x, q.z, 0.6 + more() * 0.5); }
+  for (let i = 0; i < trees.length; i += 5) { const t = trees[i], a = more() * 6.28, d = 2 + more() * 4; if (t.kind !== 2 && clear(t.x, t.z) > 5) bush(t.x + Math.cos(a) * d, t.z + Math.sin(a) * d, 0.6 + more() * 0.8); }
+  // Out at sea, and boats at rest in the canal
+  for (let i = 0; i < 26; i++) { const a = ((i + more() * 0.7) / 26) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let r = 1200; while (fromSea(r * c, r * s) > -150 && r < 2380) r += 20; r = Math.min(2330, r + more() * 250); if (land(r * c, r * s) < -4) boats.push({ kind: i % 3 === 2 ? 'motor' : 'sail', x: r * c, z: r * s, y: SEA, turn: more() * 6.28, size: 0.9 + more() * 0.4 }); }
+  for (let i = 3; i < stream.n - 2; i += 2) { const p = { x: stream.x[i] - stream.tz[i] * 9, z: stream.z[i] + stream.tx[i] * 9 }, c = road(p.x, p.z); if ((!c || c.d > 8) && land(p.x, p.z) < -2.2) boats.push({ kind: i % 4 === 1 ? 'motor' : 'sail', x: p.x, z: p.z, y: SEA, turn: Math.atan2(-stream.tx[i], -stream.tz[i]), size: 0.8 }); }
+  for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); let r = 1200; while (land(r * c, r * s) > -5 && r < 2390) r += 6; if (r < 2390) buoys.push({ x: r * c, z: r * s, y: SEA, turn: more() * 6.28, size: 1, kind: i % 2 }); }
+
+  return { nodes, edges, road, along, laneAt, signalOf, height, away, land, clear, ground, solids, area, home, stations, start: home.start, buildings, trees, rocks, rails, dividers, pillars, arches, lamps, lights, signs, parked, poles, billboards, cans: [], fences, benches, bins, bollards, stops, boards, boats, buoys, bushes, problems };
 }
