@@ -194,10 +194,16 @@ function tiles() {
     credit: `<a href="${spec.from}" target="_blank" rel="noopener">${spec.name}</a> by ${spec.by}, modified, <a href="${spec.license[1]}" target="_blank" rel="noopener">${spec.license[0]}</a>. <button>All credits</button>`,
     mode: sim.mode, traffic: sim.traffic, time: TIME_NAMES[sky.key] + (store.get('rain', false) ? ', rain' : ', dry'), best: best().toLocaleString('en'), phase: document.body.dataset.phase, results });
 }
+// Phones drive off by themselves, so there the first drive starts in the lane in front of the house, not across the street
+function onRoad() {
+  const { home } = world, e = home && world.edges[home.edge]; if (!e) return;
+  const dir = home.side < 0 && !e.oneway ? -1 : 1, p = world.along(e, home.s), k = world.laneAt(e, dir, 0) * dir;
+  sim.place(p.x - p.tz * k, p.z + p.tx * k, Math.atan2(-p.tx * dir, -p.tz * dir));
+}
 function begin() {
   audio.wake(); quality.settle(); results = null;
   if (controls.tilt && input.tilt !== 'on') tilting(); else input.calibrate();
-  if (paused) paused = false; else { $('pops').replaceChildren(); sim.start(); }
+  if (paused) paused = false; else { $('pops').replaceChildren(); sim.start(); if (weak) onRoad(); }
   look.snap = true; phase('playing'); ui.go('drive');
 }
 function pause() {

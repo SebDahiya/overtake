@@ -1,28 +1,29 @@
 # Overtake
 
-An open world driving game for the browser. You pick one of eight cars and drive anywhere on an island with a town, hills, beaches and a coast road.
+An open world driving game for the browser. You pick one of eight cars and drive anywhere in a seaside city: beach front, downtown, homes with gardens, harbour, highway, country roads and hills.
 
 Live: https://overtake-smoky.vercel.app
 
 ## Play
 
 - Arrow keys or WASD to drive, Space for the handbrake
-- C changes the camera (behind, far behind, on the bonnet, inside the car), T the time of day (noon, evening, dusk, night), R puts you back on a road, P pauses, M turns the sound off
-- A gamepad works too: left stick to steer, triggers for gas and brake, A or the right shoulder button for the handbrake
-- On a phone, drag a finger left or right to steer. The car drives by itself, and the buttons brake or go faster. Both together pull the handbrake. Tilt steering is in the settings.
-- The settings on the start and pause screens change the graphics quality, steering sensitivity, camera distance, driving help and vibration.
-- The field of view slider is on the start and pause screens. The view also widens by itself as you go faster.
+- C changes the camera (behind, far behind, on the bonnet, inside the car), T the time of day, R puts you back on a road, P pauses, M turns the sound off
+- N switches the other traffic on and off, H hides the display
+- A gamepad works too, also in the menus: left stick to steer, triggers for gas and brake, A or the right shoulder button for the handbrake
+- On a phone, drag a finger left or right to steer. The car drives by itself, and the buttons brake or go faster. Tilt steering is in the settings.
 
-Points come from passing cars closely, sliding and jumping. Fuel runs down, and the arrow next to the fuel gauge points to the nearest can.
+There are two modes. In Infinite you just drive. In Fuel the tank lasts about eight minutes, and an arrow shows the way to the nearest petrol station. Stop beside a pump to fill up. The run ends when the tank is empty. Each mode keeps its own best score. Points come from passing cars closely, sliding and jumping.
+
+You start at home. Drive into the garage there, or open it from the menu, to change the car, its paint, wheels, windows, height and tyres.
 
 ## Run it
 
 There is no build step. Serve the folder with any static server, for example `npx serve`.
 
 - `npm install` once, for the tests. The game itself needs nothing installed.
-- `npm test` checks the island, the driving and the surface maps
+- `npm test` checks the city, the traffic, the driving, the menus and the surface maps
 - `node test/shots.mjs` opens the game in Chrome, drives it and saves pictures in `shots/`. Add an address to test the live site, or `views`, `cars`, `traffic`, `tall` or `live` to run one part. `only=fortuner` limits `cars` to one car. It uses your own Chrome and asks for the integrated graphics; set `GPU=high` for the separate card. The result names the graphics card that was used.
-- `node test/cost.mjs` measures what one frame costs in three places, and what each part of the picture adds. It stops when the times are not steady.
+- `node test/cost.mjs` measures what one frame costs in five places, and what each part of the picture adds. It stops when the times are not steady.
 
 ## Publish
 
@@ -32,17 +33,27 @@ Every push to `main` goes live by itself through Vercel. Work on a branch and me
 
 | File | What it does |
 | --- | --- |
-| `world.js` | The island: heights, roads, buildings, trees. Pure data. |
+| `world.js` | The city: heights, roads, plots, buildings, trees, lamps, traffic lights, petrol stations and the home. Pure data. |
 | `input.js` | Keyboard, gamepad, touch and tilt, turned into one input |
-| `audio.js` | Engine, tires, wind and effects, all made in code |
-| `drive.js` | Car physics, traffic, collisions, fuel and points. No drawing. |
-| `scenery.js` | Draws the ground, roads, sea, grass, buildings and trees |
+| `audio.js` | Tyres, wind, traffic and effects, all made in code |
+| `drive.js` | Car physics, collisions, fuel, stations, modes and points. No drawing. |
+| `scenery.js` | Draws the ground, roads, bridges, sea, grass and trees |
 | `sky.js` | Sky, clouds, sun, moon, rain, and the four times of day with their grading values |
 | `quality.js` | The graphics settings and the automatic choice between them |
 | `light.js` | Night, wet ground, rain and headlights, shared by all materials |
 | `post.js` | Haze, glow, sun rays, speed blur and colour grading |
-| `main.js` | Camera, input, effects, screens and the game loop |
-| `models.js` | Traffic cars, trees, houses and signs built from polygons |
+| `main.js` | Connects all parts, and the game loop |
+| `flow.js` | The other traffic: lanes, traffic lights, overtaking |
+| `traffic.js` | Draws the other vehicles and parked cars |
+| `city.js`, `city-models.js` | Buildings, signs, lamps and traffic lights |
+| `stations.js`, `home.js` | Petrol stations, and the home with its garage |
+| `engines.js` | One engine sound for each car |
+| `camera.js` | The chase camera |
+| `particles.js` | Smoke, dust, spray, sparks and leaves |
+| `atmosphere.js` | The colours of the sky, worked out from sunlight and air |
+| `ui.js`, `icons.js` | Menus and the driving display |
+| `garage.js`, `tune.js` | The garage hall, and what can be changed on a car |
+| `models.js` | Small models built from polygons |
 | `surface.js`, `textures.js` | Procedural normal, roughness and brightness maps |
 | `cars.js` | The eight cars: name, speed, grip, size, credit, and which ones appear in traffic |
 | `cockpit.js` | The inside of the car for the view from the driver's seat |

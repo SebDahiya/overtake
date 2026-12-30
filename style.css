@@ -125,6 +125,7 @@ body.seat #cluster { scale: .62; transform-origin: bottom center; } #cluster { w
   #chart { grid-column: 1; grid-row: 2; justify-self: end; width: 140px; } #chart p { display: none; } #options button { width: 116px; height: 78px; } .end { display: none; }
 }
 @media (max-height: 640px) and (min-width: 601px) { .screen { padding-block: 12px; } h1 { font-size: 20px; } #tiles { margin-top: 24px; } .tile { padding: 9px 12px; } .tile strong { font-size: 22px; } .tile.big > strong { font-size: 34px; } .tile span { font-size: 13px; } .hint { display: none; } #cluster { width: 280px; } #speed, #gear { font-size: 42px; } #revs { height: 28px; } #garage { grid-template-columns: 250px 1fr 170px; gap: 8px; } #partTiles button { aspect-ratio: 1.7; font-size: 0; } #partTiles svg { width: 28px; height: 28px; } #about { padding: 8px 12px; } #about p { min-height: 0; font-size: 13px; margin: 3px 0 6px; } #options button { height: 66px; width: 110px; } }
+@media (hover: none) and (pointer: coarse) and (max-height: 640px) and (min-width: 601px) { #dash { bottom: max(10px, env(safe-area-inset-bottom)); } #tiles { transform: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 #menu header { grid-row: 1; } #results { grid-row: 2; } #tiles { grid-row: 3; } #menu footer { grid-row: 4; }
 .tile.big::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(170deg, rgb(16 26 43 / .85), rgb(16 26 43 / 0) 52%); } .tile.big > strong, .tile.big > span { z-index: 2; }
