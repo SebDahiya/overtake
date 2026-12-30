@@ -208,9 +208,9 @@ test('on a bridge and under it: ground, walls and cars of the other level do not
   const t = createDrive(W, random(3)); t.start(); const c = t.cars[0]; t.cars = [c]; for (const y of [7, 0]) { c.loose = 0.01; c.vx = c.vz = c.spin = 0; Object.assign(c, { x: q.x, z: q.z, y }); Object.assign(t, { x: q.x, z: q.z + 1, y: 0, h: 0, vx: 0, vz: -20 }); const x = t.vz; t.step(1 / 60, {}); if (y) assert.ok(Math.abs(t.vz - x) < 1, 'hit a car on the bridge above'); else assert.ok(t.vz > -14, 'went through the car'); }
 });
 test('a car that was hit slides, stops and stays, and the others get past it', () => {
-  const s = createDrive(W, random(5)); s.start(); const c = s.cars.find((q) => !q.path.turn && q.path.way.edge.kind === 'street' && q.path.len - q.d > 50 && q.d > 30);
+  const s = createDrive(W, random(5)); s.start(); const c = s.cars.find((q) => !q.path.turn && q.path.way.edge.kind === 'street' && q.path.len - q.d > 50 && q.d > 30 && Math.hypot(q.x - s.x, q.z - s.z) < 120); // near enough that it is not cleared away
   c.loose = 0.01; c.vx = 3; c.vz = 2; c.spin = 1; const v = [c.x, c.z]; drive(s, 8); assert.ok(Math.hypot(c.x - v[0], c.z - v[1]) > 1 && Math.hypot(c.vx, c.vz) < 0.01 && c.loose > 7);
-  let deep = 0; for (let t = 0; t < 60; t += DT) { s.step(DT, {}); s.events.length = 0; for (const q of s.cars) if (q !== c && !q.loose) deep = Math.max(deep, Math.hypot(q.x - c.x, q.z - c.z) < 9 ? overlap(q, c) : 0); } assert.ok(deep < 0.6, 'drove through it ' + deep);
+  let deep = 0; for (let t = 0; t < 60; t += DT) { s.step(DT, {}); s.events.length = 0; for (const q of s.cars) if (q !== c && !q.loose) deep = Math.max(deep, Math.hypot(q.x - c.x, q.z - c.z) < 9 ? overlap(q, c) : 0); } assert.ok(s.cars.includes(c)); assert.ok(deep < 0.6, 'drove through it ' + deep);
 });
 test('lights in the display: help and brakes show for a moment, the red part starts below the red line', () => {
   const s = sim(); s.place(-90, 600, 0); assert.ok(s.rpmMax > 7000 && s.rpmMax < 7500 && !s.tc && !s.abs);
