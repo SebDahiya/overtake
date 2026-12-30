@@ -37,7 +37,22 @@ export function createFlow(world, rand = Math.random) {
 
   // Where lanes stop before the middle of a crossing. Beside a ramp that is where the ramp is clear of the highway,
   // so everything that joins or leaves happens inside the crossing.
+  const gapTo = (p, list, id, most) => { // metres from a place to the middle of the nearest of these roads, looking at their first part
+    let near = 1e9;
+    for (const h of list) for (let k = 0, n = Math.min(h.n - 1, Math.ceil(most / h.step)); k < n; k++) {
+      const i = h.a === id ? k : h.n - 2 - k, dx = h.x[i + 1] - h.x[i], dz = h.z[i + 1] - h.z[i], t = clamp(((p.x - h.x[i]) * dx + (p.z - h.z[i]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      near = Math.min(near, Math.hypot(p.x - h.x[i] - dx * t, p.z - h.z[i] - dz * t) - (h.kind === 'highway' ? 0 : h.half));
+    }
+    return near;
+  };
+  const trims = new Map();
   function trimOf(e, id) {
+    const key = e.id * 2 + (e.a === id ? 0 : 1);
+    if (!trims.has(key)) trims.set(key, findTrim(e, id));
+    return trims.get(key);
+  }
+  flow.trim = trimOf; // metres from a crossing to the stop line of a road, for drawing
+  function findTrim(e, id) {
     const j = joints[id], r = j.node.r;
     if (j.trim < 0) {
       j.trim = 0;
@@ -45,17 +60,21 @@ export function createFlow(world, rand = Math.random) {
       if (high.length) for (const ramp of roads) if (ramp.kind === 'ramp') {
         const wide = Math.abs(laneOf(high[0], 1, high[0].lanes - 1)) + 2.8; let s = 4;
         for (; s < Math.min(130, ramp.len * 0.45); s += 3) {
-          const p = world.along(ramp, ramp.a === id ? s : ramp.len - s); let near = 1e9;
-          for (const h of high) for (let k = 0, n = Math.min(h.n - 1, Math.ceil(170 / h.step)); k < n; k++) {
-            const i = h.a === id ? k : h.n - 2 - k, dx = h.x[i + 1] - h.x[i], dz = h.z[i + 1] - h.z[i], t = clamp(((p.x - h.x[i]) * dx + (p.z - h.z[i]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-            near = Math.min(near, Math.hypot(p.x - h.x[i] - dx * t, p.z - h.z[i] - dz * t));
-          }
-          if (near > wide) break;
+          if (gapTo(world.along(ramp, ramp.a === id ? s : ramp.len - s), high, id, 170) > wide) break;
         }
         j.trim = Math.max(j.trim, s);
       }
     }
-    return Math.max(j.trim, r === undefined ? 11 + (e.lanes - 1) * 3 : Math.max(3, r + 1.5));
+    let s = Math.max(j.trim, r === undefined ? 11 + (e.lanes - 1) * 3 : Math.max(3, r + 1.5));
+    if (r === undefined || j.trim) return s;
+    // Roads that meet at a sharp angle: far enough back that nobody drives through the first car in the queue
+    const o = Math.abs(laneOf(e, 1, e.lanes - 1)), q = { x: 0, z: 0 }, others = j.node.edges.map((i) => edges[i]).filter((k) => k !== e);
+    for (const end = Math.min(s + 24, e.len * 0.4); s < end; s += 1.5) {
+      const p = world.along(e, e.a === id ? s : e.len - s); let clear = true;
+      for (const side of [-o, o]) { q.x = p.x - p.tz * side; q.z = p.z + p.tx * side; if (gapTo(q, others, id, 60) < 1.4) clear = false; }
+      if (clear) break;
+    }
+    return s;
   }
   function measure(p, limit, wide, last = Infinity) { // lengths, and how fast each place can be driven
     const { x, z, n } = p; p.cum = new Float32Array(n); p.cap = new Float32Array(n);
