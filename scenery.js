@@ -236,7 +236,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
     const a = k * 2.4 + 0.4, x = Math.cos(a), z = Math.sin(a), l = 0.2 + 0.12 * (k % 3), w = 0.05, o = 0.07 * (k % 2 ? 1 : -0.6), v = bp.length / 3;
     bp.push(-z * w + x * o, 0, x * w + z * o, z * w + x * o, 0, -x * w + z * o, x * l, 1 - 0.13 * (k % 3), z * l); bt.push(0, 0, 1); bi.push(v, v + 1, v + 2);
   }
-  bp.push(-0.075, 1, 0.02, 0, 0.9, 0.07, 0.075, 1.02, -0.02, 0, 1.12, -0.05); bt.push(2, 2, 2, 2); bi.push(12, 13, 14, 12, 14, 15); // the head of a flower, only used by some
+  bp.push(-0.09, 1.02, 0, 0, 0.94, 0.08, 0.09, 1.02, 0, 0, 1.12, -0.06); bt.push(2, 2, 2, 2); bi.push(12, 13, 14, 12, 14, 15); // the head of a flower, only used by some
   tuft.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); tuft.setAttribute('normal', new THREE.Float32BufferAttribute(bp.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); tuft.setAttribute('tip', new THREE.Float32BufferAttribute(bt, 1)); tuft.setIndex(bi);
   const seedA = new Float32Array(MOST * 4); for (let i = 0; i < seedA.length; i++) seedA[i] = rand();
   tuft.setAttribute('seed', new THREE.InstancedBufferAttribute(seedA, 4));
@@ -251,10 +251,10 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
       if ( size > 0.02 ) {
         vec3 g = texture2D( tint, uvL ).rgb; g *= g * texture2D( dimMap, q / ${(2 * HALF).toFixed(1)} + 0.5 ).r;
         float patch_ = sin( q.x * 0.11 + 2.0 * sin( q.y * 0.07 ) ) * sin( q.y * 0.13 + 1.3 ), pick = fract( seed.z * 91.7 + seed.w * 13.1 );
-        bool flower = pick < 0.02 + 0.12 * smoothstep( 0.35, 0.8, patch_ ), dry = ! flower && pick > 0.955 - 0.1 * smoothstep( 0.2, 0.9, - patch_ );
+        bool flower = pick < 0.02 + 0.12 * smoothstep( 0.35, 0.8, patch_ ), dry = ! flower && pick > 0.968 - 0.08 * smoothstep( 0.2, 0.9, - patch_ );
         float a = seed.w * 6.2832, broad = 1.7; vec3 p = position;
         flower = flower && size > 0.09 && here.g > 4.3; dry = dry && here.g > 4.3; // the tall ones would come through the pavement
-        if ( flower ) { size = 0.3 + 0.18 * seed.z; broad = 0.75; }
+        if ( flower ) { size = 0.22 + 0.13 * seed.z; broad = 0.7; }
         if ( dry ) { size *= 1.9; broad = 0.8; }
         if ( tip > 1.5 && ! flower ) p = vec3( 0.0 );
         p.xz = mat2( cos( a ), sin( a ), - sin( a ), cos( a ) ) * p.xz * ( 0.7 + seed.z );
