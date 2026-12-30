@@ -6,7 +6,7 @@ import * as THREE from './vendor/three.min.js';
 import { light } from './light.js';
 import { SURFACE } from './textures.js';
 import { Kit, PUT, lamp } from './scenery-models.js';
-import { FADE, fadeReach, cityMaterial, signMaterial, cityBuilding, buildingKey, joined, trafficLight, billboard, pole, poleTurn, wires, arch, Shape } from './city-models.js';
+import { FADE, fadeReach, cityMaterial, signMaterial, cityBuilding, buildingKey, joined, trafficLight, billboard, pole, poleTurn, wires, arch, Shape, fuelSign } from './city-models.js';
 import { station, stationPlan } from './stations.js';
 import { home, homePlan } from './home.js';
 
@@ -76,6 +76,7 @@ export function createCity(world, { scene, material, sky, weak = false }) {
   for (const b of world.billboards ?? []) add(model(`billboard ${b.look} ${b.w} ${b.h}`, [70, 260, 1100], (l) => billboard(b.look, b.w, b.h, l)), b);
   (world.arches ?? []).forEach((a, i) => add(model(`arch ${a.width} ${i % 4}`, [80, 260, 1300], (l) => arch(a.width, i % 4, l)), a));
   for (const b of world.boards ?? []) add(model('board ' + b.kind, [230], () => { const k = new Kit(); PUT.boards(k, b); return k.build(); }), b);
+  for (const o of world.fuelSigns ?? []) add(model(`fuel ${o.label} ${o.way} ${o.big}`, [45, 330], (l) => fuelSign(o.label, o.way, o.big, l)), o);
   let piece = 0; // Long things are cut into pieces, each around its own middle
   const cut = (points, size, cuts, make) => {
     for (let i = 0; i < points.length - 1; i += size) { const p = points.slice(i, i + size + 1), c = p[p.length >> 1], o = { x: c[0], y: c[1], z: c[2] }, own = p.map((q) => [q[0] - o.x, q[1] - o.y, q[2] - o.z]); add(model('piece' + piece++, cuts, (l) => make(own, l)), o); }
@@ -159,8 +160,13 @@ export function createCity(world, { scene, material, sky, weak = false }) {
     pools.push({ x, y, z, rx, rz, turn, colour, power, square, sx: (at(x + k, z) - at(x - k, z)) / (2 * k), sz: (at(x, z + k) - at(x, z - k)) / (2 * k) });
   };
   const WARM = new THREE.Color('#ffd9a0'), COOL = new THREE.Color('#eaf3ff');
+  // The light of a street lamp lies along its road, a hand above the pavement. Measured over the kerb it would lean and sink into the road
+  const onRoad = (p, l) => {
+    const e = world.edges[l.edge], r = e && world.road(l.x, l.z, 2, l.y); if (!r || r.edge !== e) return;
+    const c = world.along(e, r.s), a = world.along(e, Math.max(0, r.s - 6)).y, b = world.along(e, Math.min(e.len, r.s + 6)).y, k = (b - a) / 12; p.y = c.y + 0.14; p.sx = c.tx * k; p.sz = c.tz * k;
+  };
   for (const l of lamps) for (const s of l.twin ? [1, -1] : [1]) {
-    const c = Math.cos(l.turn), q = Math.sin(l.turn), far = s * (l.twin ? 5 : 3), x = l.x + q * far, z = l.z + c * far; pool(x, l.y, z, l.twin ? 17 : 13, l.twin ? 13 : 11, l.turn, WARM, 1, 0);
+    const c = Math.cos(l.turn), q = Math.sin(l.turn), far = s * (l.twin ? 5 : 3), town = !l.twin && world.edges[l.edge]?.area === 'downtown', x = l.x + q * far, z = l.z + c * far; pool(x, l.y, z, l.twin ? 17 : town ? 19 : 13, l.twin || town ? 13 : 11, l.turn, WARM, 1, 0); onRoad(pools[pools.length - 1], l);
     shine.push({ x: l.x + q * 1.55 * s, y: l.y + HEAD, z: l.z + c * 1.55 * s, ground: l.y, colour: WARM, power: 1 });
   }
   for (const s of world.stations) { pool(s.canopy.x, s.y, s.canopy.z, s.canopy.hw + 11, s.canopy.hd + 11, s.turn, COOL, 0.05, 1); shine.push({ x: s.canopy.x, y: s.y + 5, z: s.canopy.z, ground: s.y, colour: COOL, power: 2.5 }); }

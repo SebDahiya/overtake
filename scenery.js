@@ -5,6 +5,7 @@ import { HALF, CELL, N, noise, smooth, random } from './world.js';
 import { SURFACE as S } from './textures.js';
 import { SOFT, roundTree, pineTree, palmTree, farTree, bush, rock, fence, boat, buoy, umbrella, container, pillar, pillarHead } from './scenery-models.js';
 import { SKY } from './sky.js';
+import { slab, border, PROPS, quay, parapet } from './place-models.js';
 
 const lin = (hex) => new THREE.Color(hex);
 const GRASS = [lin('#5a7a32'), lin('#788a3e'), lin('#a0964f')], SAND = lin('#dcc28c'), WET = lin('#a88f63'), ROCK = lin('#857a6c'), VERGE = lin('#9a8a68'), HIGH = lin('#7d8450'), LAWN = lin('#557b33'), STONE = lin('#aca291'), SLAB = lin('#989083'), WHITE = lin('#ffffff');
@@ -180,7 +181,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
       const i0 = Math.min(AN - 2, i >> 2), j0 = Math.min(AN - 2, j >> 2), u = i / 4 - i0, v = j / 4 - j0, q = j0 * AN + i0, zoned = (f) => (f[q] * (1 - u) + f[q + 1] * u) * (1 - v) + (f[q + AN] * (1 - u) + f[q + AN + 1] * u) * v;
       const steep = 1 - l, a = 0.5 + 0.5 * noise(x / 95, z / 95), b = 0.5 + 0.5 * noise(x / 31 + 8, z / 31), pave = smooth(0.35, 0.65, zoned(zone[0])) * (1 - smooth(0.05, 0.12, steep)), garden = zoned(zone[1]), beach = zoned(zone[2]);
       c.copy(GRASS[0]).lerp(GRASS[1], a).lerp(GRASS[2], smooth(0.5, 0.95, b) * 0.6 * (1 - garden)).lerp(LAWN, garden * 0.6).lerp(HIGH, smooth(45, 110, h) * 0.6);
-      const sand = Math.max(1 - smooth(1.6, 3.4, h + b * 0.8), smooth(0.4, 0.7, beach) * (1 - smooth(5, 8, h))) * (1 - pave), stone = smooth(0.13, 0.27, steep + b * 0.05), verge = 1 - smooth(1.2, garden > 0.5 ? 5.4 : 4.2, away[k] + b * 1.4);
+      const sand = Math.max(1 - smooth(1.6, 3.4, h + b * 0.8), smooth(0.4, 0.7, beach) * (1 - smooth(5, 8, h))) * (1 - pave) * (1 - smooth(0.05, 0.16, steep)), stone = smooth(0.13, 0.27, steep + b * 0.05), verge = 1 - smooth(1.2, garden > 0.5 ? 5.4 : 4.2, away[k] + b * 1.4);
       c.lerp(ROCK, stone).lerp(VERGE, verge * 0.75).lerp(SAND, sand).lerp(WET, 1 - smooth(-0.6, 0.7, h)); if (pave) c.lerp(b > 0.55 ? STONE : SLAB, pave);
       bare[k] = Math.max(stone, sand, verge, garden > 0.5 && away[k] < 4.5 ? 1 : 0) * (1 - pave) + 2 * pave;
     }
@@ -331,12 +332,21 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
   }
 
   /* ---------- Pieces of 240 m. Around the camera they show everything, elsewhere a simple ground does ---------- */
-  const T = 40, P = (N - 1) / T, SIZE = T * CELL, E = T + 1, REACH = weak ? 1 : 2, spots = Array.from({ length: P * P }, (_, id) => ({ id, p: id % P, q: Math.floor(id / P), runs: [], nodes: [], rails: [], walls: [], meshes: null }));
+  const T = 40, P = (N - 1) / T, SIZE = T * CELL, E = T + 1, REACH = weak ? 1 : 2, spots = Array.from({ length: P * P }, (_, id) => ({ id, p: id % P, q: Math.floor(id / P), runs: [], nodes: [], rails: [], walls: [], extras: [], meshes: null }));
   const spotOf = (x, z) => spots[clamp(Math.floor((z + HALF) / SIZE), 0, P - 1) * P + clamp(Math.floor((x + HALF) / SIZE), 0, P - 1)];
   for (const e of edges) { let from = 0, was = null; for (let i = 0; i < e.n - 1; i++) { const o = spotOf((e.x[i] + e.x[i + 1]) / 2, (e.z[i] + e.z[i + 1]) / 2); if (was && (o !== was || i - from >= 6)) { was.runs.push([e, from, i]); from = i; } was = o; } was?.runs.push([e, from, e.n - 1]); }
   for (const n of nodes) if (!open(n.id)) spotOf(n.x, n.z).nodes.push(n);
-  for (const l of world.rails) for (let i = 0; i < l.length - 1; i++) spotOf(l[i][0], l[i][1]).rails.push([l[i], l[i + 1]]);
+  for (const l of world.rails) for (let i = 0; i < l.length - 1; i++) spotOf(l[i][0], l[i][1]).rails.push([l[i], l[i + 1], l.look]);
+  placeExtras();
   for (const l of world.dividers) { const m = l[l.length >> 1]; l.wall = world.road(m[0], m[2], 1, m[1])?.edge.kind === 'highway'; for (let i = 0; i < l.length - 1; i++) spotOf(l[i][0], l[i][2]).walls.push([l, i]); }
+  // Car parks, gardens, yards and stone banks from places.js: each is drawn with the piece of land it lies on
+  function placeExtras() {
+    const add = (x, z, job) => spotOf(x, z).extras.push(job);
+    for (const o of world.slabs ?? []) add(o.x, o.z, () => slab(pave, o, world.ground));
+    for (const o of world.borders ?? []) { const p = o.points; for (let i = 0; i < p.length - 1; i++) add(p[i][0], p[i][2], () => border(stuff, o.kind, p[i], p[i + 1], o.tint ?? 0, (i ? 0 : 1) + (i === p.length - 2 ? 2 : 0))); }
+    for (const o of world.props ?? []) add(o.x, o.z, () => PROPS[o.kind](stuff, o));
+    for (const o of world.quays ?? []) add(o.a[0], o.a[2], () => quay(stuff, o));
+  }
   const rims = [Array.from({ length: E }, (_, i) => i), Array.from({ length: E }, (_, i) => i * E + T), Array.from({ length: E }, (_, i) => T * E + T - i), Array.from({ length: E }, (_, i) => (T - i) * E)], tiles = [];
   for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) { const a = j * E + i; tiles.push(a, a + E, a + 1, a + 1, a + E, a + E + 1); }
   rims.forEach((e, s) => { for (let i = 0; i < T; i++) { const a = e[i], b = e[i + 1], d = E * E + s * E + i; tiles.push(a, b, d, b, d + 1, d); } }); // a skirt hides the cracks at the rim
@@ -359,8 +369,9 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
     const list = [ground(o)]; yield;
     for (const [e, i, j] of o.runs) { ribbon(e, i, j); yield; }
     for (const n of o.nodes) { crossing(n); yield; }
-    for (let i = 0; i < o.rails.length; i++) { rail(...o.rails[i]); if (i % 12 === 11) yield; }
+    for (let i = 0; i < o.rails.length; i++) { o.rails[i][2] === 'parapet' ? parapet(stuff, ...o.rails[i]) : rail(...o.rails[i]); if (i % 12 === 11) yield; }
     for (let i = 0; i < o.walls.length; i++) { divide(...o.walls[i]); if (i % 6 === 5) yield; }
+    for (let i = 0; i < o.extras.length; i++) { o.extras[i](); if (i % 10 === 9) yield; }
     yield; const m = stuff.done(things); if (m) m.userData.casts = true; list.push(m); yield; list.push(pave.done(street)); o.meshes = list.filter(Boolean);
   }
 
