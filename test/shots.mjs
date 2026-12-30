@@ -1,0 +1,59 @@
+// Opens the game in Chrome, plays it and saves pictures. node test/shots.mjs [address]
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+const { chromium } = createRequire(new URL('../../kivel/package.json', import.meta.url))('playwright');
+const root = new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
+const kinds = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const server = createServer(async (q, a) => {
+  const path = new URL(q.url, 'http://x').pathname;
+  try { const f = join(root, path === '/' ? 'index.html' : path); a.setHeader('content-type', kinds[extname(f)] || 'text/plain'); a.end(await readFile(f)); }
+  catch { a.statusCode = 404; a.end(); }
+}).listen(0);
+const base = process.argv[2] || `http://localhost:${server.address().port}/`;
+await mkdir(join(root, 'shots'), { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const bad = [];
+const open = async (size, query, extra = {}) => {
+  const page = await (await browser.newContext({ viewport: size, ...extra })).newPage();
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && bad.push(m.text()));
+  page.on('pageerror', (e) => bad.push(String(e)));
+  await page.goto(base + query);
+  await page.waitForFunction(() => window.__game);
+  return page;
+};
+const shot = (p, n) => p.screenshot({ path: join(root, 'shots', n + '.png') });
+const wide = { width: 1440, height: 810 }, tall = { width: 412, height: 732 };
+
+await Promise.all([[wide, 'wide'], [tall, 'tall']].map(async ([size, name]) => {
+  const p = await open(size, '?manual', name === 'tall' ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {});
+  await p.waitForTimeout(400);
+  await shot(p, name + '-start');
+  await p.evaluate(() => { __game.begin(); __game.sim.x = 3.3; __game.keys.add('gas'); __game.run(5.5); });
+  await p.waitForTimeout(300);
+  await shot(p, name + '-drive');
+  await p.evaluate(() => { const g = __game; for (let i = 0; i < 900 && !g.sim.spin; i++) g.run(1 / 60); g.run(0.2); });
+  await shot(p, name + '-crash');
+  await p.evaluate(() => { __game.sim.fuel = 0.5; __game.run(12); });
+  await p.waitForTimeout(300);
+  await shot(p, name + '-over');
+}));
+
+// Real time, real keys
+const p = await open(wide, '');
+await p.click('#go');
+const x0 = await p.evaluate(() => __game.sim.x);
+await p.keyboard.down('ArrowRight'); await p.waitForTimeout(350); await p.keyboard.up('ArrowRight');
+const x1 = await p.evaluate(() => __game.sim.x);
+await p.keyboard.down('ArrowUp'); await p.waitForTimeout(3000); await p.keyboard.up('ArrowUp');
+const fps = await p.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { n++; performance.now() - t > 3000 ? r(Math.round(n / 3)) : requestAnimationFrame(f); }; f(); }));
+const info = await p.evaluate(() => { const g = __game.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return { gpu: g.getParameter(e.UNMASKED_RENDERER_WEBGL), calls: __game.renderer.info.render.calls, triangles: __game.renderer.info.render.triangles, quality: __game.quality }; });
+await p.keyboard.press('p');
+const pausedAt = await p.evaluate(() => __game.sim.distance); await p.waitForTimeout(300);
+const held = pausedAt === await p.evaluate(() => __game.sim.distance);
+await shot(p, 'wide-pause');
+await p.click('#go');
+const again = await p.evaluate(() => document.body.dataset.phase);
+console.log({ steered: x1 > x0 + 0.5, fps, ...info, pauseHolds: held, afterPause: again, problems: bad });
+await browser.close(); server.close();

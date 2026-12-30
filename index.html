@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Overtake</title>
+<meta name="description" content="A traffic driving game that runs in the browser. Pass cars, collect fuel and see how far you get.">
+<meta name="theme-color" content="#8fd01f">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="vendor/saira.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-phase="ready">
+<canvas id="view" aria-label="Road with traffic seen from above and behind a red car"></canvas>
+
+<div class="hud top">
+  <div class="panel"><span class="label p1">1P</span><output id="score">000000</output></div>
+  <div class="panel"><p><output id="speed">0</output><small>km/h</small></p></div>
+  <div class="panel slim"><p><output id="dist">0.0</output><small>km</small></p></div>
+</div>
+<div class="hud bottom">
+  <div class="panel" id="fuelPanel"><span class="label fuel">FUEL</span><output id="fuel">100</output><i class="bar"><b id="bar"></b></i></div>
+</div>
+
+<div id="pops" aria-hidden="true"></div>
+
+<main id="sheet">
+  <h1 id="title">Overtake</h1>
+  <p id="lead">Pass the traffic and pick up green cans before the tank runs dry.</p>
+  <dl id="results" hidden>
+    <div><dt>Score</dt><dd id="rScore"></dd></div>
+    <div><dt>Distance</dt><dd id="rDist"></dd></div>
+    <div><dt>Cars passed</dt><dd id="rCars"></dd></div>
+    <div><dt>Best score</dt><dd id="rBest"></dd></div>
+  </dl>
+  <button id="go">Drive</button>
+  <ul id="keys">
+    <li><kbd>←</kbd><kbd>→</kbd> Steer</li>
+    <li><kbd>↑</kbd> Go faster</li>
+    <li><kbd>↓</kbd> Brake</li>
+    <li><kbd>P</kbd> Pause</li>
+    <li><kbd>M</kbd> Sound</li>
+  </ul>
+  <p id="touch">Hold the left or right side to steer. Use the two buttons to brake or go faster.</p>
+</main>
+
+<div id="pedals">
+  <button id="brake">Brake</button>
+  <button id="gas">Faster</button>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
