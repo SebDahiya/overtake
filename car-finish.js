@@ -218,8 +218,8 @@ function detailed(material, kind) {
 /* ---------- Materials by the name they have in the file ---------- */
 const FINISH = {
   // The red sits in the metal under the coat, so highlights stay red instead of turning pink.
-  paint: { kind: 'paint', color: '#c40b05', metalness: 0.36, roughness: 0.36, envMapIntensity: 0.8, clearcoat: 0.9, clearcoatRoughness: 0.07 },
-  window: { kind: 'glass', color: '#0b1116', metalness: 0.4, roughness: 0.07, envMapIntensity: 0.9 },
+  paint: { kind: 'paint', color: '#c40b05', metalness: 0.36, roughness: 0.3, envMapIntensity: 1.35, clearcoat: 1, clearcoatRoughness: 0.05 },
+  window: { kind: 'glass', color: '#0b1116', metalness: 0.4, roughness: 0.07, envMapIntensity: 1.3 },
   // Clear lamp covers: see through, except where something bright is reflected
   glass: { kind: 'lens', color: '#aab6bf', metalness: 0, roughness: 0.06, envMapIntensity: 1, transparent: true, opacity: 0.16, depthWrite: false },
   lights: { kind: 'glass', color: '#e8eef2', metalness: 0.3, roughness: 0.1 },
@@ -257,5 +257,5 @@ export function finishCar(car, envMap) {
     const name = o.material.name, key = name + (inWheel ? ' wheel' : '');
     o.material = made[key] ??= Object.assign(makeMaterial(key, o.material, envMap), { name: key });
   });
-  return { wheels, tail: made.tail ?? null };
+  return { wheels, tail: made.tail ?? null, materials: Object.values(made) };
 }

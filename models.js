@@ -1,4 +1,4 @@
-// Everything on screen is built here from plain polygons with a colour per face.
+// Cars, trees and buildings, built from plain polygons with a colour per face.
 import * as THREE from './vendor/three.min.js';
 import { SURFACE as S } from './textures.js';
 
@@ -10,7 +10,7 @@ const col = (c) => {
   return colours.get(c);
 };
 
-class Builder {
+export class Builder {
   pos = []; colour = []; surface = []; m = new THREE.Matrix4(); now = S.plain;
 
   constructor(surface = S.plain) { this.now = surface; }
@@ -266,146 +266,164 @@ export function vehicleGeometries() {
   };
 }
 
-/* ---------- Scenery. One chunk is one mesh, 60 m long. ---------- */
+/* ---------- Scenery. Each model stands on y = 0 and is drawn many times. ---------- */
 
-export const CHUNK = 60;
-const ROAD = '#6f6763', LINE = '#fbf6ea', STONE = '#d8cbb8';
-
-function tree(b, r, x, z, size, detail) {
-  b.at(x, 0, z, r() * 6.28, size);
-  b.on(S.bark).cylinder(0, 0.9, 0, 0.26, 0.17, 1.8, 5, '#8a5530');
-  const hue = 0.245 + r() * 0.05, light = 0.29 + r() * 0.06;
-  const blobs = detail ? [[0, 2.9, 0, 1.55], [0.85, 2.35, 0.35, 1.05], [-0.75, 2.45, -0.45, 1.1]] : [[0, 2.7, 0, 1.75]];
-  const shape = new THREE.IcosahedronGeometry(1, 1);
-  const p = shape.attributes.position, moved = new Map();
+function blob(b, r, x, y, z, s, flat, detail, hue, light, sat = 0.5) {
+  const shape = new THREE.IcosahedronGeometry(1, detail), p = shape.attributes.position, moved = new Map();
   for (let i = 0; i < p.count; i++) {
     const key = [p.getX(i), p.getY(i), p.getZ(i)].map((n) => n.toFixed(2)).join();
-    if (!moved.has(key)) moved.set(key, 0.9 + r() * 0.2);
+    if (!moved.has(key)) moved.set(key, 0.88 + r() * 0.24);
     const k = moved.get(key);
     p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
   }
-  b.on(S.foliage);
-  for (const [bx, by, bz, s] of blobs) {
-    const m = new THREE.Matrix4().compose(V(bx, by, bz), new THREE.Quaternion(), V(s, s * 0.9, s));
-    b.mesh(shape, m, (q) => new THREE.Color().setHSL(hue, 0.62, light + (q.y - 2.6) * 0.035));
-  }
+  const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion(), V(s, s * flat, s));
+  // Darker underneath, lighter and warmer on top
+  b.on(S.foliage).mesh(shape, m, (q) => { const t = Math.max(-1, Math.min(1, (q.y - y) / (s * flat))); return new THREE.Color().setHSL(hue - t * 0.014, sat + 0.16, light - 0.035 + t * 0.06); });
 }
-
-function house(b, r, x, z, ry) {
-  b.at(x, 0, z, ry);
-  const wall = ['#f3dfb8', '#f6e7cb', '#ecd2a6'][Math.floor(r() * 3)];
-  const roof = ['#f2622b', '#e9552a', '#f5722f'][Math.floor(r() * 3)];
-  const hip = (cx, cz, w, l, y, h) => {
-    const [a, c] = [w / 2 + 0.45, l / 2 + 0.45];
-    const base = [V(cx - a, y, cz + c), V(cx + a, y, cz + c), V(cx + a, y, cz - c), V(cx - a, y, cz - c)];
-    const ridge = Math.max(0.3, c - a * 0.85);
-    const [t0, t1] = [V(cx, y + h, cz + ridge), V(cx, y + h, cz - ridge)];
-    const mid = V(cx, y + 0.2, cz);
-    b.on(S.roof);
-    b.face([base[0], base[1], t0], roof, mid);
-    b.face([base[1], base[2], t1, t0], roof, mid);
-    b.face([base[2], base[3], t1], roof, mid);
-    b.face([base[3], base[0], t0, t1], roof, mid);
-    b.on(S.plaster).face(base, '#c9b48e', mid);
-  };
-  const main = b.on(S.plaster).box(0, 1.6, 0, 7, 3.2, 9, wall);
-  hip(0, 0, 7, 9, 3.2, 2.7);
-  b.box(4.1, 1.35, 1.6, 3, 2.7, 4.2, wall);
-  hip(4.1, 1.6, 3, 4.2, 2.7, 1.7);
-  b.on(S.stone).box(-1.7, 5.2, -1.4, 0.75, 1.7, 0.75, '#c98f63');
-  const c = V(0, 1.6, 0);
-  b.on(S.glass);
-  b.patch(main.back, 0.14, 0.38, 0.38, 0.74, '#3d5f80', c, 0.03);
-  b.patch(main.back, 0.6, 0.84, 0.38, 0.74, '#3d5f80', c, 0.03);
-  b.on(S.plain).patch(main.right[0], 0.62, 0.74, 0.0, 0.62, '#9a4f2b', c, 0.03);
-  b.on(S.glass).patch(main.right[0], 0.8, 0.93, 0.38, 0.74, '#3d5f80', c, 0.03);
-  for (const s of [0.3, 1.2, 2.2]) {
-    b.face([V(5.62, 0.9 + 0, s), V(5.62, 0.9, s + 0.6), V(5.62, 1.8, s + 0.6), V(5.62, 1.8, s)], '#3d5f80', c);
-  }
+// level 0 is close by, 1 further off, 2 far away
+export function roundTree(r, level, hue) {
+  const b = new Builder();
+  b.on(S.bark).cylinder(0, 0.95, 0, 0.26, 0.15, 2.2, level ? 4 : 7, '#6d4a30');
+  if (level === 2) blob(b, r, 0, 2.9, 0, 1.85, 0.92, 0, hue, 0.235);
+  else if (level === 1) { blob(b, r, 0, 3.05, 0, 1.6, 0.9, 1, hue, 0.24); blob(b, r, 0.8, 2.35, 0.3, 1.05, 0.85, 0, hue, 0.21); }
+  else for (const [x, y, z, s] of [[0, 3.15, 0, 1.5], [0.95, 2.45, 0.35, 1.05], [-0.85, 2.55, -0.45, 1.1], [-0.2, 2.35, 0.95, 0.95], [0.25, 2.6, -1.0, 0.95]]) blob(b, r, x, y, z, s, 0.88, 1, hue + (r() - 0.5) * 0.015, 0.235 + r() * 0.02);
+  return b.build();
 }
-
-function palmSign(b, x, z) {
-  b.at(x, 0, z, -0.12);
-  b.on(S.metal).cylinder(0, 1.6, 0, 0.07, 0.07, 3.2, 6, '#b9b6c4');
-  b.on(S.plain).cylinder(0, 3.9, 0, 1.08, 1.08, 0.12, 20, '#c9b7f2', 'z');
-  b.cylinder(0, 3.9, 0.05, 0.96, 0.96, 0.12, 20, '#5b1fb0', 'z');
-  const white = '#ffffff', f = 0.125, back = V(0, 3.9, -1);
-  b.face([V(-0.12, 3.22, f), V(0.06, 3.22, f), V(0.1, 4.05, f), V(0.0, 4.05, f)], white, back);
-  for (const [tx, ty, bend] of [[-0.68, 3.86, 0.3], [0.74, 3.86, 0.3], [-0.6, 4.3, 0.16], [0.66, 4.3, 0.16], [-0.2, 4.6, 0.0], [0.34, 4.6, 0.0]]) {
-    const mid = V(tx * 0.5 + 0.03, 4.05 + (ty - 4.05) * 0.5 + bend * 0.7, f);
-    b.face([V(0.05, 4.0, f), mid, V(tx, ty, f)], white, back);
-    b.face([V(0.05, 4.12, f), mid, V(tx, ty, f)], white, back);
-  }
-}
-
-export function chunkGeometry(r, index) {
-  const b = new Builder(), L = CHUNK;
-  // Local z runs from 0 back to minus L.
-  b.at().on(S.grass);
-  b.ground(-190, -6.4, 0, -L, -0.02, '#8bc926');
-  b.ground(6.0, 190, 0, -L, -0.02, '#8ecc28');
-  for (let i = 0; i < 16; i++) {
-    const side = r() < 0.5 ? -1 : 1, x = side * (12 + r() * 90), z = -r() * (L - 14) - 2, w = 4 + r() * 9;
-    b.ground(x - w, x + w, z, z - 4 - r() * 8, 0.0, r() < 0.5 ? '#82c022' : '#97d333');
-  }
-
-  b.on(S.asphalt).ground(-6.4, 6.0, 0, -L, 0.01, ROAD);
-  b.on(S.plain);
-  for (const x of [-5.25, 5.25]) b.ground(x - 0.09, x + 0.09, 0, -L, 0.035, LINE);
-  for (let z = 0; z < L; z += 10) for (const x of [-1.65, 1.65]) b.ground(x - 0.09, x + 0.09, -z - 3, -z - 7, 0.035, LINE);
-
-  // Guard rail on the left
-  b.on(S.metal);
-  b.box(-6.15, 0.8, -L / 2, 0.1, 0.34, L, '#c3c6cd');
-  b.box(-6.09, 0.8, -L / 2, 0.06, 0.1, L, '#8d929d');
-  for (let z = 2; z < L; z += 4) b.box(-6.3, 0.45, -z, 0.14, 0.9, 0.18, '#8b8f99');
-
-  // Kerb on the right, with a parking bay in most chunks
-  b.on(S.stone);
-  const bay = index % 3 !== 2;
-  const [z0, z1] = [-12, -36];
-  const kerb = (x, a, c) => {
-    b.box(x, 0.07, (a + c) / 2, 0.55, 0.18, Math.abs(a - c), STONE);
-    for (let z = a; z > c + 1; z -= 2) b.box(x, 0.165, z - 0.03, 0.55, 0.01, 0.06, '#b3a591');
-  };
-  const flat = (xa, xb, z) => b.box((xa + xb) / 2, 0.07, z, xb - xa, 0.18, 0.5, STONE);
-  if (bay) {
-    kerb(6.25, 0, z0); kerb(6.25, z1, -L); kerb(10.4, z0, z1);
-    flat(6.0, 10.65, z0); flat(6.0, 10.65, z1);
-    b.on(S.asphalt).ground(5.95, 10.2, z0, z1, 0.015, '#746c68');
-    b.on(S.plain);
-    for (const z of [z0 - 8, z0 - 16]) b.ground(6.1, 10.0, z + 0.09, z - 0.09, 0.03, LINE);
-    const greys = [sedan('#8b8d90', { hatch: true }), sedan('#9c9ea0'), sedan('#77797d', { hatch: true })];
-    [0, 1, 2].filter(() => r() < 0.8).forEach((i) => {
-      const g = greys[Math.floor(r() * 3)], p = g.attributes.position, k = g.attributes.color, s = g.attributes.surface;
-      const [dx, dz] = [8.1 + r() * 0.2, z0 - 4 - i * 8 + r() * 0.6];
-      for (let n = 0; n < p.count; n++) {
-        b.pos.push(p.getX(n) + dx, p.getY(n), p.getZ(n) + dz);
-        b.colour.push(k.getX(n), k.getY(n), k.getZ(n));
-        b.surface.push(s.getX(n));
-      }
+export function pineTree(r, level) {
+  const b = new Builder(), sides = [9, 7, 5][level], tiers = [5, 4, 2][level];
+  b.on(S.bark).cylinder(0, 0.7, 0, 0.22, 0.14, 1.6, level ? 4 : 6, '#5c4230');
+  for (let i = 0; i < tiers; i++) {
+    const t = i / tiers, y = 1 + t * 4.6, w = 1.6 * (1 - t * 0.78), h = (4.6 / tiers) * 1.75, turn = r() * 6;
+    const ring = Array.from({ length: sides }, (_, k) => { const a = turn + (k / sides) * Math.PI * 2, q = w * (0.88 + r() * 0.24); return V(Math.cos(a) * q, y - r() * 0.12, Math.sin(a) * q); });
+    const tip = V(0, y + h, 0), low = V(0, y + h * 0.25, 0);
+    b.on(S.foliage);
+    ring.forEach((p, k) => {
+      const q = ring[(k + 1) % sides], c = V(0, y + h * 0.3, 0);
+      b.face([p, q, tip], new THREE.Color().setHSL(0.30 + r() * 0.02, 0.52, 0.135 + t * 0.06 + r() * 0.02), c);
+      if (level < 2) b.face([p, q, low], new THREE.Color().setHSL(0.31, 0.4, 0.075), V(0, y + h, 0));
     });
-  } else kerb(6.25, 0, -L);
-  palmSign(b, 8.4, -7);
-  palmSign(b, 8.4, -43);
-
-  // Homes and trees, thinning out away from the road
-  for (let z = 9; z < L; z += 17) {
-    house(b, r, -16.5 - r() * 1.5, -z - r() * 2, 0);
-    tree(b, r, -9.2 - r() * 0.8, -z - 8.5, 0.85 + r() * 0.3, true);
-    if (r() < 0.7) tree(b, r, -8.7, -z + 2, 0.55 + r() * 0.2, true);
-    tree(b, r, -26 - r() * 2, -z - r() * 6, 1.2 + r() * 0.4, true);
-    if (r() < 0.75) house(b, r, -37 - r() * 3, -z, 0);
-    if (r() < 0.6) house(b, r, 38 + r() * 3, -z, Math.PI);
   }
-  for (let z = 3; z < L; z += 6.5) {
-    tree(b, r, 14 + r() * 2.4, -z - r() * 2, 1 + r() * 0.45, true);
-    tree(b, r, 20.5 + r() * 4, -z - r() * 3, 1.1 + r() * 0.5, true);
-    if (r() < 0.6) tree(b, r, 28 + r() * 4, -z, 1.1 + r() * 0.5, false);
+  return b.build();
+}
+export function palmTree(r, level) {
+  const b = new Builder(), parts = level ? 3 : 7, H = 6.4;
+  const spine = (t) => V(0.75 * t * t, H * t, 0);
+  b.on(S.bark);
+  for (let i = 0; i < parts; i++) {
+    const [p, q] = [spine(i / parts), spine((i + 1) / parts)], w = (t) => 0.2 - 0.08 * t, n = level ? 4 : 7;
+    for (let k = 0; k < n; k++) {
+      const at = (c, a, s) => V(c.x + Math.cos(a) * s, c.y, c.z + Math.sin(a) * s), a = (k / n) * 6.2832, d = ((k + 1) / n) * 6.2832;
+      const flare = level ? 1 : 1.18;
+      b.face([at(p, a, w(i / parts)), at(p, d, w(i / parts)), at(q, d, w((i + 1) / parts) * flare), at(q, a, w((i + 1) / parts) * flare)], i % 2 ? '#8b6f52' : '#9a7d5d', p.clone().lerp(q, 0.5));
+    }
   }
-  for (let i = 0; i < 46; i++) {
-    const side = r() < 0.5 ? -1 : 1;
-    tree(b, r, side * (47 + r() * 75), -r() * L, 1.2 + r() * 0.7, false);
+  const top = spine(1), fronds = [13, 9, 6][level];
+  b.on(S.foliage);
+  for (let k = 0; k < fronds; k++) {
+    const a = (k / fronds) * 6.2832 + r() * 0.3, long = 2.5 + r() * 0.7, lift = 0.35 + r() * 0.8, dir = V(Math.cos(a), 0, Math.sin(a)), side = V(-dir.z, 0, dir.x), steps = level ? 2 : 4;
+    const mid = (t) => top.clone().addScaledVector(dir, long * t).add(V(0, lift * Math.sin(t * 2.4) * 1.1 - 1.9 * t * t, 0)), w = (t) => 0.36 * Math.sin(Math.min(1, t * 1.15 + 0.12) * Math.PI) + 0.03;
+    for (let i = 0; i < steps; i++) for (const s of [-1, 1]) {
+      const [t, u] = [i / steps, (i + 1) / steps], [p, q] = [mid(t), mid(u)], e = (c, x) => c.clone().addScaledVector(side, s * x).add(V(0, -x * 0.55, 0));
+      const shade = new THREE.Color().setHSL(0.235 + r() * 0.03, 0.5, 0.2 + r() * 0.05), f = [p, q, e(q, w(u)), e(p, w(t))];
+      b.face(f, shade, V(top.x, -40, top.z)); // upper side
+      b.face(f, shade.clone().multiplyScalar(0.55), V(top.x, 60, top.z)); // underside
+    }
   }
+  if (!level) for (let k = 0; k < 4; k++) blob(b, r, top.x + Math.cos(k * 1.6) * 0.2, top.y - 0.16, Math.sin(k * 1.6) * 0.2, 0.15, 1, 0, 0.09, 0.22);
+  return b.build();
+}
+export function rock(r, tone) {
+  const b = new Builder(S.stone), g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, moved = new Map();
+  for (let i = 0; i < p.count; i++) {
+    const key = [p.getX(i), p.getY(i), p.getZ(i)].map((n) => n.toFixed(2)).join();
+    if (!moved.has(key)) moved.set(key, 0.72 + r() * 0.42);
+    const k = moved.get(key);
+    p.setXYZ(i, p.getX(i) * k * 1.15, Math.max(-0.4, p.getY(i) * k * 0.8), p.getZ(i) * k);
+  }
+  b.mesh(g, new THREE.Matrix4(), (q) => new THREE.Color(tone).multiplyScalar(0.86 + 0.16 * q.y + r() * 0.06));
+  return b.build();
+}
+export function lamp() {
+  const b = new Builder(S.metal), G = '#3b4046';
+  b.cylinder(0, 0.35, 0, 0.13, 0.1, 0.7, 7, G);
+  b.cylinder(0, 3.4, 0, 0.075, 0.055, 6.2, 6, G);
+  b.box(0, 6.5, 0.75, 0.09, 0.09, 1.6, G);
+  b.box(0, 6.45, 1.55, 0.3, 0.1, 0.66, G);
+  b.on(S.plain).box(0, 6.38, 1.55, 0.22, 0.05, 0.54, '#fff0cc');
+  return b.build();
+}
+export function sign() {
+  const b = new Builder();
+  b.on(S.metal).cylinder(0, 1.4, 0, 0.06, 0.06, 2.8, 6, '#a9adb3');
+  b.on(S.plain).cylinder(0, 3.1, 0, 0.74, 0.74, 0.07, 24, '#e9e4d6', 'z');
+  b.cylinder(0, 3.1, 0.03, 0.66, 0.66, 0.07, 24, '#4b2a9b', 'z');
+  const f = 0.085, back = V(0, 3.1, -1);
+  b.face([V(-0.09, 2.64, f), V(0.04, 2.64, f), V(0.07, 3.2, f), V(0, 3.2, f)], '#ffffff', back);
+  for (const [x, y, k] of [[-0.46, 3.06, 0.2], [0.5, 3.06, 0.2], [-0.4, 3.38, 0.1], [0.45, 3.38, 0.1], [-0.13, 3.57, 0], [0.24, 3.57, 0]]) {
+    const m = V(x * 0.5 + 0.02, 3.2 + (y - 3.2) * 0.5 + k * 0.7, f);
+    b.face([V(0.03, 3.17, f), m, V(x, y, f)], '#ffffff', back); b.face([V(0.03, 3.25, f), m, V(x, y, f)], '#ffffff', back);
+  }
+  return b.build();
+}
+function hip(b, cx, cz, w, l, y, h, roof, over = 0.45) {
+  const [a, c] = [w / 2 + over, l / 2 + over], base = [V(cx - a, y, cz + c), V(cx + a, y, cz + c), V(cx + a, y, cz - c), V(cx - a, y, cz - c)];
+  const wide = a > c, ridge = Math.max(0.3, Math.abs(a - c) + 0.2), mid = V(cx, y + 0.2, cz);
+  const [t0, t1] = wide ? [V(cx - ridge, y + h, cz), V(cx + ridge, y + h, cz)] : [V(cx, y + h, cz + ridge), V(cx, y + h, cz - ridge)];
+  b.on(S.roof);
+  if (wide) { b.face([base[0], base[1], t1, t0], roof, mid); b.face([base[1], base[2], t1], roof, mid); b.face([base[2], base[3], t0, t1], roof, mid); b.face([base[3], base[0], t0], roof, mid); }
+  else { b.face([base[0], base[1], t0], roof, mid); b.face([base[1], base[2], t1, t0], roof, mid); b.face([base[2], base[3], t1], roof, mid); b.face([base[3], base[0], t0, t1], roof, mid); }
+  b.on(S.plaster).face(base, '#b59f7c', mid);
+}
+const PANE = '#2c4053', FRAME = '#efe9dc';
+function windowOn(b, quad, u0, u1, v0, v1, mid, trim = 0.012) {
+  b.on(S.plain).patch(quad, u0 - trim, u1 + trim, v0 - trim, v1 + trim, FRAME, mid, 0.03);
+  b.on(S.glass).patch(quad, u0, u1, v0, v1, PANE, mid, 0.055);
+}
+function home(style) {
+  const b = new Builder(), wall = ['#efd9b0', '#f1e6d2', '#e2b99a'][style], roof = ['#c4552e', '#b54a2a', '#c9633a'][style];
+  const main = b.on(S.plaster).box(-1.2, 1.55, -0.4, 7.2, 3.5, 8.6, wall), mid = V(-1.2, 1.6, -0.4);
+  hip(b, -1.2, -0.4, 7.2, 8.6, 3.3, 2.5, roof);
+  const wing = b.on(S.plaster).box(3.5, 1.3, -1.2, 2.8, 3.0, 5, wall), mid2 = V(3.5, 1.3, -1.2);
+  hip(b, 3.5, -1.2, 2.8, 5, 2.8, 1.5, roof);
+  b.on(S.stone).box(-2.6, 5.1, -1.6, 0.8, 1.9, 0.8, '#a9745a');
+  b.on(S.stone).box(-1.2, 0.02, 4.4, 2.6, 0.3, 1.2, '#b8ab98');
+  windowOn(b, main.back, 0.08, 0.3, 0.42, 0.74, mid); windowOn(b, main.back, 0.7, 0.92, 0.42, 0.74, mid);
+  b.on(S.plain).patch(main.back, 0.42, 0.58, 0.08, 0.72, style === 1 ? '#3f6d78' : '#7a4127', mid, 0.04);
+  windowOn(b, wing.back, 0.2, 0.8, 0.42, 0.76, mid2);
+  for (const q of [main.left[0], main.right[0], main.front]) { windowOn(b, q, 0.14, 0.32, 0.42, 0.74, mid); windowOn(b, q, 0.62, 0.82, 0.42, 0.74, mid); }
+  return b.build();
+}
+export function building(spec, index) {
+  if (spec.houses) return home(index % 3);
+  const { w, d, floors } = spec, b = new Builder(), H = floors * 3.2 + 0.9, mid = V(0, H / 2, 0), blockish = floors > 3;
+  const wall = ['#d9a441', '#c9694b', '#e8d3ad', '#c7b7a0', '#d98f6a'][index % 5], trim = '#f2e8d6';
+  const body = b.on(S.plaster).box(0, H / 2 - 0.3, 0, w, H + 0.6, d, wall), v = (m) => (m + 0.6) / (H + 0.6);
+  const faces = [[body.back, w, true], [body.front, w, false], [body.left[0], d, false], [body.right[0], d, false]];
+  for (const [q, wide, front] of faces) {
+    const n = Math.max(2, Math.round(wide / 3.1));
+    for (let f = front ? 1 : 0; f < floors; f++) for (let i = 0; i < n; i++) {
+      const c = (i + 0.5) / n, half = (0.62 / wide) * (blockish ? 1.15 : 1);
+      windowOn(b, q, c - half, c + half, v(f * 3.2 + 1.35), v(f * 3.2 + 2.95), mid, 0.008);
+    }
+    if (front) { // shop front with an awning
+      b.on(S.plain).patch(q, 0.04, 0.96, v(0.1), v(3.15), '#3a3f45', mid, 0.03);
+      for (let i = 0; i < n; i++) b.on(S.glass).patch(q, 0.06 + (0.88 * i) / n + 0.006, 0.06 + (0.88 * (i + 1)) / n - 0.006, v(0.45), v(2.75), '#4a5c66', mid, 0.06);
+    }
+  }
+  const shades = ['#c33b2e', '#2d7f86', '#e6b13d'][index % 3], n = Math.round(w / 1.1), z = d / 2;
+  for (let i = 0; i < n; i++) {
+    const [x0, x1] = [-w * 0.46 + (w * 0.92 * i) / n, -w * 0.46 + (w * 0.92 * (i + 1)) / n], q = [V(x0, 2.55, z + 1.5), V(x1, 2.55, z + 1.5), V(x1, 3.2, z + 0.05), V(x0, 3.2, z + 0.05)];
+    b.on(S.plain).face(q, i % 2 ? trim : shades, V(0, -50, z)); b.face(q, i % 2 ? '#9a9080' : '#5b2a24', V(0, 80, z));
+  }
+  for (let f = 1; f < floors; f += blockish ? 1 : 2) b.on(S.stone).box(0, f * 3.2 + 0.55, 0, w + 0.24, 0.16, d + 0.24, trim);
+  if (blockish) {
+    for (let f = 1; f < floors; f++) for (const x of [-w * 0.25, w * 0.25]) {
+      b.on(S.stone).box(x, f * 3.2 + 0.62, z + 0.6, 3.1, 0.14, 1.2, trim);
+      b.on(S.metal).box(x, f * 3.2 + 1.2, z + 1.17, 3.1, 0.08, 0.06, '#4a5058'); b.box(x, f * 3.2 + 0.92, z + 1.17, 3.1, 0.05, 0.04, '#4a5058');
+    }
+    b.on(S.stone).box(0, H + 0.2, 0, w + 0.5, 0.45, d + 0.5, trim);
+    b.on(S.plaster).box(-w * 0.2, H + 1.4, -d * 0.15, 4, 2.4, 4, '#b8ab98');
+    b.on(S.metal).cylinder(w * 0.25, H + 1.5, -d * 0.2, 1.05, 1.05, 2, 10, '#8c9298');
+  } else hip(b, 0, 0, w, d, H - 0.02, 2.4, '#bd5630', 0.6);
   return b.build();
 }

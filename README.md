@@ -1,13 +1,41 @@
 # Overtake
 
-A low poly traffic driving game for the browser. Three.js, no build step.
+An open world driving game for the browser. You drive a Porsche 911 anywhere on an island with a town, hills, beaches and a coast road.
 
-- `sim.js` game rules, `models.js` cars and scenery, `main.js` drawing and input, `audio.js` sound
-- Run: `npx serve .`
-- Test the rules: `npm test`
-- Test in Chrome and save pictures to `shots/`: `node test/shots.mjs` (uses Playwright from `../kivel`)
-- `vendor/three.min.js` is Three.js 0.187 bundled with esbuild
-- `assets/car.glb` is the player car, made by `tools/slim-car.py` from a Sketchfab model. Credit and licence in `assets/LICENSE.txt`
-- `tools/three-entry.js` is what goes into `vendor/three.min.js`
-- `textures.js` makes the noise, normal and roughness maps in code (in `textures-worker.js`, off the page thread); `surface.js` puts them on the world and traffic; `car-finish.js` does the Porsche
-- See the maps: `node tools/texture-sheet.mjs`. See the car up close: `node tools/car-preview.mjs`
+Live: https://overtake-smoky.vercel.app
+
+## Play
+
+- Arrow keys or WASD to drive, Space for the handbrake
+- C changes the camera, T the time of day, R puts you back on a road, P pauses, M turns the sound off
+- On a phone, hold the left or right side of the screen to steer. The car drives by itself, and the buttons brake or go faster.
+- The field of view slider is on the start and pause screens. The view also widens by itself as you go faster.
+
+Points come from passing cars closely, sliding and jumping. Fuel runs down, and the arrow next to the fuel gauge points to the nearest can.
+
+## Run it
+
+There is no build step. Serve the folder with any static server, for example `npx serve`.
+
+- `npm test` checks the island, the driving and the surface maps
+- `node test/shots.mjs` opens the game in Chrome, drives it and saves pictures in `shots/`. Add an address to test the live site, or `views`, `tall` or `live` to run one part.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `world.js` | The island: heights, roads, buildings, trees. Pure data. |
+| `drive.js` | Car physics, traffic, collisions, fuel and points. No drawing. |
+| `scenery.js` | Draws the ground, roads, sea, grass, buildings and trees |
+| `sky.js` | Sky, clouds, sun, and the three times of day with their grading values |
+| `post.js` | Haze, glow, sun rays, speed blur and colour grading |
+| `main.js` | Camera, input, effects, screens and the game loop |
+| `models.js` | Traffic cars, trees, houses and signs built from polygons |
+| `surface.js`, `textures.js` | Procedural normal, roughness and brightness maps |
+| `car-finish.js` | Paint, glass and metal of the Porsche |
+
+The first version, a top down arcade game with three lanes, is kept under the git tag `arcade-v1`.
+
+## Credit
+
+The car is "(FREE) Porsche 911 Carrera 4S" by Lionsharp Studios, modified, under CC BY-SA 4.0. See `assets/LICENSE.txt`.

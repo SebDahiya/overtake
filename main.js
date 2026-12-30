@@ -1,191 +1,200 @@
 import * as THREE from './vendor/three.min.js';
-import { createSim, TOP, CRUISE } from './sim.js';
-import { vehicleGeometries, chunkGeometry, CHUNK } from './models.js';
+import { createWorld, bed } from './world.js';
+import { createDrive, TOP } from './drive.js';
+import { vehicleGeometries } from './models.js';
+import { createScenery } from './scenery.js';
+import { createSky, TIMES } from './sky.js';
+import { createPost } from './post.js';
 import { loadSurfaceTexture, surfaceMaterial } from './surface.js';
-import { reflections, finishCar } from './car-finish.js';
+import { finishCar } from './car-finish.js';
 import * as audio from './audio.js';
 
 const $ = (id) => document.getElementById(id);
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const sim = createSim();
+const calm = matchMedia('(prefers-reduced-motion: reduce)'), weak = matchMedia('(pointer: coarse)').matches;
+const manual = new URLSearchParams(location.search).has('manual');
+const store = {
+  get(k, or) { try { return JSON.parse(localStorage['overtake.' + k]) ?? or; } catch { return or; } },
+  set(k, v) { try { localStorage['overtake.' + k] = JSON.stringify(v); } catch {} },
+};
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (k, dt) => 1 - Math.exp(-k * dt), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /* ---------- Scene ---------- */
 const canvas = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-const scene = new THREE.Scene();
-scene.background = new THREE.Color('#a9dc4a');
-scene.fog = new THREE.Fog('#c5e27a', 70, 260);
-const camera = new THREE.PerspectiveCamera(52, 1, 2, 420);
-
-scene.add(new THREE.HemisphereLight('#fff8ea', '#a3a77e', 1.7));
-const sun = new THREE.DirectionalLight('#fff0d2', 2.5);
-sun.position.set(-50, 72, -8);
-sun.target.position.set(4, 0, -44);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -72, right: 72, top: 66, bottom: -66, near: 5, far: 220 });
-sun.shadow.bias = -0.0006;
-sun.shadow.normalBias = 0.06;
-scene.add(sun, sun.target);
-
-const maps = loadSurfaceTexture(renderer, matchMedia('(pointer: coarse)').matches ? 256 : 512);
-const sky = reflections(renderer);
-const world = surfaceMaterial(maps.texture);
-const paint = surfaceMaterial(maps.texture, { envMap: sky, envMapIntensity: 0.5 });
+renderer.info.autoReset = false;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 1, 0.4, 5000);
+const world = createWorld(), sim = createDrive(world);
+const sky = createSky(renderer, scene), post = createPost(renderer, sky, { light: weak });
+const maps = loadSurfaceTexture(renderer, weak ? 256 : 512);
+sky.set(store.get('time', 'evening') in TIMES ? store.get('time', 'evening') : 'evening');
+const material = surfaceMaterial(maps.texture), paint = surfaceMaterial(maps.texture, { envMap: sky.env, envMapIntensity: 0.6 });
+const roadMaterial = surfaceMaterial(maps.texture, {}, 'road'), landMaterial = surfaceMaterial(maps.texture, {}, 'land');
+const scenery = createScenery(world, { scene, material, road: roadMaterial, land: landMaterial, sky, weak });
 const geo = vehicleGeometries();
+const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
 
-const mesh = (g, m) => {
-  const o = new THREE.Mesh(g, m);
-  o.castShadow = o.receiveShadow = true;
-  return o;
-};
-
-// Road: a loop of chunks. When one is behind the camera it goes back into the pile.
-let seed = 7;
-const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-const pile = Array.from({ length: 8 }, (_, i) => {
-  const c = mesh(chunkGeometry(rand, i), world);
-  c.visible = false;
-  scene.add(c);
-  return c;
-});
-const road = [];
-function extendRoad() {
-  while (!road.length || road[road.length - 1].position.z - CHUNK > -260) {
-    const c = pile.splice(Math.floor(rand() * Math.max(1, pile.length - 1)), 1)[0];
-    c.position.z = road.length ? road[road.length - 1].position.z - CHUNK : 45;
-    c.visible = true;
-    road.push(c);
-  }
-}
-extendRoad();
-
-const player = new THREE.Group();
-const playerBody = new THREE.Group();
-player.add(playerBody);
-scene.add(player);
-
-// The car is a real model (see assets/LICENSE.txt), painted in car-finish.js
-let wheels = [], tail = null;
-const carReady = new THREE.GLTFLoader().loadAsync('assets/car.glb').then(({ scene: car }) => {
-  ({ wheels, tail } = finishCar(car, sky));
-  playerBody.add(car);
-}).catch((e) => {
-  // No model, no problem: drive the simple car instead.
-  console.warn('Car model did not load', e);
-  playerBody.add(mesh(geo.player, paint));
-});
-
-/* ---------- Traffic ---------- */
-const spare = {}, shown = new Map();
-const blinkGeo = new THREE.BoxGeometry(0.34, 0.2, 0.12);
-const blinkMat = new THREE.MeshBasicMaterial({ color: '#ffb020' });
-function takeCar(c) {
-  const kinds = geo[c.type], key = c.type + (c.id % kinds.length);
-  let o = spare[key]?.pop();
-  if (!o) {
-    o = mesh(kinds[c.id % kinds.length], paint);
-    o.userData.key = key;
-    if (c.weaves) o.userData.blink = [-1, 1].map((side) => {
-      const l = new THREE.Mesh(blinkGeo, blinkMat);
-      l.position.set(side * 0.86, 0.8, 2.24);
-      o.add(l);
-      return l;
+const player = new THREE.Group(), body = new THREE.Group();
+player.rotation.order = 'YXZ'; player.add(body); scene.add(player);
+let wheels = [], front = [], tail = null, shiny = [];
+// The front wheels come as a pair. Cut them apart so each one can steer.
+function splitWheels(pair) {
+  const out = [];
+  for (const side of [-1, 1]) {
+    const hub = new THREE.Group(), spin = new THREE.Group();
+    hub.position.copy(pair.position); hub.position.x += side * 0.79; hub.add(spin);
+    pair.traverse((o) => {
+      if (!o.isMesh) return;
+      const g = o.geometry.toNonIndexed(), p = g.attributes.position, keep = [];
+      for (let i = 0; i < p.count; i += 3) if ((p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) * side > 0) keep.push(i, i + 1, i + 2);
+      const cut = new THREE.BufferGeometry();
+      for (const [n, a] of Object.entries(g.attributes)) { const d = new Float32Array(keep.length * a.itemSize); keep.forEach((v, i) => { for (let k = 0; k < a.itemSize; k++) d[i * a.itemSize + k] = a.getComponent(v, k); }); cut.setAttribute(n, new THREE.BufferAttribute(d, a.itemSize)); }
+      cut.translate(-side * 0.79, 0, 0);
+      const m = new THREE.Mesh(cut, o.material); m.castShadow = true; spin.add(m);
     });
-    scene.add(o);
+    pair.parent.add(hub); out.push({ hub, spin });
   }
-  o.visible = true;
-  return o;
+  pair.removeFromParent();
+  return out;
 }
-function drawTraffic(time) {
+const carReady = new THREE.GLTFLoader().loadAsync('assets/car.glb').then(({ scene: car }) => {
+  const done = finishCar(car, sky.env);
+  tail = done.tail; shiny = done.materials;
+  body.add(car);
+  for (const w of done.wheels) if (w.name.includes('front')) { front = splitWheels(w); wheels.push(...front.map((f) => f.spin)); } else wheels.push(w);
+}).catch((e) => {
+  console.warn('Car model did not load', e);
+  body.add(mesh(geo.player, paint));
+});
+function setTime(key) {
+  sky.set(key); store.set('time', key);
+  paint.envMap = sky.env; paint.needsUpdate = true;
+  for (const m of shiny) if ('envMap' in m) { m.envMap = sky.env; m.needsUpdate = true; }
+  document.querySelectorAll('[name=time]').forEach((o) => { o.checked = o.value === key; });
+}
+
+// A soft dark patch under each car, so nothing seems to float
+const underGeo = new THREE.PlaneGeometry(2.7, 5.5).rotateX(-Math.PI / 2), under = new THREE.InstancedMesh(underGeo, new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4( position, 1.0 ); }',
+  fragmentShader: 'varying vec2 vUv; void main() { vec2 p = abs( vUv ); float d = length( max( p - vec2( 0.45, 0.62 ), 0.0 ) / vec2( 0.55, 0.38 ) ); gl_FragColor = vec4( 0.0, 0.0, 0.0, 0.62 * smoothstep( 1.0, 0.0, d ) ); }',
+}), 48);
+under.frustumCulled = false; under.renderOrder = 6; scene.add(under);
+
+/* ---------- Traffic and fuel cans ---------- */
+const spare = {}, shown = new Map();
+function drawTraffic() {
   const alive = new Set();
   for (const c of sim.cars) {
     alive.add(c.id);
-    if (!shown.has(c.id)) shown.set(c.id, takeCar(c));
-    const o = shown.get(c.id);
-    o.position.set(c.x, c.type === 'fuel' ? 0.25 + Math.sin(time * 4) * 0.15 : 0, c.z);
-    o.rotation.y = c.type === 'fuel' ? Math.sin(time * 2) * 0.5 : c.yaw;
-    if (o.userData.blink) o.userData.blink.forEach((l, i) => { l.visible = c.signal === (i ? 1 : -1) && time % 0.28 < 0.16; });
+    let o = shown.get(c.id);
+    if (!o) {
+      const list = geo[c.type], key = c.type + (c.id % list.length);
+      o = spare[key]?.pop() ?? mesh(list[c.id % list.length], paint);
+      o.userData.key = key; o.rotation.order = 'YXZ'; o.visible = true; shown.set(c.id, o); scene.add(o);
+    }
+    o.position.set(c.x, c.y, c.z); o.rotation.set(c.pitch, c.h, 0);
   }
-  for (const [id, o] of shown) if (!alive.has(id)) {
-    o.visible = false;
-    (spare[o.userData.key] ??= []).push(o);
-    shown.delete(id);
-  }
+  for (const [id, o] of shown) if (!alive.has(id)) { o.visible = false; (spare[o.userData.key] ??= []).push(o); shown.delete(id); }
+}
+const cans = new THREE.InstancedMesh(geo.fuel[0], paint, world.cans.length), dummy = new THREE.Object3D();
+cans.castShadow = true; cans.frustumCulled = false; scene.add(cans);
+function drawSmall(time) {
+  world.cans.forEach((c, i) => {
+    dummy.position.set(c.x, c.y + 0.25 + Math.sin(time * 2.5 + i) * 0.12, c.z); dummy.rotation.set(0, time * 1.4 + i, 0);
+    dummy.scale.setScalar(c.gone > 0 || Math.abs(c.x - sim.x) + Math.abs(c.z - sim.z) > 700 ? 0 : 1.05); dummy.updateMatrix(); cans.setMatrixAt(i, dummy.matrix);
+  });
+  cans.instanceMatrix.needsUpdate = true;
+  let n = 0;
+  const patch = (x, y, z, h, p, r, l, lift) => { dummy.position.set(x, y + 0.02, z); dummy.rotation.set(p, h, r, 'YXZ'); dummy.scale.set(1 + lift * 0.4, 1, (l / 4.6) * (1 + lift * 0.3)); dummy.updateMatrix(); under.setMatrixAt(n++, dummy.matrix); };
+  if (sim.air < 0.5) patch(sim.x, world.ground(sim.x, sim.z), sim.z, sim.h, sim.pitch, sim.roll, 4.6, sim.air * 2);
+  for (const c of sim.cars) if (n < 48) patch(c.x, c.y, c.z, c.h, c.pitch, 0, c.l, 0);
+  under.count = n; under.instanceMatrix.needsUpdate = true; dummy.rotation.order = 'XYZ';
 }
 
-/* ---------- Smoke and sparks ---------- */
+/* ---------- Smoke, dust, spray, sparks and tyre marks ---------- */
 class Bits {
-  constructor(geometry, material, count) {
-    this.mesh = new THREE.InstancedMesh(geometry, material, count);
-    this.mesh.frustumCulled = false;
-    this.items = Array.from({ length: count }, () => ({ life: 0 }));
-    this.next = 0;
-    this.dummy = new THREE.Object3D();
+  constructor(geometry, material_, count) {
+    this.mesh = new THREE.InstancedMesh(geometry, material_, count);
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 8;
+    this.items = Array.from({ length: count }, () => ({ life: 0 })); this.next = 0; this.dummy = new THREE.Object3D();
     scene.add(this.mesh);
   }
-  add(x, y, z, vx, vy, vz, size, life, grow) {
-    Object.assign(this.items[this.next], { x, y, z, vx, vy, vz, size, life, full: life, grow, spin: Math.random() * 6 });
+  add(x, y, z, vx, vy, vz, size, life, grow, drag = 0) {
+    Object.assign(this.items[this.next], { x, y, z, vx, vy, vz, size, life, full: life, grow, drag, spin: Math.random() * 6 });
     this.next = (this.next + 1) % this.items.length;
   }
   update(dt, gravity) {
-    const d = this.dummy;
-    this.items.forEach((p, i) => {
-      if (p.life > 0) {
-        p.life -= dt;
-        p.vy -= gravity * dt;
-        p.x += p.vx * dt; p.y = Math.max(0.05, p.y + p.vy * dt); p.z += p.vz * dt;
-      }
-      const t = Math.max(0, p.life / p.full || 0);
-      d.position.set(p.x || 0, p.y || 0, p.z || 0);
-      d.rotation.set(p.spin || 0, (p.spin || 0) * 2, 0);
-      d.scale.setScalar(t > 0 ? p.size * (1 + p.grow * (1 - t)) * Math.min(1, t * 2.2) : 0);
-      d.updateMatrix();
-      this.mesh.setMatrixAt(i, d.matrix);
-    });
-    this.mesh.instanceMatrix.needsUpdate = true;
+    const d = this.dummy; let n = 0;
+    for (const p of this.items) {
+      if (p.life <= 0) continue;
+      p.life -= dt; const k = Math.exp(-p.drag * dt); p.vx *= k; p.vz *= k; p.vy = p.vy * k - gravity * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      const t = Math.max(0, p.life / p.full);
+      d.position.set(p.x, p.y, p.z); d.rotation.set(p.spin, p.spin * 2, 0);
+      d.scale.setScalar(p.size * (1 + p.grow * (1 - t)) * Math.min(1, t * 2.2)); d.updateMatrix(); this.mesh.setMatrixAt(n++, d.matrix);
+    }
+    this.mesh.count = n; this.mesh.visible = n > 0; this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
-const smoke = new Bits(new THREE.IcosahedronGeometry(0.34, 1),
-  new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#6b645e', transparent: true, opacity: 0.3, depthWrite: false }), 110);
-const sparks = new Bits(new THREE.BoxGeometry(0.1, 0.1, 0.34), new THREE.MeshBasicMaterial({ color: '#ffd45a' }), 70);
+const puff = (colour, opacity) => new THREE.MeshLambertMaterial({ color: colour, transparent: true, opacity, depthWrite: false });
+const ball = new THREE.IcosahedronGeometry(0.34, 1);
+const smoke = new Bits(ball, puff('#e9e4de', 0.2), 160), dust = new Bits(ball, puff('#b79c70', 0.22), 130), spray = new Bits(ball, puff('#e8f4f6', 0.6), 60);
+const sparks = new Bits(new THREE.BoxGeometry(0.05, 0.05, 0.22), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5, 1.6) }), 80);
 const spread = (n) => (Math.random() - 0.5) * n;
 
-let puff = 0;
-function exhaust(dt) {
-  puff += dt * (sim.boosting ? 34 : sim.spin ? 44 : sim.v < CRUISE - 4 && sim.fuel > 0 ? 20 : 6);
-  while (puff > 1) {
-    puff--;
-    const side = Math.random() < 0.5 ? -1 : 1;
-    smoke.add(sim.x + side * 0.5 + spread(0.2), 0.35, 2.5, side * 0.4 + spread(0.8), 0.9, 3 + sim.v * 0.06, 0.75, 0.6 + Math.random() * 0.35, 1.7);
+const MARKS = 700, markGeo = new THREE.BufferGeometry(), markPos = new Float32Array(MARKS * 12), markAt = [null, null];
+{ const ix = []; for (let i = 0; i < MARKS; i++) ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3); markGeo.setIndex(ix); markGeo.setAttribute('position', new THREE.BufferAttribute(markPos, 3).setUsage(THREE.DynamicDrawUsage)); }
+const marks = new THREE.Mesh(markGeo, new THREE.MeshBasicMaterial({ color: '#0b0a0a', transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide }));
+marks.frustumCulled = false; marks.renderOrder = 6; scene.add(marks);
+let markNext = 0;
+function tyreMarks(on) {
+  const fx = -Math.sin(sim.h), fz = -Math.cos(sim.h), v = sim.speed || 1, wx = (-sim.vz / v) * 0.13, wz = (sim.vx / v) * 0.13;
+  [-1, 1].forEach((side, i) => {
+    if (!on) { markAt[i] = null; return; }
+    const x = sim.x - fx * 1.3 - fz * 0.8 * side, z = sim.z - fz * 1.3 + fx * 0.8 * side, y = world.ground(x, z) + 0.015, now = [x + wx, y, z + wz, x - wx, y, z - wz], was = markAt[i];
+    if (was && Math.hypot(was[0] - now[0], was[2] - now[2]) < 0.35) return;
+    if (was) { markPos.set(was, markNext * 12); markPos.set(now, markNext * 12 + 6); markNext = (markNext + 1) % MARKS; markGeo.attributes.position.needsUpdate = true; }
+    markAt[i] = now;
+  });
+}
+let due = 0, skidWait = 0;
+function tyres(dt) {
+  const fx = -Math.sin(sim.h), fz = -Math.cos(sim.h), ground = !sim.air && sim.wet <= 0;
+  const launch = sim.gas && sim.ahead < 9 && sim.ahead > 0.2 ? 0.7 : 0, lock = (sim.hand || sim.brake > 0.5) && sim.speed > 8 ? 0.35 : 0, k = ground ? Math.max(sim.slip, launch, lock) : 0;
+  due += dt * (ground ? (sim.onRoad ? k * 55 : Math.min(34, sim.speed * 1.6)) : 0);
+  while (due > 1) {
+    due--;
+    const side = Math.random() < 0.5 ? -0.8 : 0.8, x = sim.x - fx * 1.5 - fz * side, z = sim.z - fz * 1.5 + fx * side;
+    (sim.onRoad ? smoke : dust).add(x, sim.y + 0.2, z, sim.vx * 0.35 + spread(1.5), 0.6 + Math.random() * 0.8, sim.vz * 0.35 + spread(1.5), 0.7, 0.8 + Math.random() * 0.6, sim.onRoad ? 3.2 : 2.4, 1.6);
   }
-  if (Math.random() < dt * 7) {
-    const c = sim.cars.find((o) => o.type !== 'fuel' && o.z > -45 && Math.random() < 0.4);
-    if (c) smoke.add(c.x + spread(0.8), 0.35, c.z + c.l / 2, spread(0.6), 0.7, 5, 0.6, 0.6, 1.6);
-  }
+  tyreMarks(ground && sim.onRoad && (sim.slip > 0.12 || launch || lock));
+  skidWait -= dt;
+  if (k > 0.2 && sim.onRoad && skidWait <= 0) { skidWait = 0.09; audio.skid(k); }
 }
 
 /* ---------- Screen text ---------- */
-const store = { get best() { try { return +localStorage.overtakeBest || 0; } catch { return 0; } }, set best(v) { try { localStorage.overtakeBest = v; } catch {} } };
 const last = {};
 const write = (id, v) => { if (last[id] !== v) $(id).textContent = last[id] = v; };
 function hud() {
-  write('score', String(sim.score).padStart(6, '0'));
-  write('speed', String(Math.round(sim.v * 3.6)));
-  write('dist', (sim.distance / 1000).toFixed(1));
+  write('score', String(sim.score).padStart(6, '0')); write('speed', String(Math.round(sim.speed * 3.6))); write('dist', (sim.distance / 1000).toFixed(1));
   const f = Math.ceil(sim.fuel);
-  if (last.fuel !== String(f).padStart(3, '0')) $('bar').style.transform = `scaleX(${f / 100})`;
-  write('fuel', String(f).padStart(3, '0'));
-  $('fuelPanel').classList.toggle('low', f <= 25);
+  if (last.fuel !== String(f)) $('bar').style.transform = `scaleX(${f / 100})`;
+  write('fuel', String(f)); $('fuelPanel').classList.toggle('low', f <= 25);
+  if (sim.can) {
+    write('canFar', sim.canFar < 1000 ? Math.round(sim.canFar / 10) * 10 + ' m' : (sim.canFar / 1000).toFixed(1) + ' km');
+    const a = wrap(Math.atan2(-(sim.can.x - sim.x), -(sim.can.z - sim.z)) - look.h); $('arrow').style.transform = `rotate(${(-a * 180) / Math.PI}deg)`;
+  }
+  const d = Math.round(sim.drift / 10) * 10;
+  write('drift', d >= 30 ? `Drift ${d}` : '');
 }
 const probe = new THREE.Vector3();
-function pop(text, x, z, colour = '#fff') {
-  probe.set(x, 1.6, z).project(camera);
-  const el = document.createElement('span');
+function pop(text, x, y, z, colour = '#fff') {
+  probe.set(x, y + 1.6, z).project(camera);
+  const el = document.createElement('span'), ok = probe.z < 1;
   el.textContent = text;
-  el.style.cssText = `left:${(probe.x + 1) * 50}%;top:${(1 - probe.y) * 50}%;color:${colour}`;
+  el.style.cssText = `left:${ok ? clamp((probe.x + 1) * 50, 12, 88) : 50}%;top:${ok ? clamp((1 - probe.y) * 50, 18, 80) : 60}%;color:${colour}`;
   el.onanimationend = () => el.remove();
   $('pops').append(el);
 }
@@ -195,65 +204,47 @@ let paused = false;
 const phase = (p) => { document.body.dataset.phase = p; };
 function begin() {
   audio.wake();
-  if (paused) { paused = false; phase('playing'); return; }
-  $('pops').replaceChildren();
-  sim.start();
-  phase('playing');
-  $('go').blur();
+  if (paused) { paused = false; phase('playing'); $('go').blur(); return; }
+  $('pops').replaceChildren(); sim.start(); look.snap = true; phase('playing'); $('go').blur();
 }
 function pause() {
   if (sim.phase !== 'playing' || paused) return;
-  paused = true;
-  release();
-  $('title').textContent = 'Paused';
-  $('lead').textContent = 'The road will wait for you.';
-  $('lead').hidden = false;
-  $('results').hidden = true;
-  $('go').textContent = 'Keep driving';
-  phase('paused');
-  $('go').focus({ preventScroll: true });
+  paused = true; release();
+  $('title').textContent = 'Paused'; $('lead').textContent = 'The car stays where it is.'; $('lead').hidden = false; $('results').hidden = true; $('go').textContent = 'Keep driving';
+  phase('paused'); $('go').focus({ preventScroll: true });
 }
 function finish() {
-  const record = sim.score > store.best;
-  if (record) store.best = sim.score;
-  $('title').textContent = 'Out of fuel';
-  $('lead').textContent = 'That is a new best score.';
-  $('lead').hidden = !record;
-  $('rScore').textContent = sim.score.toLocaleString('en');
-  $('rDist').textContent = (sim.distance / 1000).toFixed(1) + ' km';
-  $('rCars').textContent = sim.passed;
-  $('rBest').textContent = store.best.toLocaleString('en');
-  $('results').hidden = false;
-  $('go').textContent = 'Drive again';
-  phase('over');
-  $('go').focus({ preventScroll: true });
+  const record = sim.score > store.get('best', 0);
+  if (record) store.set('best', sim.score);
+  $('title').textContent = 'Out of fuel'; $('lead').textContent = 'That is a new best score.'; $('lead').hidden = !record;
+  $('rScore').textContent = sim.score.toLocaleString('en'); $('rDist').textContent = (sim.distance / 1000).toFixed(1) + ' km';
+  $('rCars').textContent = sim.passed; $('rBest').textContent = store.get('best', 0).toLocaleString('en');
+  $('results').hidden = false; $('go').textContent = 'Drive again';
+  phase('over'); $('go').focus({ preventScroll: true });
 }
 
 /* ---------- Input ---------- */
 const keys = new Set(), touches = new Map(), pedal = { gas: false, brake: false };
-const MAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'brake' };
-function release() {
-  keys.clear(); touches.clear(); pedal.gas = pedal.brake = false;
-  document.querySelectorAll('#pedals .on').forEach((b) => b.classList.remove('on'));
-}
+const MAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'hand' };
+function release() { keys.clear(); touches.clear(); pedal.gas = pedal.brake = false; document.querySelectorAll('#pedals .on').forEach((b) => b.classList.remove('on')); }
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const running = sim.phase === 'playing' && !paused;
-  if (e.code === 'KeyM' && !e.repeat) return audio.toggle();
-  if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) return paused ? begin() : pause();
-  if (!running) {
-    if (e.code === 'Enter' && !e.repeat && document.activeElement !== $('go')) begin();
-    return;
+  if (!e.repeat) {
+    if (e.code === 'KeyM') return audio.toggle();
+    if (e.code === 'KeyP' || e.code === 'Escape') return paused ? begin() : pause();
+    if (e.code === 'KeyT') { const k = Object.keys(TIMES); return setTime(k[(k.indexOf(sky.key) + 1) % k.length]); }
+    if (running && e.code === 'KeyR') { sim.reset(); look.snap = true; return; }
+    if (running && e.code === 'KeyC') { look.view = (look.view + 1) % VIEWS.length; store.set('view', look.view); return; }
   }
+  if (!running) { if (e.code === 'Enter' && !e.repeat && document.activeElement === document.body) begin(); return; }
   if (MAP[e.code]) { keys.add(MAP[e.code]); e.preventDefault(); }
 });
 addEventListener('keyup', (e) => keys.delete(MAP[e.code]));
 addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 $('go').addEventListener('click', begin);
-canvas.addEventListener('pointerdown', (e) => {
-  if (sim.phase === 'playing' && !paused) touches.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1);
-});
+canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && sim.phase === 'playing' && !paused) touches.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1); });
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => touches.delete(e.pointerId));
 for (const id of ['gas', 'brake']) {
   const b = $(id), set = (v) => { pedal[id] = v; b.classList.toggle('on', v); };
@@ -261,99 +252,117 @@ for (const id of ['gas', 'brake']) {
   for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => set(false));
 }
 addEventListener('contextmenu', (e) => e.preventDefault());
+document.querySelectorAll('[name=time]').forEach((o) => { o.checked = o.value === sky.key; o.addEventListener('change', () => setTime(o.value)); });
 function readInput() {
   let steer = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
   for (const side of touches.values()) steer += side;
-  return { steer: Math.max(-1, Math.min(1, steer)), gas: keys.has('gas') || pedal.gas, brake: keys.has('brake') || pedal.brake };
+  const brake = keys.has('brake') || pedal.brake, gas = keys.has('gas') || pedal.gas || (weak && !brake && sim.speed < 24); // phones cruise by themselves
+  return { steer: clamp(steer, -1, 1), gas: gas ? 1 : 0, brake: brake ? 1 : 0, hand: keys.has('hand') };
 }
 
 /* ---------- Camera ---------- */
-let far = 1, quality = Math.min(devicePixelRatio || 1, 1.5), push = 0, shake = 0;
-function resize() {
-  const aspect = innerWidth / innerHeight;
-  renderer.setPixelRatio(quality);
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = aspect;
-  camera.updateProjectionMatrix();
-  far = Math.max(1, Math.min(2.1, 0.94 / aspect)); // narrow screens step back to fit the road
-}
-addEventListener('resize', resize);
-resize();
+const VIEWS = [{ back: 5.7, up: 1.95, aim: 0.95 }, { back: 9, up: 3.5, aim: 0.9 }, { back: -0.55, up: 1.12, aim: 1.05 }]; // close, far, bonnet
+const look = { h: sim.h, y: sim.y, fov: 60, view: store.get('view', 0) % VIEWS.length, snap: true, base: clamp(store.get('fov', 70), 55, 95), shake: 0, wide: 0 };
+$('fov').value = look.base; $('fovNow').textContent = look.base + '°';
+$('fov').addEventListener('input', () => { look.base = +$('fov').value; $('fovNow').textContent = look.base + '°'; store.set('fov', look.base); });
+const eye = new THREE.Vector3(), aimAt = new THREE.Vector3();
+let time = 0;
+function inside(x, z, y) { return world.solids(x, z).some((o) => { if (!o.box) return false; const c = Math.cos(o.turn), q = Math.sin(o.turn), dx = x - o.x, dz = z - o.z; return Math.abs(dx * c - dz * q) < o.hw + 0.4 && Math.abs(dx * q + dz * c) < o.hd + 0.4 && y < o.y + 3.5 + (o.type > 2 ? 30 : 0); }); }
 function aim(dt) {
-  const boost = Math.max(0, (sim.v - CRUISE) / (TOP - CRUISE));
-  push += (boost - push) * (1 - Math.exp(-3 * dt));
-  shake = Math.max(0, shake - dt * 1.8);
-  const k = far * (1 + push * 0.09), j = calm.matches ? 0 : shake * shake * 0.7;
-  camera.position.set(sim.x * 0.35 + spread(j), 11 * k + spread(j), 12.2 * k);
-  camera.rotation.set(-0.558, 0, 0);
+  let fov = look.base;
+  if (sim.phase === 'ready') {
+    const a = sim.h + 2.5 + Math.sin(time * 0.12) * 0.55, r = camera.aspect < 0.8 ? 8.6 : 6.6;
+    eye.set(sim.x - Math.sin(a) * r, 0, sim.z - Math.cos(a) * r); eye.y = Math.max(world.ground(eye.x, eye.z) + 0.5, sim.y + 1.25);
+    const off = camera.aspect > 1.2 ? 1.7 : 0; aimAt.set(sim.x + Math.cos(a) * off, sim.y + (camera.aspect < 0.8 ? -0.6 : 0.7), sim.z - Math.sin(a) * off); fov = 48;
+    camera.position.copy(eye); look.wide = 0;
+  } else {
+    const v = VIEWS[look.view], k = clamp(sim.speed / TOP, 0, 1), away = sim.speed > 5 && sim.ahead > 0 ? wrap(Math.atan2(-sim.vx, -sim.vz) - sim.h) : 0;
+    const want = sim.h + clamp(away, -0.7, 0.7) * 0.45;
+    look.h += look.snap ? wrap(want - look.h) : wrap(want - look.h) * ease(look.view === 2 ? 22 : 5.5 + 3 * k, dt);
+    look.y += look.snap ? sim.y - look.y : (sim.y - look.y) * ease(look.view === 2 ? 40 : 11, dt);
+    look.wide += (k ** 1.4 * 21 + (sim.gas ? 2.5 * k : 0) - look.wide) * ease(3, dt);
+    if (look.snap) look.wide = 0;
+    look.snap = false;
+    fov = look.base + look.wide;
+    const fx = -Math.sin(look.h), fz = -Math.cos(look.h);
+    let back = v.back + (look.view === 2 ? 0 : (camera.aspect < 0.8 ? 1.4 : 0) - k * 0.5);
+    if (back > 0) for (let d = 2.2; d <= back; d += 0.6) if (inside(sim.x - fx * d, sim.z - fz * d, look.y + v.up)) { back = Math.max(1.8, d - 0.7); break; }
+    eye.set(sim.x - fx * back, look.y + v.up, sim.z - fz * back);
+    if (look.view !== 2) eye.y = Math.max(eye.y, world.land(eye.x, eye.z) + 0.75, world.ground(eye.x, eye.z) + 0.75, 0.6);
+    const lift = Math.tan(clamp(sim.pitch, -0.4, 0.4)) * 7 * (look.view === 2 ? 1 : 0.55);
+    aimAt.set(sim.x + fx * 7, look.y + v.aim + lift + (camera.aspect < 0.8 ? 0.4 : 0), sim.z + fz * 7);
+    look.shake = Math.max(0, look.shake - dt * 1.7);
+    const j = calm.matches ? 0 : look.shake ** 2 * 0.28 + (sim.air ? 0 : (sim.onRoad ? 0.007 * k * k : 0.03 * Math.min(1, sim.speed / 20)));
+    camera.position.set(eye.x + spread(j), eye.y + spread(j), eye.z + spread(j));
+  }
+  camera.up.set(0, 1, 0); camera.lookAt(aimAt);
+  if (sim.phase !== 'ready' && !calm.matches) camera.rotateZ(clamp(sim.yaw * sim.speed * 0.0009, -0.03, 0.03));
+  // On narrow screens keep at least 50 degrees from side to side
+  const tall = (2 * Math.atan(Math.tan((50 * Math.PI) / 360) / camera.aspect) * 180) / Math.PI;
+  camera.fov = clamp(Math.max(fov, camera.aspect < 1 ? tall + look.wide * 0.6 : 0), 30, 112);
+  camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 
 /* ---------- Loop ---------- */
-let lean = 0, scrapeWait = 0, time = 0;
+let quality = Math.min(devicePixelRatio || 1, weak ? 1.25 : 1.5), scrapeWait = 0, accel = 0, wasAhead = 0;
+function resize() {
+  renderer.setPixelRatio(quality); renderer.setSize(innerWidth, innerHeight, false);
+  post.size(Math.round(innerWidth * quality), Math.round(innerHeight * quality)); camera.aspect = innerWidth / innerHeight;
+}
+addEventListener('resize', resize); resize();
 function advance(dt) {
   time += dt;
   sim.step(dt, readInput());
-  const move = sim.v * dt;
-  for (const c of road) c.position.z += move;
-  while (road[0].position.z - CHUNK > 28) { const c = road.shift(); c.visible = false; pile.push(c); }
-  extendRoad();
-
   for (const e of sim.events.splice(0)) {
     if (e.type === 'crash') {
-      audio.crash(); shake = 1;
-      for (let i = 0; i < 22; i++) sparks.add(e.x, 0.8, e.z, spread(14), 3 + Math.random() * 5, spread(14), 1.2, 0.5 + Math.random() * 0.3, 0);
-      for (let i = 0; i < 12; i++) smoke.add(e.x + spread(2), 0.6, e.z + spread(2), spread(4), 1.5, 4 + spread(4), 1.5, 0.9, 1.6);
-      pop('−10 fuel', e.x, e.z, '#ff9a8c');
-    } else if (e.type === 'fuel') { audio.pickup(); pop('+28 fuel', e.x, e.z - 2, '#7dffac'); }
-    else if (e.type === 'close') { audio.close(); pop('Close! +100', e.x, -1, '#ffe35c'); }
-    else if (e.type === 'pass') { audio.pass(); pop('+50', e.x, -1); }
+      audio.crash(); look.shake = clamp(e.force / 22, 0.5, 1.1);
+      for (let i = 0; i < 20; i++) sparks.add(e.x, e.y, e.z, sim.vx * 0.4 + spread(12), 2 + Math.random() * 5, sim.vz * 0.4 + spread(12), 1.1, 0.4 + Math.random() * 0.4, 0);
+      for (let i = 0; i < 8; i++) smoke.add(e.x + spread(1), e.y, e.z + spread(1), spread(3), 1.4, spread(3), 1.1, 1.1, 2.4, 1);
+    } else if (e.type === 'scrape') {
+      if ((scrapeWait -= 1) <= 0) { scrapeWait = 3; audio.scrape(); }
+      for (let i = 0; i < 3; i++) sparks.add(e.x, e.y - 0.1, e.z, sim.vx * 0.5 + spread(4), 1 + Math.random() * 2, sim.vz * 0.5 + spread(4), 0.9, 0.35, 0);
+    } else if (e.type === 'fuel') { audio.pickup(); pop('Fuel +35', e.x, e.y, e.z, '#8dffb4'); }
+    else if (e.type === 'close') { audio.close(); pop('Close pass +100', e.x, e.y, e.z, '#ffe27a'); }
+    else if (e.type === 'drift') pop(`Drift +${e.points}`, e.x, e.y + 0.8, e.z, '#ffe27a');
+    else if (e.type === 'jump') pop(`Jump +${e.points}`, e.x, e.y + 0.8, e.z, '#ffe27a');
+    else if (e.type === 'land') { audio.thud(e.force); look.shake = Math.max(look.shake, e.force * 0.7); for (let i = 0; i < 10; i++) (sim.onRoad ? smoke : dust).add(e.x + spread(2), e.y + 0.2, e.z + spread(2), sim.vx * 0.3 + spread(4), 0.8, sim.vz * 0.3 + spread(4), 0.9, 0.8, 2.4, 1.5); }
+    else if (e.type === 'splash') { audio.splash(); for (let i = 0; i < 34; i++) spray.add(e.x + spread(2.5), 0.1, e.z + spread(2.5), sim.vx * 0.3 + spread(7), 4 + Math.random() * 6, sim.vz * 0.3 + spread(7), 0.6 + Math.random() * 0.6, 1.1, 0.8, 0.4); }
+    else if (e.type === 'back') look.snap = true;
     else if (e.type === 'over') { audio.over(); finish(); }
   }
-  scrapeWait -= dt;
-  if (sim.scraping && sim.v > 8 && scrapeWait <= 0) {
-    scrapeWait = 0.05;
-    audio.scrape();
-    for (let i = 0; i < 2; i++) sparks.add(sim.x + sim.scraping * 1.05, 0.6, spread(3), -sim.scraping * 3 + spread(3), 2 + Math.random() * 2, 12, 0.9, 0.35, 0);
-  }
-  exhaust(dt);
-  smoke.update(dt, -0.4);
-  sparks.update(dt, 16);
+  tyres(dt); smoke.update(dt, -0.5); dust.update(dt, -0.1); spray.update(dt, 11); sparks.update(dt, 14);
 }
 function draw(dt) {
-  lean += (sim.vx - lean) * (1 - Math.exp(-10 * dt));
-  player.position.x = sim.x;
-  const turn = sim.spin ? (1 - sim.spin / 1.1) : 0;
-  player.rotation.y = -lean * 0.022 - (turn ? (1 - (1 - turn) ** 2) * Math.PI * 4 : 0);
-  playerBody.rotation.z = lean * 0.007;
-  playerBody.position.y = Math.sin(time * 38) * 0.008;
-  if (!paused) for (const w of wheels) w.rotation.x -= (sim.v * dt) / 0.346;
-  if (tail) tail.emissiveIntensity = readInput().brake && sim.phase === 'playing' ? 2.2 : 0.5;
-  player.visible = !(sim.safe > 0 && !sim.spin && time % 0.18 < 0.07);
-  drawTraffic(time);
-  aim(dt);
-  hud();
-  audio.drive(sim.v, sim.boosting, sim.phase === 'playing' && !paused);
-  renderer.render(scene, camera);
+  sky.uniforms.clock.value = time;
+  accel += ((sim.ahead - wasAhead) / Math.max(dt, 0.004) - accel) * ease(7, dt); wasAhead = sim.ahead;
+  player.position.set(sim.x, sim.y, sim.z); player.rotation.set(sim.pitch, sim.h, sim.roll);
+  body.rotation.set(clamp(accel * 0.0022, -0.045, 0.035), 0, clamp(-sim.yaw * sim.speed * 0.0036, -0.07, 0.07));
+  body.position.y = 0.012 + (sim.onRoad ? 0.004 : 0.02) * Math.sin(time * 41) * Math.min(1, sim.speed / 15);
+  player.visible = sim.phase === 'ready' || look.view !== 2;
+  if (!paused) for (const w of wheels) w.rotation.x -= (sim.ahead * dt) / 0.346;
+  for (const f of front) f.hub.rotation.y = -sim.steer * 0.48 * (1 - 0.6 * Math.min(1, sim.speed / 50));
+  if (tail) tail.emissiveIntensity = sim.brake || sim.hand ? 5 : 0.9;
+  drawTraffic(); drawSmall(time); aim(dt); hud();
+  const ahead = 34 * Math.min(1, camera.aspect); sky.follow(sim.x - Math.sin(look.h) * ahead, sim.y, sim.z - Math.cos(look.h) * ahead);
+  scenery.update(camera, manual || !!look.fresh); look.fresh = false;
+  audio.drive(sim.speed, !!sim.gas, sim.phase === 'playing' && !paused);
+  renderer.info.reset();
+  const blur = calm.matches || weak || look.view === 2 ? 0 : clamp((sim.speed - 30) / 45, 0, 1) * 0.055;
+  post.render(scene, camera, { blur, wet: sim.wet > 0 ? 0.6 : 0 });
 }
-
-let before = performance.now(), slow = 0, frames = 0;
-const manual = new URLSearchParams(location.search).has('manual');
+let before = performance.now(), slow = 0.016, frames = 0;
 function frame(now) {
-  const gap = (now - before) / 1000;
-  before = now;
-  const dt = Math.min(0.05, gap);
-  if (!paused) {
-    if (dt > 0) { advance(dt / 2); advance(dt / 2); }
-    // If the computer cannot keep up, draw fewer pixels.
-    if (gap < 0.5 && ++frames > 60) {
-      slow += (gap - slow) * 0.03;
-      if (slow > 0.024 && quality > 0.75) { quality = Math.max(0.75, quality - 0.25); slow = 0; frames = 0; resize(); }
-    }
-  }
+  const gap = (now - before) / 1000; before = now;
+  const dt = clamp(gap, 0.001, 0.05);
+  if (!paused) advance(dt);
+  // If the computer cannot keep up, draw fewer pixels.
+  if (gap < 0.5 && ++frames > 90) { slow += (gap - slow) * 0.03; if (slow > 0.0215 && quality > 0.65) { quality = Math.max(0.65, quality * 0.86); slow = 0.016; frames = 0; resize(); } }
   draw(dt);
   requestAnimationFrame(frame);
 }
-if (manual) Promise.all([carReady, maps.ready]).then(() => draw(0.016)); else requestAnimationFrame(frame);
+const mapsReady = maps.ready;
+$('go').disabled = false;
+if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016)); else requestAnimationFrame(frame);
 
 // Handles for the browser tests
-window.__game = { THREE, scene, camera, carReady, mapsReady: maps.ready, sim, begin, pause, keys, renderer, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) advance(1 / 60); draw(1 / 60); }, get quality() { return quality; }, get slow() { return slow; } };
+window.__game = { THREE, scene, camera, renderer, post, sky, scenery, world, sim, look, begin, pause, keys, setTime, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, get quality() { return quality; }, set quality(v) { quality = v; resize(); } };

@@ -8,11 +8,11 @@ import { SURFACE, LAYERS, TILE, SIZE, makeSurfaceData } from './textures.js';
 // vary: slow light and dark patches that hide the repeat, made for flat ground only.
 export const LOOK = {
   plain:   { normal: 0.5, shade: 1.0, rough: 1.0, vary: 0 },
-  asphalt: { normal: 1.8, shade: 1.5, rough: 1.0, vary: 0.07 },
-  grass:   { normal: 1.0, shade: 1.0, rough: 1.0, vary: 0.07 },
+  asphalt: { normal: 0.55, shade: 1.5, rough: 1.0, vary: 0.07 },
+  grass:   { normal: 0.55, shade: 0.8, rough: 1.0, vary: 0.12 },
   roof:    { normal: 1.2, shade: 1.2, rough: 1.0, vary: 0 },
   plaster: { normal: 1.5, shade: 1.0, rough: 1.0, vary: 0 },
-  foliage: { normal: 1.0, shade: 1.0, rough: 1.0, vary: 0 },
+  foliage: { normal: 0.8, shade: 0.9, rough: 1.0, vary: 0 },
   stone:   { normal: 1.6, shade: 1.4, rough: 1.0, vary: 0 },
   metal:   { normal: 1.5, shade: 1.5, rough: 1.0, vary: 0 },
   paint:   { normal: 1.0, shade: 1.0, rough: 1.0, vary: 0 },
@@ -69,9 +69,20 @@ const VERTEX = `
 {
   int id = int( surface + 0.5 );
   vec3 n = normalize( normal );
-  vec3 u = abs( n.y ) > 0.999 ? vec3( 1.0, 0.0, 0.0 ) : normalize( vec3( n.z, 0.0, - n.x ) );
-  vec3 v = cross( n, u );
-  vSurfaceU = vec4( normalize( normalMatrix * u ), surface );
+  #ifdef SURFACE_LAND
+    id = ${SURFACE.grass}; // here "surface" says how bare the ground is, 0 to 1
+  #endif
+  #if defined( SURFACE_LAND ) || defined( SURFACE_ROAD )
+    vec3 u = vec3( 1.0, 0.0, 0.0 ), v = vec3( 0.0, 0.0, - 1.0 ); // laid out from above, so hills do not stretch it
+  #else
+    vec3 u = abs( n.y ) > 0.999 ? vec3( 1.0, 0.0, 0.0 ) : normalize( vec3( n.z, 0.0, - n.x ) );
+    vec3 v = cross( n, u );
+  #endif
+  vec3 turned = u;
+  #ifdef USE_INSTANCING
+    turned = mat3( instanceMatrix ) * u;
+  #endif
+  vSurfaceU = vec4( normalize( normalMatrix * turned ), surface );
   vSurfaceSpot = vec4( dot( position, u ), dot( position, v ), surfaceRepeat[ id ], surfaceLook[ id ].w );
   vSurfaceLook = surfaceLook[ id ].xyz;
 }
@@ -86,7 +97,13 @@ varying vec3 vSurfaceLook;
 // The patches repeat every 60 m along the road (one chunk), so they meet at the joins.
 const COLOUR = `
 #include <color_fragment>
-vec4 surfaceTexel = texture( surfaceMap, vec3( vSurfaceSpot.xy * vSurfaceSpot.z, floor( vSurfaceU.w + 0.5 ) ) );
+#ifdef SURFACE_LAND
+  vec4 surfaceTexel = texture( surfaceMap, vec3( vSurfaceSpot.xy * vSurfaceSpot.z, ${SURFACE.grass}.0 ) );
+  vec4 bareTexel = texture( surfaceMap, vec3( vSurfaceSpot.xy * 0.21, ${SURFACE.plaster}.0 ) );
+  surfaceTexel = mix( surfaceTexel, bareTexel, smoothstep( 0.35, 0.65, vSurfaceU.w + ( 0.5 - surfaceTexel.a ) * 0.6 ) );
+#else
+  vec4 surfaceTexel = texture( surfaceMap, vec3( vSurfaceSpot.xy * vSurfaceSpot.z, floor( vSurfaceU.w + 0.5 ) ) );
+#endif
 diffuseColor.rgb *= 1.0 + ( surfaceTexel.a * ( 255.0 / 128.0 ) - 1.0 ) * vSurfaceLook.y;
 if ( vSurfaceSpot.w > 0.0 ) {
   vec2 p = vSurfaceSpot.xy, k = p * vec2( 0.23, 0.10471976 );
@@ -106,7 +123,8 @@ const NORMAL = `
 
 // options go to MeshStandardMaterial, for example { envMap, envMapIntensity }.
 // A reflection map only adds reflections here. Its soft light is left out, because the hemisphere light already gives that.
-export function surfaceMaterial(texture, options = {}) {
+// use: 'road' or 'land' for ground that is mapped from above, nothing for everything else.
+export function surfaceMaterial(texture, options = {}, use = '') {
   const names = Object.entries(SURFACE).sort((a, b) => a[1] - b[1]).map(([n]) => n);
   const uniforms = {
     surfaceMap: { value: texture },
@@ -116,6 +134,7 @@ export function surfaceMaterial(texture, options = {}) {
   };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, ...options });
   material.userData.surface = uniforms;
+  if (use) material.defines = { ...material.defines, ['SURFACE_' + use.toUpperCase()]: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     const swap = (text, part, by) => {
@@ -129,6 +148,13 @@ export function surfaceMaterial(texture, options = {}) {
     f = swap(f, '#include <normal_fragment_maps>', NORMAL);
     f = swap(f, '#include <lights_fragment_maps>',
       swap(THREE.ShaderChunk.lights_fragment_maps, 'iblIrradiance += getIBLIrradiance( geometryNormal );', ''));
+    // Leaves and grass scatter light. Without this they shine white against a low sun.
+    f = swap(f, '#include <lights_fragment_end>', `#include <lights_fragment_end>
+  #ifdef SURFACE_LAND
+    reflectedLight.directSpecular *= 0.12;
+  #else
+    if ( abs( vSurfaceU.w - ${SURFACE.foliage}.0 ) < 0.5 ) reflectedLight.directSpecular *= 0.1;
+  #endif`);
     shader.fragmentShader = f;
   };
   material.customProgramCacheKey = () => 'surface';

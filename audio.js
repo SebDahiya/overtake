@@ -29,9 +29,9 @@ export function toggle() {
 }
 export function drive(speed, boosting, on) {
   if (!ctx) return;
-  // Four gears, so the pitch climbs and drops
-  const gear = Math.min(3, Math.floor(speed / 17)), rev = (speed - gear * 17) / 17;
-  const hz = 46 + gear * 9 + Math.min(1.1, rev) * 44, t = ctx.currentTime;
+  // Six gears, so the pitch climbs and drops
+  const gear = Math.min(5, Math.floor(speed / 13)), rev = (speed - gear * 13) / 13;
+  const hz = 44 + gear * 7 + Math.min(1.1, rev) * 46, t = ctx.currentTime;
   engine.frequency.setTargetAtTime(hz, t, 0.05);
   sub.frequency.setTargetAtTime(hz / 2, t, 0.05);
   filter.frequency.setTargetAtTime(boosting ? 900 : 480, t, 0.1);
@@ -58,8 +58,10 @@ function note(hz, delay, length, gain) {
   o.start(t); o.stop(t + length);
 }
 export const crash = () => { burst(0.7, 900, 90, 0.9); note(70, 0, 0.35, 0.2); };
-export const pass = () => burst(0.28, 700, 260, 0.16);
 export const close = () => { burst(0.28, 900, 300, 0.22); note(880, 0, 0.09, 0.05); };
+export const skid = (k) => burst(0.16, 1250, 950, 0.1 * k);
+export const thud = (k) => burst(0.25, 220, 60, 0.7 * k);
+export const splash = () => burst(0.9, 1800, 200, 0.6);
 export const scrape = () => burst(0.12, 2600, 1800, 0.1);
 export const pickup = () => { note(523, 0, 0.1, 0.08); note(784, 0.08, 0.1, 0.08); note(1047, 0.16, 0.2, 0.08); };
 export const over = () => { note(392, 0, 0.18, 0.08); note(311, 0.18, 0.18, 0.08); note(233, 0.36, 0.45, 0.08); };
