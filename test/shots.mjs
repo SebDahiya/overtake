@@ -67,12 +67,27 @@ if (on('live')) {
   Object.assign(out, await p.evaluate(() => {
     const g = __game, { renderer } = g, gl = renderer.getContext(), px = new Uint8Array(4), cost = {};
     const time = () => { const ms = []; for (let i = 0; i < 40; i++) { const t = performance.now(); g.draw(0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 9) ms.push(performance.now() - t); } ms.sort((a, b) => a - b); return [+ms[15].toFixed(1), +ms[27].toFixed(1)]; };
-    renderer.setPixelRatio(1.25); renderer.setSize(1536, 730, false); g.post.size(1920, 912);
+    renderer.setPixelRatio(1.25); renderer.setSize(1536, 730, false); g.post.size(1920, 912, 1.25);
     for (const [name, kind, n] of [['coast', 'coast', 0], ['town', 'street', 17], ['hills', 'country', 4]]) {
       const e = g.world.edges.filter((q) => q.kind === kind)[n], c = g.world.along(e, e.len * 0.4), s = g.sim; s.x = c.x; s.z = c.z; s.h = Math.atan2(-c.tx, -c.tz); s.y = g.world.ground(s.x, s.z); g.look.snap = true; cost[name] = time();
     }
     return { msPerFrame: cost, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, quality: g.quality };
   }));
+}
+if (args.includes('cost')) { // what each part of the picture costs in town, in milliseconds
+  const p = await open(wide, '?manual');
+  out.cost = await p.evaluate(() => {
+    const g = __game, { renderer, scene } = g, gl = renderer.getContext(), px = new Uint8Array(4); g.begin();
+    renderer.setPixelRatio(1.25); renderer.setSize(1536, 730, false); g.post.size(1920, 912, 1.25);
+    const e = g.world.edges.filter((q) => q.kind === 'street')[17], c = g.world.along(e, e.len * 0.4), s = g.sim; s.x = c.x; s.z = c.z; s.h = Math.atan2(-c.tx, -c.tz); s.y = g.world.ground(s.x, s.z); g.look.snap = true;
+    const time = () => { const ms = []; for (let i = 0; i < 36; i++) { const t = performance.now(); g.draw(0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 7) ms.push(performance.now() - t); } ms.sort((a, b) => a - b); return +ms[14].toFixed(1); };
+    const r = { all: time() };
+    g.scenery.grass.visible = false; r.noGrass = time(); g.scenery.grass.visible = true;
+    renderer.shadowMap.autoUpdate = false; r.noShadowPass = time(); renderer.shadowMap.autoUpdate = true;
+    const inst = scene.children.filter((o) => o.isInstancedMesh && o.count); const vis = inst.map((o) => o.count); const real = g.scenery.update; g.scenery.update = () => {}; inst.forEach((o) => { o.visible = false; }); r.noRepeated = time(); inst.forEach((o) => { o.visible = true; });
+    const smp = g.post.main.samples; g.post.main.samples = 2; g.post.main.dispose(); r.smooth2 = time(); g.post.main.samples = 0; g.post.main.dispose(); r.smooth0 = time(); g.post.main.samples = smp; g.post.main.dispose();
+    g.post.size(960, 456); r.quarterPixels = time(); return r;
+  });
 }
 console.log({ ...out, problems: [...new Set(bad)] });
 await browser.close(); server.close();

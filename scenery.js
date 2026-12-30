@@ -152,7 +152,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
   sea.renderOrder = 4; sea.frustumCulled = false; scene.add(sea);
 
   /* ---------- Grass blades around the camera, placed by the graphics card ---------- */
-  const SPAN = 84, blades = weak ? 7000 : 20000, tuft = new THREE.InstancedBufferGeometry(), bp = [], bt = [];
+  const SPAN = 84, blades = weak ? 6000 : 14000, tuft = new THREE.InstancedBufferGeometry(), bp = [], bt = [];
   for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4, x = Math.cos(a), z = Math.sin(a), l = 0.3, w = 0.055; bp.push(-z * w + x * 0.05, 0, x * w + z * 0.05, z * w + x * 0.05, 0, -x * w + z * 0.05, x * l, 1, z * l); bt.push(0, 0, 1); }
   tuft.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); tuft.setAttribute('normal', new THREE.Float32BufferAttribute(bp.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); tuft.setAttribute('tip', new THREE.Float32BufferAttribute(bt, 1));
   const seedA = new Float32Array(blades * 4); for (let i = 0; i < seedA.length; i++) seedA[i] = rand();
@@ -190,8 +190,8 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
   split(kinds[0], 3).forEach((list, i) => group(list, [0, 1, 2].map((l) => roundTree(random(i * 7 + l), l, [0.245, 0.225, 0.2][i])), [100, 250, 1000].map((v) => v * scale)));
   split(kinds[1], 2).forEach((list, i) => group(list, [0, 1, 2].map((l) => pineTree(random(40 + i * 7 + l), l)), [100, 250, 1000].map((v) => v * scale)));
   group(kinds[2], [0, 1, 2].map((l) => palmTree(random(80 + l), l)), [110, 270, 1000].map((v) => v * scale));
-  split(world.rocks, 2).forEach((list, i) => group(list, [rock(random(90 + i), i ? '#8d8172' : '#7b746c')], [520]));
-  BUILDINGS.forEach((spec, i) => group(world.buildings.filter((b) => b.type === i), [building(spec, i)], [1300]));
+  split(world.rocks, 2).forEach((list, i) => group(list, [rock(random(90 + i), i ? '#8d8172' : '#7b746c')], [300]));
+  BUILDINGS.forEach((spec, i) => { const g = building(spec, i); group(world.buildings.filter((b) => b.type === i), [g, g], [170, 1300]); }); // far ones cast no shadow
   group(world.lamps, [lamp()], [260]); group(world.signs, [sign()], [420]);
 
   const face = new THREE.Vector3();

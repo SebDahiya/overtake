@@ -307,7 +307,7 @@ function aim(dt) {
 let quality = Math.min(devicePixelRatio || 1, weak ? 1.25 : 1.5), scrapeWait = 0, accel = 0, wasAhead = 0;
 function resize() {
   renderer.setPixelRatio(quality); renderer.setSize(innerWidth, innerHeight, false);
-  post.size(Math.round(innerWidth * quality), Math.round(innerHeight * quality)); camera.aspect = innerWidth / innerHeight;
+  post.size(Math.round(innerWidth * quality), Math.round(innerHeight * quality), quality); camera.aspect = innerWidth / innerHeight;
 }
 addEventListener('resize', resize); resize();
 function advance(dt) {

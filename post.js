@@ -64,7 +64,8 @@ export function createPost(renderer, sky, { light = false } = {}) {
   const probe = new THREE.Vector3();
   return {
     main, final,
-    size(w, h) {
+    size(w, h, ratio = 1) {
+      main.samples = light || ratio > 1.2 ? 2 : 4; main.dispose(); // finer pixels need less edge smoothing
       main.setSize(w, h);
       down.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); up.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
     },
