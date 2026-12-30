@@ -22,6 +22,7 @@ const CLASS = { highway: 4, avenue: 3, coast: 3, street: 2, country: 2, ramp: 1 
 const SPLIT = 1, MERGE = 2, CROSS = 3; // how two ways through a crossing touch
 const REACH = 460, SIGHT = 380; // cars appear within REACH of the player, and beyond SIGHT when that is in front
 const EASY = 2.2, HARD = 10; // braking in m/s²
+const PATIENCE = 8; // seconds a car waits for a gap before the others let it go
 
 export function createFlow(world, rand = Math.random) {
   const { nodes, edges } = world, signalOf = world.signalOf ?? W.signalOf, laneAt = world.laneAt ?? W.laneAt;
@@ -189,7 +190,7 @@ export function createFlow(world, rand = Math.random) {
       if (!w.joint.done) { prepare(w.joint); if (!now) return; }
       const s = ss[i] + rand() * 30 - 15, p = w.lanes[Math.floor(rand() * w.lanes.length)], d = clamp(((w.way > 0 ? s : e.len - s) - w.t0) / w.use, 0, 1) * p.len, type = pickKind(e, sx[i], sz[i]), k = KINDS[type];
       const q = place(p, d, Math.floor((d / p.len) * p.n)), v = p.cap[q.i] * 0.85;
-      if (d < k.l || p.len - d < 14 + (v * v) / 4 || Math.hypot(q.x - player.x, q.z - player.z) < 38) continue;
+      if (d < 10 + v || p.len - d < 14 + (v * v) / 4 || Math.hypot(q.x - player.x, q.z - player.z) < 38) continue;
       let free = true;
       for (const c of flow.cars) if (c.path === p || c.was === p ? Math.abs((c.path === p ? c.d : c.wd) - d) < 14 + v * 1.3 : Math.abs(c.x - q.x) + Math.abs(c.z - q.z) < 9 && Math.abs(c.y - q.y) < 3) { free = false; break; }
       if (!free) continue;
@@ -235,7 +236,7 @@ export function createFlow(world, rand = Math.random) {
     const j = p.joint, next = p.next.cars, last = next[next.length - 1]; let space = last ? spotOn(last, p.next) - last.l / 2 + (last.v > 3 ? last.v * 3 : 0) : 60;
     for (const q of j.book) if (q !== c && q.booked.next === p.next && q.path !== p.next && q.v < 6) space -= q.l + 2.5;
     if (space < c.l + 1.5 && !(p.high && p.len > 40)) { c.hold = true; return false; }
-    const urgent = c.wait > 12, here = spotIn(c, p);
+    const urgent = c.wait > PATIENCE, here = spotIn(c, p);
     for (const q of j.book) {
       const f = q === c ? null : p.rel[q.booked.idx];
       if (!f || f.kind === SPLIT) continue;
@@ -251,7 +252,12 @@ export function createFlow(world, rand = Math.random) {
       return false;
     }
     for (const f of p.foes) {
-      if (f.first < 0 || f.kind === SPLIT) continue;
+      if (f.kind === SPLIT) continue;
+      if (f.first < 0) { // somebody has waited long enough to turn: let them go when stopping is easy
+        const q = f.c.from.cars[0];
+        if (q && q.path === f.c.from && !q.booked && !q.hold && q.turn === f.c && q.wait > PATIENCE && q.wait > c.wait && room > (c.v * c.v) / 6 && light(q.path.way) === 'green') return false;
+        continue;
+      }
       const lane = f.c.from, l = light(lane.way);
       if (l === 'red') continue;
       for (const q of lane.cars) {
@@ -263,7 +269,7 @@ export function createFlow(world, rand = Math.random) {
         const his = travel(left + f.b0 - q.l / 2, q.v, q.v < q.v0 * 0.8 ? q.pull : 0.3);
         const mine = travel((f.kind === MERGE ? f.a0 : f.a1 + c.l / 2) - here, c.v, c.pull * 0.85);
         if (his > mine + (f.kind === MERGE ? 1.6 : 1) || (f.kind === MERGE && his < mine - 1.3)) continue;
-        if (urgent && left > (q.v * q.v) / 6 + 6) continue; // nobody waits for ever: the others slow down a little
+        if (urgent && (q.v < 1 || left > (q.v * q.v) / 6 + 6)) continue; // nobody waits for ever: the others slow down a little
         return false;
       }
     }
@@ -432,7 +438,7 @@ export function createFlow(world, rand = Math.random) {
     const q = place(p, c.d, c.i); c.i = q.i;
     c.x = q.x - q.dz * c.off; c.z = q.z + q.dx * c.off; c.y = heights ? q.y : W.bed(c.x, c.z);
     let turn = Math.atan2(-q.dx, -q.dz) - Math.atan2(c.off - old, Math.max(step, 0.02)) - c.h; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    c.h += turn * (1 - Math.exp((-c.v * dt) / (0.24 * c.l)));
+    c.h += turn * (1 - Math.exp((-c.v * dt) / Math.min(1.1, 0.24 * c.l)));
     c.pitch += (Math.atan(q.slope) - c.pitch) * (1 - Math.exp(-8 * dt));
     c.vx = q.dx * c.v; c.vz = q.dz * c.v;
     if (p.turn) c.blink = p.blink;
