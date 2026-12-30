@@ -261,8 +261,8 @@ export function createSound(ctx, destination = ctx.destination) {
     const n = clamp((rpm - IDLE) / (LIMIT - IDLE), 0, 1.1), idling = n < 0.03 && load < 0.1;
     const real = realRpm(e, rpm) * (1 + 0.07 * blip) * (idling ? 1 + 0.009 * Math.sin(clock * 5.1) + 0.006 * Math.sin(clock * 8.7) : 1);
     if (dials) { dials.rpm(Math.min(real, e.max * 1.02)); dials.load(load); dials.cut(rpm > 7450 && load > 0.5 && !cut ? 1 : 0); dials.on(1); }
-    set.engine((cut ? 0.6 : 1 + 0.12 * blip) * ease(150, 650, rpm) * 0.62 * (1 + 0.12 * inside));
-    set.wall(20000 * (1 - inside) ** 3 + 1500 * inside); set.wallMid(-7 * inside); set.felt(7 * inside);
+    set.engine((cut ? 0.6 : 1 + 0.12 * blip) * ease(150, 650, rpm) * (1 - 0.1 * inside));
+    set.wall(20000 * (1 - inside) ** 3 + 1500 * inside); set.wallMid(-7 * inside); set.felt(4.5 * inside);
     set.shut(20000 * (1 - inside) ** 3 + 950 * inside); set.low(4 * inside);
 
     slip[0] = clamp(num(s.slipF, 0), 0, 1); slip[1] = clamp(num(s.slipR, 0), 0, 1); const most = Math.max(slip[0], slip[1]), moving = ease(1.5, 7, speed);
@@ -271,12 +271,12 @@ export function createSound(ctx, destination = ctx.destination) {
       squeal[i].rate((i ? 0.8 : 1) * (0.88 + 0.0045 * Math.min(speed, 60) + 0.12 * slip[i] - 0.1 * load * i));
     }
     const v = Math.min(1.2, speed / 70), roll = Math.sqrt(v) * moving;
-    set.road(paved ? down * roll * (0.23 + 0.03 * v + 0.2 * most + 0.1 * rush) : 0); set.roadHz(260 + 900 * v + 500 * most + 500 * rush);
+    set.road(paved ? down * roll * (0.23 + 0.03 * v + 0.2 * most + 0.05 * rush) : 0); set.roadHz(260 + 900 * v + 500 * most + 500 * rush);
     set.loose(paved ? 0 : down * ease(0.5, 14, speed) * (sand ? 0.62 : 1.1) * (0.55 + 0.45 * most + 0.5 * v)); set.looseHz(sand ? 2600 + 2600 * v : 550 + 1300 * v); set.looseRate((sand ? 1.15 : 0.7) + 0.7 * v);
     set.hiss(down * rain * roll * (paved ? 0.15 : 0.05) * (0.45 + v + 0.6 * most));
     const gust = 1 + 0.12 * Math.sin(clock * 1.3) + 0.09 * Math.sin(clock * 2.9 + 1);
-    set.tear(gust * rush * rush * 0.12); set.tearHz(900 + 1500 * rush); set.shake(rush * rush * (0.3 + 0.15 * inside));
-    set.wind(gust * v * v * (flying ? 0.21 : 0.13) * (1 + 0.9 * rush)); set.windHz((260 + 620 * v + 350 * rush) * (flying ? 1.25 : 1) * (0.9 + 0.1 * gust));
+    set.tear(gust * rush * rush * 0.06); set.tearHz(900 + 1500 * rush); set.shake(rush * rush * (0.3 + 0.15 * inside));
+    set.wind(gust * v * v * (flying ? 0.21 : 0.13) * (1 + 0.45 * rush)); set.windHz((260 + 620 * v + 350 * rush) * (flying ? 1.25 : 1) * (0.9 + 0.1 * gust));
     set.rain(rain * (0.25 + 0.15 * v));
   }
 
@@ -311,14 +311,14 @@ export function createSound(ctx, destination = ctx.destination) {
       const turn = V.idle + (V.max - V.idle) * Math.min(1, v / (TOPS5[q.gear] * heavy)); q.rpm = q.rpm ? q.rpm + (turn - q.rpm) * (1 - Math.exp(-dt / 0.18)) : turn;
       // Doppler: how fast it comes closer. Direction: the ear on its side hears more.
       const cvx = c.loose ? num(c.vx, 0) : fx * v, cvz = c.loose ? num(c.vz, 0) : fz * v, away = ((cvx - mvx) * dx + (cvz - mvz) * dz) / far, shift = 343 / clamp(343 + away, 200, 500), side = ((dx * rx + dz * rz) / far) * 0.85;
-      const edge = clamp((FAR - d) / 25, 0, 1), loud = (5 / (4 + far)) * edge * (Math.abs(dy) > 5 ? 0.4 : 1) * (c.loose ? 0.4 : 1), angle = (side + 1) * Math.PI / 4;
+      const edge = clamp((FAR - d) / 25, 0, 1), loud = (1.9 / (4 + far)) * edge * (Math.abs(dy) > 5 ? 0.4 : 1) * (c.loose ? 0.4 : 1), angle = (side + 1) * Math.PI / 4;
       to[0](q.kind); to[1](q.rpm * shift); to[2](q.load); to[3](Math.min(1.2, v / 25) * 0.35 * (1 + (shift - 1) * 2)); to[4](loud * Math.cos(angle)); to[5](loud * Math.sin(angle)); to[6](clamp(1.15 - d / 70, 0.2, 1));
       // Horns: the player stands in the way, or shaves past
       q.told -= dt; if (c.loose || Math.abs(dy) > 3) { q.gap = 1e9; continue; }
       const ahead = -(dx * fx + dz * fz), wide = Math.abs(dx * fz - dz * fx), half = num(c.l, 4.5) / 2 + 2.3, mine = Math.abs(mvx * fx + mvz * fz), rel = Math.hypot(cvx - mvx, cvz - mvz);
       q.was = ahead > 0 && ahead < half + 7 && wide < 1.7 && v < 2.5 && mine < 2.5 ? q.was + dt : 0; // waited behind the player
       const blocked = q.was > 1.6, shaved = q.gap < 1e9 && Math.abs(ahead) < half + 1 && wide < 2.6 && rel > 11; q.gap = d;
-      if ((blocked || shaved) && q.told <= 0 && hornRest <= 0) { q.told = 5 + 3 * Math.random(); hornRest = 0.7; q.was = 0; play(kind === 'scooter' ? 'hornSmall' : heavy < 1 ? 'hornBig' : 'horn', Math.min(0.34, 0.34 * loud + 0.05), { to: street, rate: shift * (0.92 + (q.kind * 0.37 % 1) * 0.16), pan: side, rest: 0 }); }
+      if ((blocked || shaved) && q.told <= 0 && hornRest <= 0) { q.told = 5 + 3 * Math.random(); hornRest = 0.7; q.was = 0; play(kind === 'scooter' ? 'hornSmall' : heavy < 1 ? 'hornBig' : 'horn', Math.min(0.34, 0.9 * loud + 0.04), { to: street, rate: shift * (0.92 + (q.kind * 0.37 % 1) * 0.16), pan: side, rest: 0 }); }
     }
   }
 
@@ -336,7 +336,7 @@ export function createSound(ctx, destination = ctx.destination) {
     frame, traffic, ready, car: setId, master: setMaster,
     quiet() { setLoops(0); setShots(0); dials?.on(0); },
     // Filling up. full: the tank is full, so the handle clicks.
-    pump(on, full = false) { if (!!on !== pumping) { pumping = !!on; set.pump(on ? 0.16 : 0); if (on) play('full', 0.1, { rate: 0.8 }); } if (full) play('full', 0.3, { rest: 0.3 }); },
+    pump(on, full = false) { if (!!on !== pumping) { pumping = !!on; set.pump(on ? 0.09 : 0); if (on) play('full', 0.1, { rate: 0.8 }); } if (full) play('full', 0.3, { rest: 0.3 }); },
     tick: () => play('tick', 0.09, { to: bells, rest: 0.03 }),
     choose: () => play('choose', 0.12, { to: bells }),
     ring(on) { setBells(on ? 1 : 0); },
