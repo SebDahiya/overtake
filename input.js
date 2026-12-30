@@ -199,8 +199,8 @@ export function createInput({ canvas, pedals = {}, coarse = false, settings = {}
     return 0;
   }
   function read(sim) {
+    running = !sim || sim.phase === 'playing'; // first, because poll may pause the game and release() ends the run of the keys
     poll();
-    running = !sim || sim.phase === 'playing';
     if (sim && settings.sensitivity) sim.sensitivity = clamp(settings.sensitivity, 0.5, 1.5);
     if (tilt === 'on' && !settings.tilt) stopTilt('off');
     const key = keySteer(keys), finger = touchSteer(), both = foot.gas && foot.brake;

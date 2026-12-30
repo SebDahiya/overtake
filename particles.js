@@ -10,7 +10,7 @@ const WORDS = 12; // numbers for each particle: place and birth, speed and life,
 // drag: how quickly the air stops it. pull: metres a second per second upwards. grow: how many sizes it gains.
 // loose: random speed sideways and up. life and size: least and most.
 const CLOUDS = {
-  smoke: { id: 0, tone: [0.9, 0.89, 0.88], thick: 0.44, drag: 1.5, pull: 0.75, grow: 3.6, loose: [1.3, 0.5], life: [1.5, 2.7], size: [0.38, 0.6] },
+  smoke: { id: 0, tone: [0.9, 0.89, 0.88], thick: 0.27, drag: 1.5, pull: 0.75, grow: 3.4, loose: [1.3, 0.5], life: [1.5, 2.7], size: [0.38, 0.6] },
   dust: { id: 1, tone: [0.6, 0.47, 0.31], thick: 0.46, drag: 1.7, pull: -0.25, grow: 3.2, loose: [1.5, 0.7], life: [0.9, 1.9], size: [0.35, 0.6] },
   spray: { id: 2, tone: [0.85, 0.92, 1], thick: 0.3, drag: 1.9, pull: -5, grow: 2.6, loose: [0.9, 0.8], life: [0.45, 0.85], size: [0.28, 0.5] },
   exhaust: { id: 3, tone: [0.5, 0.5, 0.53], thick: 0.26, drag: 2.4, pull: 0.5, grow: 3, loose: [0.4, 0.2], life: [0.35, 0.7], size: [0.1, 0.16] },

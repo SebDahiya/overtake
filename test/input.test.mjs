@@ -95,6 +95,14 @@ test('gamepad: A confirms in a menu, also with no frames read, and does not star
   p.input.release(); press(pad, 0); p.frames.shift()(); assert.deepEqual(p.seen, ['confirm']);
   assert.equal(p.read().hand, false); press(pad, 0, 0); p.read(); press(pad, 0); assert.equal(p.read().hand, true); assert.deepEqual(p.seen, ['confirm']);
 });
+test('gamepad: Start pauses, and the pause menu then listens to the same gamepad', () => {
+  const p = page(), pad = makePad(); p.pads[0] = pad; p.win.fire('gamepadconnected', { gamepad: pad });
+  p.input.onAction((a) => { if (a === 'pause') p.input.release(); });
+  press(pad, 9); p.read(); assert.ok(p.seen.includes('pause')); press(pad, 9, 0); // as in main.js: the phase stays 'playing', the frames of the game stop
+  const from = p.seen.length, frame = () => p.frames.splice(0).forEach((f) => f());
+  frame(); press(pad, 13); frame(); press(pad, 13, 0); frame(); press(pad, 0); frame(); press(pad, 0, 0); frame(); press(pad, 1); frame();
+  assert.deepEqual(p.seen.slice(from), ['down', 'confirm', 'back']);
+});
 test('touch: drag is analog, sides are not, both pedals pull the handbrake, and phones cruise', () => {
   const p = page({ coarse: true, settings: { touch: 'drag' } });
   p.sim.speed = 10; assert.equal(p.read().gas, 1); p.sim.speed = 30; assert.equal(p.read().gas, 0);

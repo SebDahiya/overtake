@@ -48,7 +48,7 @@ h1 { grid-column: 1 / -1; font-size: 30px; font-weight: 900; }
 #panel footer { position: absolute; left: max(4vw, 24px); bottom: 24px; }
 .sheet { align-self: center; width: min(660px, 100%); max-height: calc(100% - 48px); display: flex; flex-direction: column; padding: 26px 28px 22px; background: rgb(16 26 43 / .93); }
 .sheet h2 { font-size: 44px; margin-bottom: 14px; }
-#rows { overflow: auto; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #5a6883 transparent; }
+#rows { padding-bottom: 28px; mask-image: linear-gradient(#000 calc(100% - 36px), transparent); overflow: auto; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #5a6883 transparent; }
 .row { display: grid; grid-template-columns: 1fr 250px; align-items: center; min-height: 46px; padding-left: 14px; border-left: 5px solid transparent; font-size: 18px; }
 .row.on { background: rgb(255 255 255 / .1); border-color: var(--orange); outline: none; }
 .row > div { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; font-weight: 700; }
@@ -74,7 +74,7 @@ body:not([data-screen=drive]) #hud, body.bare #hud, body.bare #pops { opacity: 0
 #station svg { width: 40px; height: 40px; } #station p { display: grid; font-size: 15px; } #station output { font-stretch: 110%; font-weight: 700; font-size: 24px; line-height: 1.15; }
 #station.low { background: var(--orange); color: var(--ink); }
 #dash { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: flex-end; gap: 18px; }
-#cluster { width: 420px; } #revs { display: block; width: 100%; height: 46px; overflow: visible; }
+body.seat #cluster { scale: .62; transform-origin: bottom center; } #cluster { width: 420px; } #revs { display: block; width: 100%; height: 46px; overflow: visible; }
 #revs path { fill: none; stroke-width: 11; } #revs .back { stroke: rgb(16 26 43 / .7); } #revs .red { stroke: #e2331f; stroke-dasharray: 0 88 12 100; } #rev { stroke: #fff; stroke-dasharray: 0 100; } #revs .ticks { stroke: rgb(16 26 43 / .75); stroke-dasharray: .35 1.65; }
 .read { display: flex; align-items: baseline; justify-content: center; margin: -6px 18px 0; padding: 4px 0 6px; background: linear-gradient(90deg, transparent, rgb(16 26 43 / .72) 22% 78%, transparent); text-shadow: 0 1px 4px rgb(0 0 0 / .5); }
 #speed { min-width: 158px; text-align: right; font-stretch: 125%; font-weight: 600; font-size: 60px; line-height: 1; } .read small { margin-left: 8px; font-size: 17px; font-weight: 600; }
@@ -94,9 +94,9 @@ body:not([data-screen=drive]) #hud, body.bare #hud, body.bare #pops { opacity: 0
 #partTiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; } #partTiles button { --tile: #fff; aspect-ratio: 1.12; display: grid; place-content: center; justify-items: center; gap: 4px; background: #fff; border-radius: 12px; font-size: 15px; font-weight: 700; } #partTiles svg { width: 46px; height: 46px; }
 #partTiles button[aria-pressed=true] { --tile: var(--orange); background: var(--orange); }
 #about { margin-top: 10px; padding: 16px 20px 18px; background: rgb(16 26 43 / .92); color: #fff; border-radius: 12px; } #about h3 { font-size: 26px; } #about p { min-height: 66px; margin: 8px 0 12px; font-size: 16px; line-height: 1.4; }
-#select { width: 100%; padding: 9px; background: #fff; color: var(--ink); border-radius: 22px; font-weight: 700; font-size: 18px; } #select:disabled { background: rgb(255 255 255 / .2); color: #fff; cursor: default; } #select.on { background: var(--orange); outline: none; }
+#select { width: 100%; padding: 9px; background: #fff; color: var(--ink); border-radius: 22px; font-weight: 700; font-size: 18px; } #select:disabled, #select.on:disabled { background: rgb(255 255 255 / .2); color: #fff; cursor: default; } #select.on { background: var(--orange); outline: none; }
 #chart { grid-column: 3; grid-row: 1; align-self: start; } #chart svg { width: 100%; overflow: visible; } #chart text { font-size: 14px; font-weight: 700; fill: var(--ink); } #chart .net { fill: rgb(16 26 43 / .07); stroke: rgb(16 26 43 / .3); } #chart .now { fill: rgb(38 92 190 / .22); stroke: #265cbe; stroke-width: 2.5; } #chart .then { fill: rgb(255 122 31 / .25); stroke: #e8610a; stroke-width: 2.5; }
-#chart p { text-align: center; font-size: 15px; font-weight: 600; } #chart i { display: inline-block; width: 13px; height: 13px; margin: 0 6px -1px 0; border-radius: 50%; background: #265cbe; } #chart i.new { margin-left: 16px; background: #e8610a; }
+#chart p { text-align: center; font-size: 15px; font-weight: 600; } #chart i { display: inline-block; width: 13px; height: 13px; margin: 0 6px -1px 0; border-radius: 50%; background: #265cbe; } #chart i.new { margin-left: 16px; background: #e8610a; } #chart.same .then, #chart.same p span { display: none; }
 #strip { grid-column: 1 / -1; justify-self: center; display: flex; gap: 8px; max-width: 100%; pointer-events: auto; } .end { flex: none; width: 34px; background: #fff; border-radius: 8px; } .end svg { width: 16px; }
 #options { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; } #options button { flex: none; width: 148px; height: 96px; position: relative; overflow: hidden; background: linear-gradient(#33415c, #1c2940); color: #fff; border: 3px solid transparent; border-radius: 8px; font-stretch: 80%; font-weight: 700; font-size: 15px; } #options button[aria-pressed=true] { border-color: var(--orange); }
 #options img { position: absolute; inset: 0 0 18px; width: 100%; height: calc(100% - 18px); object-fit: contain; } #options span { position: absolute; inset: auto 4px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #options u { position: absolute; inset: 14px 44px 28px; border-radius: 8px; border: 1px solid rgb(255 255 255 / .5); }

@@ -183,6 +183,10 @@ test('a petrol station: the way there, 3 seconds for a full tank, one event each
   assert.ok(t > 2.8 && t < 3.3 && s.fuel === 100 && most > 0.9 && s.filling === 0); assert.deepEqual(seen, ['pump', 'filled']); assert.deepEqual(drive(s, 5), []); assert.equal(s.fuel, 100);
   s.fuel = 40; s.place(-60, -140, 0); drive(s, 1); assert.ok(s.filling === 0 && s.fuel < 40, 'fills from far away'); assert.equal(s.surface, 'road');
 });
+test('an empty car that rolls to a pump is filled and the run goes on', () => {
+  const s = sim(); s.place(-60, -150, 0); s.fuel = 0; s.vz = -1.1; s.speed = 1.1; const seen = drive(s, 5);
+  assert.ok(!seen.includes('over') && seen.includes('pump') && s.phase === 'playing' && s.fuel > 50);
+});
 test('the garage opens once for each visit, and place keeps score, fuel and phase', () => {
   const s = sim(); assert.equal(s.garage, false); s.score = 70; s.fuel = 55;
   s.x = 40; s.z = -40; s.vx = 5; s.speed = 5; s.step(1 / 60, {}); assert.equal(s.garage, false); s.x = 40; s.vx = 0;

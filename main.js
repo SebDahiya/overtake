@@ -24,7 +24,7 @@ const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), weak = matchMedia('(pointer: coarse)').matches;
 const manual = new URLSearchParams(location.search).has('manual');
 const store = {
-  get(k, or) { try { return JSON.parse(localStorage['overtake.' + k]) ?? or; } catch { return or; } },
+  get(k, or) { try { const v = JSON.parse(localStorage['overtake.' + k]) ?? or; return typeof v === typeof or && Array.isArray(v) === Array.isArray(or) ? v : or; } catch { return or; } }, // a broken value counts as none
   set(k, v) { try { localStorage['overtake.' + k] = JSON.stringify(v); } catch {} },
 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (k, dt) => 1 - Math.exp(-k * dt), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -113,7 +113,7 @@ async function pick(id) {
     if (!shell.children.length) { shell.add(mesh(geo.player, paint)); cockpit.fit(sim.car); }
     look.want = look.car ?? 'porsche'; look.failed = spec.name;
   }
-  if (ui.screen === 'garage') hallCar(); tiles();
+  if (ui.screen === 'garage') hallCar(); else snapshot(); tiles();
 }
 // The saved parts of the chosen car, on the car and in its numbers
 function dress() {
@@ -139,7 +139,7 @@ const traffic = createTraffic(scene, { envMap: sky.env }), dummy = new THREE.Obj
 function drawSmall() {
   let n = 0;
   const patch = (x, y, z, h, p, r, l, lift) => { dummy.position.set(x, y + 0.02, z); dummy.rotation.set(p, h, r, 'YXZ'); dummy.scale.set(1 + lift * 0.4, 1, (l / 4.6) * (1 + lift * 0.3)); dummy.updateMatrix(); under.setMatrixAt(n++, dummy.matrix); };
-  if (sim.air < 0.5) patch(sim.x, world.ground(sim.x, sim.z), sim.z, sim.h, sim.pitch, sim.roll, sim.car.length, sim.air * 2);
+  if (sim.air < 0.5) patch(sim.x, world.ground(sim.x, sim.z, sim.y), sim.z, sim.h, sim.pitch, sim.roll, sim.car.length, sim.air * 2);
   for (const c of sim.cars) if (n < 64) patch(c.x, c.y, c.z, c.h, c.pitch, 0, c.l, 0);
   under.count = n; under.instanceMatrix.needsUpdate = true; dummy.rotation.order = 'XYZ';
 }
@@ -157,7 +157,7 @@ function tyreMarks(on) {
   const fx = -Math.sin(sim.h), fz = -Math.cos(sim.h), v = sim.speed || 1, wx = (-sim.vz / v) * 0.13, wz = (sim.vx / v) * 0.13;
   [-1, 1].forEach((side, i) => {
     if (!on) { markAt[i] = null; return; }
-    const x = sim.x - fx * 1.3 - fz * 0.8 * side, z = sim.z - fz * 1.3 + fx * 0.8 * side, y = world.ground(x, z) + 0.015, now = [x + wx, y, z + wz, x - wx, y, z - wz], was = markAt[i];
+    const x = sim.x - fx * 1.3 - fz * 0.8 * side, z = sim.z - fz * 1.3 + fx * 0.8 * side, y = world.ground(x, z, sim.y) + 0.015, now = [x + wx, y, z + wz, x - wx, y, z - wz], was = markAt[i];
     if (was && Math.hypot(was[0] - now[0], was[2] - now[2]) < 0.35) return;
     if (was) { markPos.set(was, markNext * 12); markPos.set(now, markNext * 12 + 6); markNext = (markNext + 1) % MARKS; markGeo.attributes.position.needsUpdate = true; }
     markAt[i] = now;
@@ -209,7 +209,7 @@ function finish() {
   release(); phase('over'); tiles(); ui.go('menu');
 }
 function setMode() {
-  keepBest(); sim.mode = sim.mode === 'fuel' ? 'infinite' : 'fuel'; store.set('mode', sim.mode); results = null;
+  keepBest(); sim.score = 0; sim.mode = sim.mode === 'fuel' ? 'infinite' : 'fuel'; store.set('mode', sim.mode); results = null;
   if (paused || sim.phase === 'over') { paused = false; sim.phase = 'ready'; phase('ready'); } // another mode is a new run
   tiles();
 }
@@ -222,13 +222,13 @@ function hallCar() { if (!current) return; looking = { ...tunes[look.car] }; wea
 function rack() {
   const spec = CARS[look.car], can = ['car', ...partsOf(spec, has(current))]; if (!can.includes(part)) part = 'car';
   const now = chart(tuned(spec, tunes[look.car])), then = chart(tuned(spec, looking)), saved = part === 'car' || choiceOf(looking, part) === choiceOf(tunes[look.car], part);
-  const cars = part === 'car', options = cars ? ids.map((id) => ({ id, name: CARS[id].name.replace(/^(Ferrari|Porsche|Toyota|Mahindra) /, ''), picture: thumb(id) })) : PARTS[part].options;
+  const cars = part === 'car', options = cars ? ids.map((id) => ({ id, name: CARS[id].name.replace(/^(Ferrari|Porsche|Toyota|Mahindra) /, ''), picture: thumb(id) })) : PARTS[part].options.map((o) => (o.id === 'own' && !o.colour ? { ...o, picture: thumb(look.car) } : o));
   const option = cars ? look.want : choiceOf(looking, part), chosen = options.find((o) => o.id === option);
   ui.garage({ parts: can.map((id) => ({ id, name: id === 'car' ? 'Car' : PARTS[id].name })), part, options, option, now, then,
     name: cars ? spec.name : chosen.name, text: cars ? `Top speed ${Math.round(spec.top * 3.6)} km/h. Model by ${spec.by}, ${spec.license[0]}.` : chosen.text,
     button: cars ? 'Drive this car' : saved ? 'On the car' : 'Select', ready: cars || !saved });
 }
-function openGarage(from) { came = from; if (from === 'drive') { paused = true; keepBest(); release(); audio.quiet(); phase('paused'); } part = 'car'; ui.go('garage'); hallCar(); }
+function openGarage(from) { came = from; if (from === 'drive') { paused = true; keepBest(); release(); audio.quiet(); phase('paused'); } part = 'car'; hallCar(); ui.go('garage'); }
 function closeGarage() {
   dress(); hall.leave(); shell.add(current.model); snapshot();
   if (came === 'drive') { const s = world.home?.start ?? world.start; sim.place?.(s.x, s.z, s.h); begin(); } else { tiles(); ui.go('menu'); }
@@ -242,6 +242,7 @@ for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { drag
 
 /* ---------- Input ---------- */
 const controls = { sensitivity: 1, touch: 'drag', tilt: false, vibration: true, distance: 1, blur: 0.6, ...store.get('controls', {}) };
+for (const k of ['sensitivity', 'distance', 'blur']) if (!Number.isFinite(controls[k])) controls[k] = k === 'blur' ? 0.6 : 1;
 Object.assign(sim.assists, store.get('assists', {}));
 const input = createInput({ canvas, pedals: { gas: $('gas'), brake: $('brake') }, coarse: weak, settings: controls }), { keys, release } = input;
 function act(a) {
@@ -338,7 +339,7 @@ function advance(dt) {
     else if (e.type === 'splash') { audio.splash(); for (let i = 0; i < 44; i++) particles.emit('spray', e.x + spread(2.5), 0.1, e.z + spread(2.5), sim.vx * 0.3 + spread(5), 3 + Math.random() * 6, sim.vz * 0.3 + spread(5), 1, 1.8); }
     else if (e.type === 'back') look.snap = true;
     else if (e.type === 'over') { audio.over(); finish(); }
-    else if (e.type === 'garage') openGarage('drive');
+    else if (e.type === 'garage') { if (current) openGarage('drive'); }
     else if (e.type === 'pump') audio.pump(true);
     else if (e.type === 'filled') { audio.pump(false, true); pop('The tank is full.', sim.x, sim.y, sim.z); }
   }
@@ -349,7 +350,7 @@ function draw(dt) {
   sky.uniforms.clock.value = time;
   player.position.set(sim.x, sim.y, sim.z); player.rotation.set(sim.pitch, sim.h, sim.roll);
   body.rotation.set(sim.leanPitch, 0, sim.leanRoll); body.position.y = 0.012 + sim.heave + raise;
-  const seat = driving() && look.view === 3;
+  const seat = driving() && look.view === 3; document.body.classList.toggle('seat', seat);
   player.visible = !driving() || look.view !== 2; shell.visible = !seat; cockpit.group.visible = seat; sky.roof(seat && !sim.car.open);
   if (seat) cockpit.update(sim);
   // The two rear wheels are one part of the model, the front ones are cut apart

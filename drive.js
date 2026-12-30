@@ -122,7 +122,7 @@ export function createDrive(world, rand = Math.random) {
     }
     s.filling = 0;
     if (!full) s.fuel = Math.max(0, s.fuel - (0.12 + 0.18 * s.gas) * dt); // about 8 minutes of normal driving
-    if (s.fuel <= 0 && s.speed < 1.2) { s.phase = 'over'; say('over'); }
+    if (s.fuel <= 0 && s.speed < 1.2 && !pump) { s.phase = 'over'; say('over'); }
   }
 
   /* ---------- Bumping into things ---------- */

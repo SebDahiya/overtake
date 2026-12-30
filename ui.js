@@ -151,7 +151,7 @@ export function createUI({ on, lists, device = () => 'keyboard', sound = null })
       $('options').innerHTML = options.map((o) => `<button data-key="option-${o.id}" data-option="${o.id}" aria-pressed="${o.id === option}">${o.picture ? `<img src="${o.picture}" alt="">` : ''}${o.colour ? `<u style="background:${o.colour}"></u>` : ''}<span>${o.name}</span></button>`).join('');
       for (const b of all('[data-part]')) b.addEventListener('click', () => on.part(b.dataset.part));
       for (const b of all('[data-option]')) b.addEventListener('click', () => on.option(b.dataset.option));
-      $('aboutName').textContent = name; $('aboutText').textContent = text; $('select').textContent = button; $('select').disabled = !ready;
+      $('aboutName').textContent = name; $('aboutText').textContent = text; $('select').textContent = button; $('select').disabled = !ready; $('chart').classList.toggle('same', now.every((v, i) => Math.abs(v - then[i]) < 0.005));
       const names = ['Speed', 'Acceleration', 'Grip', 'Braking', 'Off road'], ring = [1, 0.66, 0.33].map((k) => `<polygon class="net" points="${star([k, k, k, k, k], 130, 124, 78)}"/>`).join('');
       const words = names.map((n, i) => { const [x, y] = star(names.map(() => 1.2), 130, 124, 78).split(' ')[i].split(','); return `<text x="${x}" y="${+y + 5}" text-anchor="${i === 0 ? 'middle' : i < 3 ? (i === 1 ? 'middle' : 'start') : i === 3 ? 'end' : 'middle'}">${n}</text>`; }).join('');
       $('chart').querySelector('svg').innerHTML = `${ring}<polygon class="now" points="${star(now, 130, 124, 78)}"/><polygon class="then" points="${star(then, 130, 124, 78)}"/>${words}`;
