@@ -114,7 +114,7 @@ export function createSky(renderer, scene) {
     vertexShader: `attribute vec3 look; varying vec3 vStar; uniform float starry, size; ${SKY}
       void main() { gl_Position = ( projectionMatrix * mat4( mat3( viewMatrix ) ) * vec4( position, 1.0 ) ).xyww;
         float shine = ( 0.16 + 1.5 * look.x ) * ( 0.85 + 0.15 * sin( clock * ( 1.5 + 3.0 * look.y ) + look.z * 40.0 ) ) * smoothstep( 0.03, 0.3, position.y );
-        shine *= starry * ( 1.0 - skyRain ) * ( 1.0 - 0.95 * smoothstep( 0.0, 0.5, skyClouds( position ).y ) );
+        shine *= starry * ( 1.0 - smoothstep( 0.1, 0.6, skyRain ) ) * ( 1.0 - 0.95 * smoothstep( 0.0, 0.5, skyClouds( position ).y ) );
         vStar = mix( vec3( 1.0, 0.82, 0.66 ), vec3( 0.7, 0.84, 1.0 ), look.y ) * shine; gl_PointSize = size * ( 1.7 + 1.6 * look.x ); }`,
     fragmentShader: 'varying vec3 vStar; void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; gl_FragColor = vec4( vStar * smoothstep( 1.0, 0.2, dot( p, p ) ), 1.0 ); }',
   }));
