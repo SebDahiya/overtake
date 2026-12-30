@@ -8,7 +8,8 @@ export const KINDS = {
   fortuner: { l: 4.8, v: 1 }, scorpio: { l: 4.7, v: 1.03 }, xuv700: { l: 4.7, v: 1.06 }, purosangue: { l: 5, v: 1.15 }, '812comp': { l: 4.7, v: 1.22 }, '599xx': { l: 4.7, v: 1.25 },
   sedan: { l: 4.8, v: 1 }, coupe: { l: 4.4, v: 1.12 }, muscle: { l: 4.6, v: 1.2 }, truck: { l: 7.4, v: 0.85 },
 };
-const PICK = ['fortuner', 'scorpio', 'xuv700', 'fortuner', 'scorpio', 'xuv700', 'purosangue', '812comp', 'truck', 'sedan', 'coupe', 'sedan', 'coupe', 'truck', '599xx'];
+// The light model of the xuv700 has no side windows, so it stays out of traffic until it is made again.
+const PICK = ['fortuner', 'scorpio', 'sedan', 'fortuner', 'scorpio', 'sedan', 'purosangue', '812comp', 'truck', 'sedan', 'coupe', 'sedan', 'coupe', 'truck', '599xx'];
 const toward = (v, t, d) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
 const TRIM = 11; // traffic leaves its lane this far from a crossing and turns
 

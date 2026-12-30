@@ -128,13 +128,15 @@ under.frustumCulled = false; under.renderOrder = 6; scene.add(under);
 /* ---------- Traffic and fuel cans ---------- */
 const traffic = createTraffic(scene, { envMap: sky.env });
 // Cars with a loaded model: one mesh for each paint, drawn many times. Those out of sight and far away are left out.
+// Some parts of these models face inwards, so both sides are drawn. Otherwise roofs and doors have holes.
+const bothSides = surfaceMaterial(maps.texture, { ...seen, envMap: sky.env, envMapIntensity: 0.6, side: THREE.DoubleSide });
 const loaded = {}, sight = new THREE.Frustum(), lens = new THREE.Matrix4(), round = new THREE.Sphere(new THREE.Vector3(), 3.2), spot = new THREE.Object3D(); spot.rotation.order = 'YXZ';
 function drawLoaded() {
   for (const id in loaded) for (const o of loaded[id]) o.count = 0;
   sight.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const c of sim.cars) {
     if (!TRAFFIC[c.type] || !geo[c.type]) continue; // not one of these, or still loading
-    const list = loaded[c.type] ??= geo[c.type].map((g) => { const o = new THREE.InstancedMesh(g, paint, 48); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; scene.add(o); return o; });
+    const list = loaded[c.type] ??= geo[c.type].map((g) => { const o = new THREE.InstancedMesh(g, bothSides, 48); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; scene.add(o); return o; });
     round.center.set(c.x, c.y + 0.8, c.z);
     if (Math.hypot(c.x - camera.position.x, c.z - camera.position.z) > 45 && !sight.intersectsSphere(round)) continue; // near ones may still throw a shadow into the picture
     const o = list[c.id % list.length]; if (o.count >= 48) continue;
