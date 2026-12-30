@@ -18,8 +18,8 @@ const PULL = 10.5, POWER = 300, BRAKE = 14.5, BIAS = 0.62, DRAG = 0.00085;
 export const RADIUS = 0.346; // wheel
 const GROUND = { // grip, drag when rolling, drag that grows with speed, how rough it is
   road: { grip: 1.55, roll: 0.12, thick: 0, rough: 0.08 },
-  grass: { grip: 1.05, roll: 0.9, thick: 0.07, rough: 0.6 },
-  sand: { grip: 0.9, roll: 1.4, thick: 0.1, rough: 0.4 },
+  grass: { grip: 1.05, roll: 0.9, thick: 0.12, rough: 0.6 },
+  sand: { grip: 0.9, roll: 1.4, thick: 0.15, rough: 0.4 },
 };
 const FALL = 14, SPRING = 125, DAMP = 9, DROOP = 0.12; // the car falls a little faster than in life, so jumps do not float
 const TOPS = [17, 29, 41, 53, 64, 78]; // speed at the red line in each gear
@@ -40,7 +40,7 @@ export function createDrive(world, rand = Math.random) {
 
   const rest = { // everything the car carries from one moment to the next
     vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, ahead: 0, side: 0, speed: 0, air: 0, wet: 0, drift: 0, still: 0, slip: 0, gas: 0, brake: 0, hand: false,
-    gear: 0, rpm: IDLE, shift: 0, load: 0, ax: 0, ay: 0, beta: 0, heave: 0, leanPitch: 0, leanRoll: 0, wheelAngle: 0, slipF: 0, slipR: 0, abs: false, rough: 0, surface: 'road',
+    gear: 0, rpm: IDLE, shift: 0, load: 0, eager: 0, ax: 0, ay: 0, beta: 0, heave: 0, leanPitch: 0, leanRoll: 0, wheelAngle: 0, slipF: 0, slipR: 0, abs: false, rough: 0, surface: 'road',
     sliding: 0, slideWay: 0, press: 1, waited: 0, tipPitch: 0, tipRoll: 0, kerbWait: 0,
   };
   function put(x, z, h) {
@@ -230,10 +230,10 @@ export function createDrive(world, rand = Math.random) {
     const fx = -Math.sin(s.h), fz = -Math.cos(s.h), r = world.clear(s.x, s.z) < 8 ? world.road(s.x, s.z) : null;
     s.onRoad = !!r && r.d < 1.2;
     const moved = Math.hypot(s.x - wasX, s.z - wasZ); wasX = s.x; wasZ = s.z;
-    let kerb = 0;
+    let kerb = false;
     for (let i = 0; i < 4; i++) {
       const a = i < 2 ? FRONT : -REAR, b = i % 2 ? TRACK : -TRACK, x = s.x + fx * a - fz * b, z = s.z + fz * a + fx * b, g = world.ground(x, z);
-      if (moved > 0.02 && moved < 1.5) kerb = Math.max(kerb, (Math.abs(g - was[i]) - 0.02) / moved);
+      if (moved < 1.5 && Math.abs(g - was[i]) > 0.008 + 0.2 * moved) kerb = true;
       under[i] = was[i] = g;
       const d = !r ? 9 : Math.abs(r.d) < 2.2 ? world.road(x, z)?.d ?? 9 : r.d; // looks again only when an edge is near
       s.wheels[i].surface = d < 1.2 || (d < 2.6 && r.edge.kind === 'street') ? 'road' : g < 3.3 ? 'sand' : 'grass';
@@ -244,19 +244,20 @@ export function createDrive(world, rand = Math.random) {
     plane.roll = Math.atan2((under[1] + under[3] - under[0] - under[2]) / 2, TRACK * 2);
     s.surface = s.onRoad ? 'road' : s.wheels[2].surface === 'road' ? s.wheels[1].surface : s.wheels[2].surface;
     // The edge of the pavement is far steeper than any street
-    if (kerb > 0.22 && r && r.edge.kind === 'street' && s.kerbWait <= 0 && !s.air) { s.kerbWait = 0.16; say('kerb', { x: s.x, y: s.y, z: s.z, force: clamp(s.speed / 22, 0.1, 1) }); }
+    if (kerb && r && r.edge.kind === 'street' && s.kerbWait <= 0 && !s.air) { s.kerbWait = 0.16; say('kerb', { x: s.x, y: s.y, z: s.z, force: clamp(s.speed / 22, 0.1, 1) }); }
   }
 
   /* ---------- Engine and gears: they shape the sound and leave a short gap in the pull ---------- */
-  function engine(dt, gas, u, spinning) {
+  function engine(dt, gas, brake, u, spinning) {
     s.shift = Math.max(0, s.shift - dt);
     if (u < -0.6) s.gear = -1;
     else if (s.speed < 0.6) { s.gear = s.waited > 0.25 ? -1 : gas ? 1 : 0; s.shift = 0; }
     else if (s.gear < 1) s.gear = 1;
+    s.eager += (gas - s.eager) * (1 - Math.exp(-1.2 * dt)); // the last seconds of gas decide when to change up, so tapping it does not hunt
     if (s.gear > 0 && !s.shift && !s.air && s.sliding < 0.3 && !s.hand) {
-      const at = u / TOPS[s.gear - 1], up = gas > 0.1 ? 0.8 + 0.16 * gas : 0.6, down = s.gear > 1 ? u / TOPS[s.gear - 2] : 9;
-      if (at > up && s.gear < 6) { s.gear++; s.shift = SHIFT; }
-      else if (down < up - 0.2) { s.gear--; s.shift = SHIFT; }
+      const at = u / TOPS[s.gear - 1], up = 0.62 + 0.36 * Math.max(s.eager, s.speed < 12 ? gas : 0), down = s.gear > 1 ? u / TOPS[s.gear - 2] : 9;
+      if (at > up && s.gear < 6 && !brake) { s.gear++; s.shift = SHIFT; }
+      else if (down < (brake ? 0.6 : up - 0.2)) { s.gear--; s.shift = SHIFT; }
     }
     const turns = s.gear === 0 ? 0 : Math.abs(u) / (s.gear < 0 ? 14 : TOPS[s.gear - 1]), free = s.air > 0.06 || spinning;
     const want = clamp(Math.max(IDLE + (s.gear === 1 || s.gear < 0 ? 2300 * Math.max(gas, s.gear < 0 ? s.brake : 0) * Math.max(0, 1 - turns * 2.2) : 0), turns * REDLINE + (free ? 1800 * gas : 0)), IDLE, REDLINE + 150);
@@ -339,7 +340,7 @@ export function createDrive(world, rand = Math.random) {
     if (help.stability && u < 0 && speed > 9 && !hand) turn += touch * w * 5 * (Math.sign(v || 1) * 1.6 - R); // helps the nose round after a spin
     if (dr > 0) { // holds the angle of the slide
       const goal = -s.slideWay * (0.4 + 0.17 * st * s.slideWay), bend = (ay * Math.cos(beta) - ax * Math.sin(beta)) / Math.max(speed, 5);
-      turn += dr * touch * clamp(9 * (beta - goal) + 5 * (bend - R), -14, 14);
+      turn += dr * touch * clamp(13 * (beta - goal) + 7 * (bend - R), -14, 14);
     }
     R += turn * dt;
     if (s.press > 0) { const k = 1 - (1 - w) * touch; R = R * k + (1 - k) * ((u * Math.tan(d)) / BASE); v *= k + (1 - k) * Math.exp(-12 * dt); }
@@ -355,7 +356,7 @@ export function createDrive(world, rand = Math.random) {
     s.ahead = s.vx * fx + s.vz * fz; s.side = s.vx * -fz + s.vz * fx; s.speed = Math.hypot(s.vx, s.vz);
     s.beta = s.speed < 1 ? 0 : Math.atan2(s.side, s.ahead);
     ride(dt, rough);
-    engine(dt, gas, s.ahead, spinning);
+    engine(dt, gas, brake, s.ahead, spinning);
 
     const grab = (a) => clamp((Math.abs(a) / PEAK - 0.75) / 1.6, 0, 1) * w * touch, launch = gas > 0.6 && u > 0.2 && u < 8 ? 0.35 * (1 - u / 8) : 0;
     s.slipF = s.air ? 0 : Math.max(grab(af), lockF, s.abs ? 0.25 : 0);
@@ -395,16 +396,14 @@ export function createDrive(world, rand = Math.random) {
     s.vy += (push - FALL) * dt; body += s.vy * dt;
     const low = plane.y - DROOP - body;
     if (low > 0) { // on the bump stops
-      const hit = rise - s.vy;
-      if (hit > 0) s.vy = rise;
+      s.vy = Math.max(s.vy, rise);
       body += low > 0.6 ? low : Math.min(low, 5 * dt);
-      s.hit = Math.max(s.hit || 0, hit);
     }
     const y = Math.max(plane.y, body - DROOP, Math.min(body, s.y + (s.vy - 3) * dt));
     if (!push && y - plane.y > 0.01) { if (!s.air) s.vy = Math.min(s.vy, 11); s.air += dt; } // nothing presses the wheels down any more
     else if (s.air) {
-      if (s.air > 0.55) { const p = Math.round(s.air * 10 - 3) * 10; if (s.phase === 'playing') { s.score += p; say('jump', { x: s.x, y: s.y, z: s.z, points: p }); } }
-      if (s.air > 0.25) say('land', { x: s.x, y: plane.y, z: s.z, force: clamp((rise - s.vy) / 7, 0.15, 1) });
+      if (s.air > 0.55) { const p = Math.round(s.air * 10) * 10; if (s.phase === 'playing') { s.score += p; say('jump', { x: s.x, y: s.y, z: s.z, points: p }); } }
+      if (s.air > 0.25) say('land', { x: s.x, y: plane.y, z: s.z, force: clamp((rise - s.vy) / 14, 0.15, 1) });
       s.air = 0;
     }
     s.y = y; s.heave = body - y;

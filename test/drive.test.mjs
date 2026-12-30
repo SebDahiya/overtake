@@ -103,3 +103,107 @@ for (const seed of [11, 12, 13, 14]) test(`reckless random driving never breaks 
   console.log(JSON.stringify({ seed, ...seen, inside, lost }));
   assert.equal(inside, 0); assert.equal(lost, 0);
 });
+
+/* ---------- The car by itself, on a plain where the numbers can be compared ---------- */
+const far = { id: 0, a: 0, b: 0, n: 2, x: [1e5, 1e5], z: [1e5, 1e5 + 50], tx: [0, 0], tz: [1, 1], len: 50, step: 50, lanes: 1, half: 4, kind: 'street' };
+const plain = (over = {}) => ({ nodes: [], edges: [far], cans: [], buildings: [], start: { x: 0, z: 0, h: 0 }, clear: () => 0, road: () => ({ edge: far, i: 0, t: 0, d: -3, s: 0 }), along: (e, s) => ({ x: 1e5, z: 1e5 + s, tx: 0, tz: 1 }), land: () => 0, ground: () => 0, solids: () => [], ...over });
+const deg = (s) => (Math.atan2(s.side, Math.max(3, Math.abs(s.ahead))) * 180) / Math.PI;
+const rolling = (v, over) => { const s = createDrive(plain(over), () => 0.5); s.start(); s.vz = -v; s.speed = s.ahead = v; return s; };
+function run(s, seconds, input, each) {
+  for (let i = 0, n = Math.round(seconds / DT); i < n; i++) { s.fuel = 90; s.step(DT, typeof input === 'function' ? input(i * DT, s) : input); each?.(s, i * DT); if (Math.abs(s.x) + Math.abs(s.z) > 900) s.x = s.z = 0; }
+  return s;
+}
+const stopping = (s) => { let d = 0; while (s.speed > 0.3 && d < 300) { s.step(DT, { brake: 1 }); d += s.speed * DT; } return d; };
+
+test('100 to 0 takes 26 to 34 m, longer when wet, and 0 to 100 takes 2.5 to 4 s', () => {
+  const dry = stopping(rolling(27.78)), s = rolling(27.78); s.grip = 0.7; const wet = stopping(s);
+  let to100 = 0, top = 0; run(rolling(0), 40, { gas: 1 }, (q, t) => { if (!to100 && q.speed > 27.78) to100 = t; top = q.speed; });
+  console.log({ brakeDry: +dry.toFixed(1), brakeWet: +wet.toFixed(1), to100: +to100.toFixed(2), topKmh: Math.round(top * 3.6) });
+  assert.ok(dry > 26 && dry < 34 && wet > dry * 1.15 && wet < 50); assert.ok(to100 > 2.5 && to100 < 4 && top > 66 && top < TOP);
+});
+test('turning is quick at every speed, swings in at most 1.35 times too far, and stops without wobble', () => {
+  for (const kmh of [30, 50, 80, 120, 160, 220]) {
+    const v = kmh / 3.6, s = rolling(v), yaw = []; let most = 0; const keep = (q) => (q.speed < v ? 1 : 0);
+    run(s, 3, (t, q) => ({ steer: 1, gas: keep(q) }), (q) => { yaw.push(-q.yaw); most = Math.max(most, Math.abs(deg(q))); });
+    const end = yaw.at(-1), t90 = yaw.findIndex((y) => y > 0.9 * end) * DT, over = Math.max(...yaw) / end, pull = (end * s.speed) / 9.81;
+    let back = 0; run(s, 1.2, (t, q) => ({ gas: keep(q) }), (q, t) => { if (t > 0.35) back = Math.max(back, Math.abs(q.yaw)); });
+    const tap = rolling(v); run(tap, 1.5, (t, q) => ({ steer: t < 0.1 ? 1 : 0, gas: keep(q) })); const nudge = (-tap.h * 180) / Math.PI;
+    console.log(JSON.stringify({ kmh, radius: +(s.speed / end).toFixed(1), g: +pull.toFixed(2), t90: +t90.toFixed(2), overshoot: +over.toFixed(2), slide: +most.toFixed(1), tapDegrees: +nudge.toFixed(1) }));
+    assert.ok(over <= 1.35 && t90 < 0.3 && pull > 1.1 && pull < 1.7 && most < 12); assert.ok(back < 0.1 * end); assert.ok(nudge > 0.7 && nudge < 8);
+  }
+});
+test('a parked car never creeps or turns, and reversing steers the right way', () => {
+  const s = run(rolling(0), 3, { steer: 1 }); assert.ok(s.speed < 1e-6 && Math.abs(s.yaw) < 1e-6 && s.gear === 0);
+  const slope = rolling(0, { ground: (x, z) => -z * 0.15 }); run(slope, 4, {}); assert.ok(slope.speed < 0.01, 'rolls down a hill by itself');
+  run(s, 2.5, { brake: 1, steer: 1 }); assert.ok(s.ahead < -2 && s.gear === -1 && s.yaw > 0.1);
+});
+test('a handbrake slide holds 15 to 35 degrees for 5 s and is easy to leave', () => {
+  for (const v of [15, 25, 40]) for (const way of [1, -1]) {
+    const s = rolling(v), b = []; run(s, 0.6, { steer: way, hand: true, gas: 1 }); run(s, 5.5, { steer: way, gas: 1 }, (q, t) => { if (t > 0.5) b.push(-deg(q) * way); });
+    const end = s.speed; let out = 0, back = 0; run(s, 3, { gas: 1 }, (q, t) => { const d = -deg(q) * way; if (d > 4) out = t; back = Math.max(back, -d); });
+    if (way > 0) console.log(JSON.stringify({ v, least: +Math.min(...b).toFixed(1), most: +Math.max(...b).toFixed(1), speedAfter: +end.toFixed(1), leave: +out.toFixed(2), swingBack: +back.toFixed(1) }));
+    assert.ok(Math.min(...b) > 15 && Math.max(...b) < 35); assert.ok(out < 1.2 && back < 6 && end > v * 0.75);
+  }
+});
+test('changing sides, and braking in a bend, never spin the car', () => {
+  let most = 0; const see = (s) => { most = Math.max(most, Math.abs(deg(s))); };
+  run(rolling(40), 5, (t) => ({ gas: 1, steer: Math.floor(t / 0.5) % 2 ? 1 : -1 }), see); assert.ok(most < 10);
+  run(rolling(40), 2.4, { brake: 1, steer: 1 }, see); assert.ok(most < 20);
+});
+test('each help can be switched off alone, and does something', () => {
+  const swing = (name, plan, over) => { const s = rolling(30, over); if (name) s.assists[name] = false; let most = 0, slip = 0, abs = 0; run(s, 3, plan, (q) => { most = Math.max(most, Math.abs(deg(q))); slip = Math.max(slip, q.slipF, q.slipR); abs += q.abs ? 1 : 0; assert.ok(Number.isFinite(q.x + q.z + q.h + q.yaw)); }); return { s, most, slip, abs }; };
+  const lift = (t) => ({ steer: 1, brake: t > 0.6 ? 1 : 0 }), slide = (t) => ({ steer: 1, gas: 1, hand: t < 0.6 }), grass = { road: () => null, clear: () => 50, land: () => 10, ground: () => 10 };
+  assert.ok(swing('stability', lift).most > swing(null, lift).most * 1.5);
+  const on = swing(null, { brake: 1, steer: 0.5 }, grass), off = swing('abs', { brake: 1, steer: 0.5 }, grass); assert.ok(on.abs > 10 && off.abs === 0 && off.slip === 1);
+  assert.ok(Math.abs(off.s.h) < Math.abs(on.s.h) * 0.8, 'locked wheels should not steer');
+  assert.ok(swing('drift', slide).s.sliding > 0 && Math.abs(deg(swing('drift', slide).s) - deg(swing(null, slide).s)) > 5);
+  const go = (help) => { const s = rolling(0, grass); s.assists.traction = help; let slip = 0; run(s, 2, { gas: 1 }, (q) => { slip = Math.max(slip, q.slipR); }); return [slip, s.speed]; };
+  assert.ok(go(false)[0] > go(true)[0]);
+});
+test('30 to 240 pictures per second drive the same way', () => {
+  const ends = [30, 45, 60, 90, 120, 144, 240].map((hz) => { const s = rolling(30); for (let i = 0; i < 4 * hz; i++) { const t = i / hz; s.step(1 / hz, { gas: 1, steer: t < 1 ? 1 : t < 2 ? -1 : 0, hand: t >= 0.5 && t < 1 }); } return [s.x, s.z, s.h, s.speed]; });
+  const spreadOf = (k) => { const v = ends.map((e) => e[k]); return Math.max(...v) - Math.min(...v); };
+  console.log({ metres: +Math.hypot(spreadOf(0), spreadOf(1)).toFixed(2), of: 145, degrees: +((spreadOf(2) * 180) / Math.PI).toFixed(2), speed: +spreadOf(3).toFixed(2) });
+  assert.ok(Math.hypot(spreadOf(0), spreadOf(1)) < 3 && spreadOf(2) < 0.03 && spreadOf(3) < 0.6);
+});
+test('six gears go up and down in order, with a short gap in the pull', () => {
+  const s = rolling(0), up = []; run(s, 40, { gas: 1 }, (q) => { if (q.gear !== up.at(-1)) up.push(q.gear); assert.ok(q.rpm >= 880 && q.rpm <= 7700 && q.load >= 0 && q.load <= 1 && q.shift >= 0 && q.shift <= 0.15); });
+  assert.deepEqual(up, [1, 2, 3, 4, 5, 6]);
+  const down = []; run(s, 7, { brake: 1 }, (q) => { if (q.gear !== down.at(-1)) down.push(q.gear); }); assert.deepEqual(down, [6, 5, 4, 3, 2, 1, 0, -1]);
+  let changes = 0, last = 0; const c = rolling(28.5); run(c, 10, (t, q) => ({ gas: q.speed < 28.5 ? 1 : 0 }), (q, t) => { if (t > 0.5 && q.gear !== last) changes++; last = q.gear; }); assert.ok(changes <= 2, 'hunts between gears ' + changes);
+});
+test('a kerb is soft, a crest gives air, and the body leans', () => {
+  const step = (a) => Math.min(1, Math.max(0, a)), kerb = { ground: (x, z) => 0.13 * step((-20 - z) / 0.3) * step((z + 60) / 0.3) };
+  for (const v of [6, 14, 25]) {
+    const s = rolling(v, { ...kerb, road: () => ({ edge: far, i: 0, t: 0, d: -1, s: 0 }) }); let y = 0, vy = 0, jolt = 0, kerbs = 0, air = 0;
+    run(s, 90 / v, (t, q) => ({ gas: q.speed < v ? 1 : 0 }), (q) => { const now = q.y + q.heave, w1 = (now - y) / DT; jolt = Math.max(jolt, Math.abs(w1 - vy) / DT); y = now; vy = w1; kerbs += q.events.splice(0).filter((e) => e.type === 'kerb').length; air = Math.max(air, q.air); });
+    console.log(JSON.stringify({ kerbAt: v, jolt: +jolt.toFixed(0), kerbs })); assert.ok(jolt < 25 && kerbs >= 2 && kerbs <= 4 && air < 0.25);
+  }
+  const hill = { ground: (x, z) => (z < -100 && z > -160 ? 1 - Math.cos(((-100 - z) / 60) * 2 * Math.PI) : 0) };
+  const flight = (v) => { const s = rolling(v, hill); let air = 0, points = 0; run(s, 240 / v, (t, q) => ({ gas: q.speed < v ? 1 : 0 }), (q) => { air = Math.max(air, q.air); for (const e of q.events.splice(0)) if (e.type === 'jump') points += e.points; }); return [air, points]; };
+  console.log({ crestAir: [15, 45, 60].map((v) => +flight(v)[0].toFixed(2)) });
+  assert.ok(flight(15)[0] === 0 && flight(45)[0] > 0.4 && flight(45)[0] < 1.2 && flight(45)[1] > 0);
+  const s = run(rolling(25), 0.8, { brake: 1 }); assert.ok(s.leanPitch < -0.02 && s.ax < -10 && s.wheels[0].load > 1.2 && s.wheels[2].load < 0.8 && s.wheels[0].travel > s.wheels[2].travel);
+  const b = run(rolling(25), 1, { steer: 1, gas: 1 }); assert.ok(b.leanRoll > 0.03 && b.ay > 8 && b.wheels[0].load > b.wheels[1].load && b.wheelAngle > 0);
+});
+test('grass and sand grip less and slow the car', () => {
+  const on = (h) => { const s = rolling(0, { road: () => null, clear: () => 50, land: () => h, ground: () => h }); s.y = h; run(s, 25, { gas: 1 }); const top = s.speed * 3.6; return { surface: s.surface, top: Math.round(top), brake: (s.vz = -20, s.vx = 0, s.h = 0, +stopping(s).toFixed(1)) }; };
+  const grass = on(10), sand = on(2); console.log(grass, sand);
+  assert.ok(grass.surface === 'grass' && sand.surface === 'sand' && grass.top > 110 && grass.top < 160 && sand.top < grass.top);
+});
+test('analog steering skips the ramp for keys, and sensitivity changes the ramp', () => {
+  const after = (input, sensitivity = 1) => { const s = rolling(30); s.sensitivity = sensitivity; run(s, 0.1, input); return s.steer; };
+  assert.ok(after({ steer: 0.5, analog: true }) > 0.45 && after({ steer: 1 }) < 0.6); assert.ok(after({ steer: 1 }, 0.5) < after({ steer: 1 }) && after({ steer: 1 }) < after({ steer: 1 }, 1.5));
+});
+test('going back to a road clears everything the car was doing', () => {
+  const s = fresh(8), first = {}, keep = new Set(['cars', 'events', 'can', 'id', 'canFar', 'phase', 'fuel', 'score', 'distance', 'passed', 'hurt', 'assists']);
+  const copy = () => JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k, v]) => !keep.has(k) && typeof v !== 'function'))));
+  Object.assign(first, copy());
+  for (let t = 0; t < 3; t += DT) { s.cars = []; s.step(DT, { gas: 1, steer: t > 2 ? 1 : 0, hand: t > 2 }); }
+  assert.ok(s.sliding > 0 && s.rpm > 1000 && s.wheels[0].spin); s.start(); assert.deepEqual(copy(), first);
+});
+test('a long slide earns more than a short one, but not without end', () => {
+  const points = (hold) => { const s = rolling(25); let p = 0; run(s, hold + 3, (t) => ({ gas: 1, hand: t < 0.5, steer: t < hold ? 1 : 0 }), (q) => { for (const e of q.events.splice(0)) if (e.type === 'drift') p += e.points; }); return p; };
+  const got = [1, 2, 5, 15].map(points); console.log({ driftPoints: got });
+  assert.ok(got[2] >= 60 && got[2] <= 130 && got[1] < got[2] && got[3] > got[2] && got[3] < got[2] * 3);
+});
