@@ -9,8 +9,9 @@ import { Kit, PUT, lamp } from './scenery-models.js';
 import { FADE, fadeReach, cityMaterial, signMaterial, cityBuilding, buildingKey, joined, trafficLight, billboard, pole, poleTurn, wires, arch, Shape, fuelSign } from './city-models.js';
 import { station, stationPlan } from './stations.js';
 import { home, homePlan } from './home.js';
+import { skyline, solidHeight } from './hidden.js';
 
-const MEDIUM = 0.75, SMOOTH = 1 + FADE, STATES = { red: 1, yellow: 2, green: 3 }, HEAD = 6.56; // height of a street lamp
+const MEDIUM = 0.75, SMOOTH = 1 + FADE, STATES = { red: 1, yellow: 2, green: 3 }, HEAD = 6.56, INSET = 1.2; // height of a street lamp; how much smaller houses count when they hide things
 
 /* ---------- Joining many geometries into one buffer ---------- */
 const FIELDS = [['position', 3, Float32Array, 1], ['normal', 3, Int8Array, 127], ['color', 3, Uint16Array, 65535], ['surface', 1, Float32Array, 1], ['glow', 1, Float32Array, 1], ['grid', 4, Float32Array, 1], ['lamp', 1, Float32Array, 1], ['uv', 2, Float32Array, 1]];
@@ -50,13 +51,14 @@ export function createCity(world, { scene, material, sky, weak = false }) {
   /* ---------- Things that stand alone or a few times ---------- */
   const models = new Map(), objects = [], shine = []; // shine: lights that wet ground mirrors
   // cuts: up to which distance each level is used, in metres. make(level) gives { geometry, signs, neon }
-  function model(key, cuts, make) {
+  function model(key, cuts, make, plan = null) {
     let m = models.get(key); if (m) return m;
     m = { cuts: cuts.slice(), parts: [], signs: [], low: 0, high: 0, wide: 0, neon: [] }; models.set(key, m);
     cuts.forEach((_, l) => {
       const made = make(l), given = made.geometry ? made : { geometry: made, neon: [] }, geometry = given.neon.length ? joined(given) : given.geometry;
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       if (!l) { const b = geometry.boundingBox, x = Math.max(-b.min.x, b.max.x), z = Math.max(-b.min.z, b.max.z); m.wide = Math.hypot(x, z); m.low = b.min.y; m.high = b.max.y; m.neon = given.neon.map((n) => { n.geometry.computeBoundingBox(); return { colour: n.colour, at: n.geometry.boundingBox.getCenter(new THREE.Vector3()) }; }); }
+      if (plan && l === 1) { const w = plan.w / 2 - INSET, d = plan.d / 2 - INSET, top = w > 1 && d > 1 ? solidHeight(geometry, w, d) : 0; if (top > 3) m.solid = { w, d, top }; }
       m.parts.push({ geometry }); m.signs.push(given.signs ? { geometry: given.signs } : null);
     });
     // Large things keep their details for longer, and tall ones can be seen from further away
@@ -69,7 +71,7 @@ export function createCity(world, { scene, material, sky, weak = false }) {
     const c = Math.cos(turn), s = Math.sin(turn); for (const n of m.neon) shine.push({ x: o.x + n.at.x * c + n.at.z * s, y: o.y + n.at.y, z: o.z - n.at.x * s + n.at.z * c, ground: o.y, colour: new THREE.Color(n.colour), power: 0.7 });
   };
   const near = (m) => 50 + m.wide, middle = (m) => 170 + m.wide * 4, end = (m) => Math.min(2500, 260 + m.high * 130);
-  for (const b of world.buildings) add(model(buildingKey(b), [near, middle, end], (l) => cityBuilding(b, l)), b);
+  for (const b of world.buildings) add(model(buildingKey(b), [near, middle, end], (l) => cityBuilding(b, l), b), b);
   const rounded = (o) => JSON.stringify(o, (k, v) => (typeof v === 'number' ? Math.round(v * 20) / 20 : v));
   for (const s of world.stations) { const where = stationPlan(s); add(model('station' + s.layout + s.brand + rounded(where), [near, 260, 1100], (l) => station(s.layout, s.brand, l, where)), s); }
   { const where = homePlan(world.home); add(model('home', [near, 260, 1300], (l) => home(l, where)), world.home); }
@@ -114,13 +116,18 @@ export function createCity(world, { scene, material, sky, weak = false }) {
   }
   const [walls, wallList] = many(body, solid, total), [softWalls, softList] = many(body, soft, total * 2), [text, textList] = many(signs, letters, total * 2);
   walls.name = 'city'; softWalls.name = 'city, changing'; text.name = 'city letters'; walls.renderOrder = -1;
+  // The numbers of all objects side by side, which is much quicker to go through: middle and radius, and up to where it is drawn
+  const at = new Float32Array(total * 4), ends = new Float32Array(total), wide = Float32Array.from(objects, (o) => o.m.wide), tops = Float32Array.from(objects, (o) => o.y + o.m.high), simple = objects.map((o) => o.m.parts[Math.min(1, o.m.parts.length - 1)]);
+  objects.forEach((o, i) => { at.set([o.x, o.middle, o.z, o.r], i * 4); ends[i] = o.m.parts[o.m.parts.length - 1].to * SMOOTH; });
+  const planes = new Float64Array(24), sides = (f) => { for (let k = 0; k < 6; k++) { const { normal: n, constant } = f.planes[k]; planes[k * 4] = n.x; planes[k * 4 + 1] = n.y; planes[k * 4 + 2] = n.z; planes[k * 4 + 3] = constant; } };
+  const inside = (x, y, z, r) => { for (let k = 0; k < 24; k += 4) if (planes[k] * x + planes[k + 1] * y + planes[k + 2] * z + planes[k + 3] < -r) return false; return true; };
   // Shadows come from the simple level, and from everything the sun's picture covers, seen or not
   const shadeLists = [new List(total), new List(total)], box = new THREE.Frustum(), both = new THREE.Matrix4(), ball = new THREE.Sphere();
   walls.castShadow = true; walls.customDepthMaterial = new THREE.MeshDepthMaterial();
   walls.onBeforeShadow = (r, o, c, from) => {
     const list = shadeLists[light.farOn.value && from.right < 100 ? 0 : 1]; list.n = 0;
     box.setFromProjectionMatrix(both.multiplyMatrices(from.projectionMatrix, from.matrixWorldInverse));
-    for (const q of objects) { ball.center.set(q.x, q.middle, q.z); ball.radius = q.r; if (box.intersectsSphere(ball)) list.add(q.m.parts[Math.min(1, q.m.parts.length - 1)], q.id); }
+    sides(box); for (let i = 0; i < total; i++) if (inside(at[i * 4], at[i * 4 + 1], at[i * 4 + 2], at[i * 4 + 3])) list.add(simple[i], i);
     list.done(); use(walls, list);
   };
   walls.onAfterShadow = () => use(walls, wallList);
@@ -131,14 +138,14 @@ export function createCity(world, { scene, material, sky, weak = false }) {
     if (!items.length) return;
     let r = 0;
     const meshes = levels.map(([geometry, to], l) => {
-      const part = { geometry, from: l ? levels[l - 1][1] : 0, to }, g = pack([part], SOLID); geometry.computeBoundingSphere(); r = Math.max(r, geometry.boundingSphere.center.length() + geometry.boundingSphere.radius);
+      const part = { geometry, from: l ? levels[l - 1][1] : 0, to }, g = pack([part], SOLID); geometry.computeBoundingSphere(); geometry.computeBoundingBox(); r = Math.max(r, geometry.boundingSphere.center.length() + geometry.boundingSphere.radius);
       if (state) { g.setAttribute('state', new THREE.InstancedBufferAttribute(new Float32Array(items.length), 1)); g.attributes.state.setUsage(THREE.DynamicDrawUsage); }
       const m = new THREE.InstancedMesh(g, soft, items.length); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.count = 0; m.castShadow = cast && !l; scene.add(m);
       if (m.castShadow) sky.nearOnly?.push(m); // the wide shadows do without the small things
       return { m, from: part.from, to, list: new Int32Array(items.length).fill(-1), n: 0 };
     });
     const data = new Float32Array(items.length * 16); items.forEach((o, i) => { const c = Math.cos(o.turn ?? 0), s = Math.sin(o.turn ?? 0); data.set([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, o.x, o.y, o.z, 1], i * 16); });
-    groups.push({ items, meshes, data, r, state, detail, end: levels[levels.length - 1][1] });
+    groups.push({ items, spots: Float32Array.from(items.flatMap((o) => [o.x, o.y, o.z])), meshes, data, r, tall: levels[0][0].boundingBox.max.y, state, detail, end: levels[levels.length - 1][1] });
   }
   const farLamp = (twin) => { const b = new Shape(2); b.on(SURFACE.metal).bar([0, -0.3, 0], [0, 6.5, 0], 0.13, '#3b4046'); for (const s of twin ? [1, -1] : [1]) { b.bar([0, 6.4, 0], [0, 6.65, s * 1.9], 0.12, '#3b4046'); b.on(0, 1).box(0, 6.5, s * 1.55, 0.26, 0.09, 0.62, '#fff0cc', 'fklrb'); } return b.done().geometry; };
   const single = lamp(), double = (() => { const a = lamp(), b = lamp().rotateY(Math.PI), parts = [{ geometry: a }, { geometry: b }]; return pack(parts, SOLID.slice(0, 5)); })();
@@ -208,34 +215,39 @@ export function createCity(world, { scene, material, sky, weak = false }) {
   rings.frustumCulled = false; rings.count = 0; rings.renderOrder = 6; rings.visible = false; scene.add(rings);
 
   /* ---------- Every frame ---------- */
-  const order = objects.slice(), eye = new THREE.Vector3(), view = new THREE.Frustum(); let placed = false, colours = 0;
+  const order = Int32Array.from(objects, (_, i) => i), away = new Float32Array(total), eye = new THREE.Vector3(), view = new THREE.Frustum(); let placed = false, colours = 0;
+  const lists = [[walls, wallList], [softWalls, softList], [text, textList]];
+  const blocks = objects.filter((o) => o.m.solid).map((o) => ({ x: o.x, z: o.z, c: Math.cos(o.turn), s: Math.sin(o.turn), w: o.m.solid.w, d: o.m.solid.d, top: o.y + o.m.solid.top }));
+  function outline() { // the houses near the eye hide what is behind them
+    skyline.start(eye.x, eye.y, eye.z);
+    for (let i = 0; i < blocks.length; i++) { const b = blocks[i], dx = b.x - eye.x, dz = b.z - eye.z; if (dx * dx + dz * dz < 160000) skyline.add(b.x, b.z, b.c, b.s, b.w, b.d, b.top); }
+    skyline.done();
+  }
   function choose() { // near things first, so that walls behind them cost nothing
-    wallList.n = softList.n = textList.n = 0; const reach = fadeReach.value;
-    for (let i = 0; i < order.length; i++) {
-      const o = order[i], dx = o.x - eye.x, dz = o.z - eye.z; o.d = Math.sqrt(dx * dx + dz * dz) / reach;
-      let k = i - 1; while (k >= 0 && order[k].d > o.d) { order[k + 1] = order[k]; k--; } order[k + 1] = o; // nearly sorted already
-    }
-    for (let i = 0; i < order.length; i++) {
-      const o = order[i], { parts, signs: text_ } = o.m; if (o.d > parts[parts.length - 1].to * SMOOTH) continue;
-      ball.center.set(o.x, o.middle, o.z); ball.radius = o.r; if (!view.intersectsSphere(ball)) continue;
+    wallList.n = softList.n = textList.n = 0; const reach = 1 / fadeReach.value, ex = eye.x, ez = eye.z;
+    for (let i = 0; i < total; i++) { const dx = at[i * 4] - ex, dz = at[i * 4 + 2] - ez; away[i] = Math.sqrt(dx * dx + dz * dz) * reach; }
+    for (let i = 1; i < total; i++) { const o = order[i], d = away[o]; let k = i - 1; while (k >= 0 && away[order[k]] > d) { order[k + 1] = order[k]; k--; } order[k + 1] = o; } // nearly sorted already
+    for (let i = 0; i < total; i++) {
+      const id = order[i], d = away[id]; if (d > ends[id] || !inside(at[id * 4], at[id * 4 + 1], at[id * 4 + 2], at[id * 4 + 3]) || skyline.hides(at[id * 4], at[id * 4 + 2], wide[id], tops[id])) continue;
+      const { parts, signs: text_ } = objects[id].m;
       for (let l = 0; l < parts.length; l++) {
-        const p = parts[l]; if (o.d < p.from || o.d > p.to * SMOOTH) continue;
-        (o.d < p.from * SMOOTH || o.d > p.to ? softList : wallList).add(p, o.id); if (text_[l]) textList.add(text_[l], o.id);
+        const p = parts[l]; if (d < p.from || d > p.to * SMOOTH) continue;
+        (d < p.from * SMOOTH || d > p.to ? softList : wallList).add(p, id); if (text_[l]) textList.add(text_[l], id);
       }
     }
-    for (const [m, list] of [[walls, wallList], [softWalls, softList], [text, textList]]) { list.done(); use(m, list); }
+    for (const [m, list] of lists) { list.done(); use(m, list); }
     softWalls.visible = softList.n > 0; text.visible = textList.n > 0; // the walls stay, they also throw the shadows
   }
   function fill(g, time) {
-    const reach = fadeReach.value, last = g.end * SMOOTH; let changed = false;
+    const reach = fadeReach.value, last = g.end * SMOOTH, { spots, r } = g, ex = eye.x, ez = eye.z, most = (last * reach) ** 2; let changed = false;
     for (const q of g.meshes) q.n = 0;
     for (let i = 0; i < g.items.length; i++) {
-      const o = g.items[i], dx = o.x - eye.x, dz = o.z - eye.z, d = Math.sqrt(dx * dx + dz * dz) / reach; if (d > last) continue;
-      if (d > 45) { ball.center.set(o.x, o.y + 3, o.z); ball.radius = g.r; if (!view.intersectsSphere(ball)) continue; } // near ones may still throw a shadow into the picture
+      const dx = spots[i * 3] - ex, dz = spots[i * 3 + 2] - ez, d2 = dx * dx + dz * dz; if (d2 > most) continue;
+      const d = Math.sqrt(d2) / reach; if (d > 45 && !inside(spots[i * 3], spots[i * 3 + 1] + 3, spots[i * 3 + 2], r)) continue; if (d > 45 && skyline.hides(spots[i * 3], spots[i * 3 + 2], r, spots[i * 3 + 1] + g.tall)) continue; // near ones may still throw a shadow into the picture
       for (const q of g.meshes) {
         if (d < q.from || d > q.to * SMOOTH) continue;
         if (q.list[q.n] !== i) { q.list[q.n] = i; changed = true; const a = q.m.instanceMatrix.array, p = q.n * 16, f = i * 16; for (let m = 0; m < 16; m++) a[p + m] = g.data[f + m]; }
-        if (g.state) q.m.geometry.attributes.state.array[q.n] = o.shows ?? 3;
+        if (g.state) q.m.geometry.attributes.state.array[q.n] = g.items[i].shows ?? 3;
         q.n++;
       }
     }
@@ -254,7 +266,7 @@ export function createCity(world, { scene, material, sky, weak = false }) {
       follow(); camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld);
       view.setFromProjectionMatrix(both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       if (now || !placed || (colours += dt) > 0.1) { signals(time); colours = 0; placed = true; }
-      choose(); for (const g of groups) fill(g);
+      sides(view); outline(); choose(); for (const g of groups) fill(g);
       const night = light.night.value; glowing.visible = night > 0.02; streaks.visible = night > 0.02 && light.wetness.value > 0.05;
       if (streaks.visible) floor.value = world.ground(eye.x, eye.z, eye.y);
       pulse += dt; turnNow.value = pulse * (busy ? 7 : 1.5); strength.value += ((shown ? (busy ? 1.6 : 0.8) : 0) - strength.value) * Math.min(1, dt * 6); rings.visible = strength.value > 0.01;

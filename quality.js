@@ -1,6 +1,6 @@
 // How much the graphics card is asked to do, and the automatic choice. The numbers are explained in CONTRACTS.md.
 export const TIERS = {
-  low: { scale: 0.75, samples: 0, shadowSize: 1024, shadowRanges: 1, ao: 0, grass: 6000, detail: 0.5, rain: 1500 },
+  low: { scale: 0.6, samples: 0, shadowSize: 1024, shadowRanges: 1, ao: 0, grass: 3000, detail: 0.4, rain: 1200 },
   medium: { scale: 0.8, samples: 2, shadowSize: 1024, shadowRanges: 2, ao: 0, grass: 16000, detail: 0.75, rain: 3000 },
   high: { scale: 1, samples: 2, shadowSize: 2048, shadowRanges: 2, ao: 1, grass: 26000, detail: 1, rain: 6000 },
   ultra: { scale: 1, samples: 4, shadowSize: 2048, shadowRanges: 2, ao: 2, grass: 40000, detail: 1, rain: 6000 },
