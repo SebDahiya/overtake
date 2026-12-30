@@ -69,7 +69,7 @@ export function createDrive(world, rand = Math.random) {
     room();
   };
   // Puts the car anywhere, standing still. Points, fuel and phase stay.
-  s.place = (x, z, h) => { put(x, z, h, world.home && Math.hypot(x - world.home.x, z - world.home.z) < 60 ? world.home.y : undefined); room(); s.garage = false; s.filling = 0; been = parked(); };
+  s.place = (x, z, h) => { const far = Math.hypot(x - s.x, z - s.z) > 150; put(x, z, h, world.home && Math.hypot(x - world.home.x, z - world.home.z) < 60 ? world.home.y : undefined); room(); s.garage = false; s.filling = 0; been = parked(); if (far && flow.on) flow.fill(s); };
   s.start = () => {
     Object.assign(s, { phase: 'playing', fuel: 100, score: 0, distance: 0, passed: 0, hurt: 0, cars: [], events: [], station: null, filling: 0, garage: false });
     put(world.start.x, world.start.z, world.start.h, world.start.y ?? world.home?.y);

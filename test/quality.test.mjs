@@ -10,7 +10,7 @@ function rig(ms, options = {}) {
 }
 const cost = (base) => (s, scale) => base * scale * scale * (1 + 0.3 * s.ao + 0.15 * s.samples);
 test('a slow card gets fewer pixels while driving, and a lower step only in the menu', () => {
-  const r = rig(cost(20)); r.run(12, true);
+  const r = rig(cost(28)); r.run(12, true); // slower than a smaller picture alone can help
   assert.equal(r.q.tier, 'medium'); assert.ok(r.scale < TIERS.medium.scale); assert.ok(r.changes.slice(1).every((all) => all === false));
   r.q.settle(); assert.equal(r.q.tier, 'low'); assert.equal(r.saved, 'low');
   r.run(6, false); r.q.settle(); assert.equal(r.q.tier, 'low'); // and does not go back and forth
@@ -18,3 +18,8 @@ test('a slow card gets fewer pixels while driving, and a lower step only in the 
 test('a fast card climbs one step at a time', () => { const r = rig(cost(2)); for (const want of ['high', 'ultra', 'ultra']) { r.run(5, false); r.q.settle(); assert.equal(r.q.tier, want); } });
 test('a card that is just right is left alone', () => { const r = rig(cost(13)); r.run(20, true); r.q.settle(); assert.equal(r.q.tier, 'medium'); assert.equal(r.changes.length, 1); });
 test('your own choice is never changed', () => { const r = rig(cost(90), { choice: 'high' }); r.run(20, true); r.q.settle(); assert.equal(r.q.tier, 'high'); assert.equal(r.scale, 1); r.q.choose('auto'); r.run(5, true); assert.ok(r.q.trim < 1); });
+test('a hard place makes the picture smaller for a while, and it grows back without changing the step', () => {
+  let hard = true; const r = rig((s, scale) => (hard ? 26 : 12) * scale * scale); r.run(8, true); const small = r.q.trim; assert.ok(small < 1 && small > 0.8);
+  hard = false; r.run(5, true); assert.equal(r.q.trim, small, 'grows back too soon'); r.run(40, true); assert.equal(r.q.trim, 1); r.q.settle(); assert.equal(r.q.tier, 'medium');
+  const n = r.changes.length; r.run(60, true); assert.equal(r.changes.length, n, 'goes back and forth');
+});
