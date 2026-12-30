@@ -7,7 +7,7 @@ import { SOFT, roundTree, pineTree, palmTree, farTree, bush, rock, fence, boat, 
 import { SKY } from './sky.js';
 
 const lin = (hex) => new THREE.Color(hex);
-const GRASS = [lin('#5f8a2a'), lin('#7f9a35'), lin('#a39a4a')], SAND = lin('#dcc28c'), WET = lin('#a88f63'), ROCK = lin('#857a6c'), VERGE = lin('#9a8a68'), HIGH = lin('#7d8450'), LAWN = lin('#5d8c2f'), STONE = lin('#aca291'), SLAB = lin('#989083'), WHITE = lin('#ffffff');
+const GRASS = [lin('#5a7a32'), lin('#788a3e'), lin('#a0964f')], SAND = lin('#dcc28c'), WET = lin('#a88f63'), ROCK = lin('#857a6c'), VERGE = lin('#9a8a68'), HIGH = lin('#7d8450'), LAWN = lin('#557b33'), STONE = lin('#aca291'), SLAB = lin('#989083'), WHITE = lin('#ffffff');
 const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 // The shared material with small changes to its shader, so that changes in surface.js reach these too.
@@ -320,7 +320,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
   const SHAPES = { wall: [[0.32, -0.1], [0.32, 0.1], [0.17, 0.36], [0.1, 0.92], [-0.1, 0.92], [-0.17, 0.36], [-0.32, 0.1], [-0.32, -0.1]], bed: [[0.62, -0.1], [0.6, 0.2], [0.45, 0.22], [-0.45, 0.22], [-0.6, 0.2], [-0.62, -0.1]], hedge: [[0.4, 0.2], [0.46, 0.55], [0.3, 0.86], [-0.3, 0.86], [-0.46, 0.55], [-0.4, 0.2]] }, HEDGE = [lin('#4b6b2c'), lin('#587a30'), lin('#6a7f35')], MOLD = lin('#6f7d3a');
   function strip(shape, a, b, na, nb, ends) {
     for (let k = 0; k < shape.length - 1; k++) { const [o0, y0] = shape[k], [o1, y1] = shape[k + 1], at = (p, n, o, y) => [p[0] + n[0] * o, p[1] + y, p[2] + n[1] * o]; stuff.face(at(b, nb, o0, y0), at(a, na, o0, y0), at(a, na, o1, y1), at(b, nb, o1, y1), y1 > 0.3 && y0 > 0.3 ? 1 : 0.9, y0 < 0.3 ? 0.7 : 0.9); }
-    if (ends) for (const [p, n, s] of [[a, na, 1], [b, nb, -1]]) for (let k = 0, m = shape.length - 1; k < m - k - 1; k++) { const q = [k, k + 1, m - k - 1, m - k].map((i) => [p[0] + n[0] * shape[i][0], p[1] + shape[i][1], p[2] + n[1] * shape[i][0]]); s > 0 ? stuff.face(q[3], q[0], q[1], q[2], 0.9) : stuff.face(q[0], q[3], q[2], q[1], 0.9); }
+    if (ends) for (const [p, n, s] of [[a, na, 1], [b, nb, -1]]) for (let k = 0, m = shape.length - 1; k < m - k - 1; k++) { const q = [k, k + 1, m - k - 1, m - k].map((i) => [p[0] + n[0] * shape[i][0], p[1] + shape[i][1], p[2] + n[1] * shape[i][0]]); s > 0 ? stuff.face(q[3], q[0], q[1], q[2], 0.7) : stuff.face(q[0], q[3], q[2], q[1], 0.7); }
   }
   function divide(list, i) {
     const a = list[i], b = list[i + 1], over = (k) => { const p = list[Math.max(0, k - 1)], q = list[Math.min(list.length - 1, k + 1)], l = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1; return [-(q[2] - p[2]) / l, (q[0] - p[0]) / l]; }, na = over(i), nb = over(i + 1), end = i === 0 || i === list.length - 2;
