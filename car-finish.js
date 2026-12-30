@@ -3,6 +3,7 @@
 // Each pattern fades out before it gets finer than a pixel, and what it did to the
 // reflections turns into plain roughness instead, so nothing crawls from far away.
 import * as THREE from './vendor/three.min.js';
+import { addLight } from './light.js';
 
 /* ---------- What the car reflects ---------- */
 // Road, trees, sky with a few soft clouds, and one long bright strip above the car.
@@ -210,6 +211,7 @@ function detailed(material, kind) {
     if (kind === 'lens') shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       diffuseColor.a = clamp(opacity + max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)), 0.0, 1.0);
       #include <opaque_fragment>`);
+    addLight(shader);
   };
   material.customProgramCacheKey = () => 'car-' + kind;
   return material;

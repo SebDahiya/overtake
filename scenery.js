@@ -1,5 +1,6 @@
 // Turns the island from world.js into things to draw: ground, roads, sea, grass, buildings, trees.
 import * as THREE from './vendor/three.min.js';
+import { addLight } from './light.js';
 import { HALF, CELL, N, BUILDINGS, bed, noise, smooth, random } from './world.js';
 import { SURFACE as S } from './textures.js';
 import { Builder, roundTree, pineTree, palmTree, rock, lamp, sign, building } from './models.js';
@@ -169,6 +170,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
       vec3 transformed = size < 0.02 ? vec3( 0.0, - 50.0, 0.0 ) : vec3( q.x + p.x * size * 1.6, here.r - 0.04 + p.y * size, q.y + p.z * size * 1.6 );
       vBlade = g * mix( 0.62, 1.5 + 0.35 * seed.z, tip );`);
     s.fragmentShader = 'varying vec3 vBlade;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb = vBlade;').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), nonPerturbedNormal = normal;');
+    addLight(s);
   };
   const grass = new THREE.Mesh(tuft, lawn); grass.frustumCulled = false; grass.receiveShadow = true; grass.renderOrder = 3; scene.add(grass);
 

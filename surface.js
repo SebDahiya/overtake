@@ -1,6 +1,7 @@
 // One material for the road, the scenery and the traffic. It reads the maps from textures.js:
 // bumps, roughness and shade for each surface, picked by a number stored on every vertex.
 import * as THREE from './vendor/three.min.js';
+import { addLight } from './light.js';
 import { SURFACE, LAYERS, TILE, SIZE, makeSurfaceData } from './textures.js';
 
 // How strongly each surface shows its maps.
@@ -156,6 +157,7 @@ export function surfaceMaterial(texture, options = {}, use = '') {
     if ( abs( vSurfaceU.w - ${SURFACE.foliage}.0 ) < 0.5 ) reflectedLight.directSpecular *= 0.1;
   #endif`);
     shader.fragmentShader = f;
+    addLight(shader);
   };
   material.customProgramCacheKey = () => 'surface';
   return material;

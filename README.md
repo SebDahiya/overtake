@@ -34,6 +34,7 @@ Every push to `main` goes live by itself through Vercel. Work on a branch and me
 | `drive.js` | Car physics, traffic, collisions, fuel and points. No drawing. |
 | `scenery.js` | Draws the ground, roads, sea, grass, buildings and trees |
 | `sky.js` | Sky, clouds, sun, and the three times of day with their grading values |
+| `light.js` | Night, wet ground, rain and headlights, shared by all materials |
 | `post.js` | Haze, glow, sun rays, speed blur and colour grading |
 | `main.js` | Camera, input, effects, screens and the game loop |
 | `models.js` | Traffic cars, trees, houses and signs built from polygons |
