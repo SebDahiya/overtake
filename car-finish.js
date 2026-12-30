@@ -160,6 +160,10 @@ const DETAIL = {
     vec4 n = noise(vCar * vec3(520.0, 520.0, 9.0));
     slope += vec3(n.yz, 0.0) * 0.05 * f;
     grain += 0.08 * n.x * f + 0.05 * noise(vCar * 21.0).x + 0.04 * (1.0 - f);
+    // The strips round the windows are 1 to 2 cm wide. As chrome they mirrored sky and sun, and broke up into blue and
+    // white specks where they get thinner than a pixel. Black trim, as on the real car, has nothing to break up.
+    float strip = smoothstep(0.70, 0.78, vCar.y);
+    diffuseColor.rgb *= 1.0 - 0.94 * strip; grain += 0.3 * strip; slope *= 1.0 - strip;
   `,
   plastic: `
     float a = seen(700.0), b = seen(240.0);
@@ -187,6 +191,12 @@ const NUMBERS = { FLAKES: 560, FLAKE_TILT: 0.42, PEEL: 130, PEEL_DEPTH: 0.006, S
 const defines = Object.entries(NUMBERS).map(([k, v]) => `#define ${k} ${v.toFixed(5)}\n`).join('');
 
 DETAIL.lens = DETAIL.glass;
+// Panes with a groove between them: its sharp edge mirrored the bright horizon as a thin white line. Glass that bends
+// more than any window does (radians per metre) stays dark.
+DETAIL.pane = DETAIL.glass + `
+    float groove = smoothstep(8.0, 22.0, length(fwidth(vNormal)) / max(foot, 0.0002));
+    diffuseColor.rgb *= 1.0 - 0.9 * groove; grain += 0.4 * groove;
+  `;
 
 // The hemisphere light already gives the soft light of the sky, so the reflection map must not add it again.
 const NO_SOFT = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '');
@@ -232,7 +242,7 @@ const FINISH = {
   // The red sits in the metal under the coat, so highlights stay red instead of turning pink.
   paint: { kind: 'paint', color: '#c00a05', metalness: 0.42, roughness: 0.34, envMapIntensity: 1.5, clearcoat: 1, clearcoatRoughness: 0.025 },
   // A metal this dark is all reflection and no colour of its own, like tinted glass.
-  window: { kind: 'glass', color: '#4d565d', metalness: 1, roughness: 0.03, envMapIntensity: 1.2 },
+  window: { kind: 'pane', color: '#4d565d', metalness: 1, roughness: 0.03, envMapIntensity: 1.2 },
   // Clear lamp covers: see through, except where something bright is reflected
   glass: { kind: 'lens', color: '#aab6bf', metalness: 0, roughness: 0.06, envMapIntensity: 1, transparent: true, opacity: 0.16, depthWrite: false },
   lights: { kind: 'glass', color: '#e8eef2', metalness: 0.3, roughness: 0.1, emissive: '#fff1da', emissiveIntensity: 0 },
@@ -261,7 +271,7 @@ function makeMaterial(name, old, envMap) {
 
 // The cars made by tools/build-car.py name their materials "kind~number".
 const KINDS = {
-  paint: { ...FINISH.paint, metalness: 0.3 }, glass: FINISH.window, lens: FINISH.glass,
+  paint: { ...FINISH.paint, metalness: 0.3 }, glass: { ...FINISH.window, kind: 'glass' }, lens: FINISH.glass,
   gloss: { roughness: 0.32, metalness: 0.15, envMapIntensity: 0.9 }, chrome: { metalness: 1, roughness: 0.14, envMapIntensity: 1.4 }, rim: { metalness: 0.75, roughness: 0.4, envMapIntensity: 0.8 },
   caliper: { metalness: 0.1, roughness: 0.4 }, badge: { roughness: 0.3, metalness: 0.2 }, rubber: { roughness: 0.85, envMapIntensity: 0.45 }, part: { roughness: 0.55, metalness: 0.1, envMapIntensity: 0.8 },
   lamp: { roughness: 0.16, metalness: 0.2, envMapIntensity: 1.2, emissive: '#ffffff', emissiveIntensity: 0.25 }, tail: { roughness: 0.22, metalness: 0.1, emissive: '#ff1408', emissiveIntensity: 0.4 },
