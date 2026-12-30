@@ -13,6 +13,8 @@ import * as audio from './audio.js';
 import { createInput } from './input.js';
 import { light } from './light.js';
 import { createQuality } from './quality.js';
+import { createCamera } from './camera.js';
+import { createParticles } from './particles.js';
 import { createUI } from './ui.js';
 import { createHall } from './garage.js';
 import { PARTS, partsOf, choiceOf, tuned, chart } from './tune.js';
@@ -133,7 +135,7 @@ async function loadTraffic(id) {
 }
 const trafficReady = Promise.all(Object.keys(TRAFFIC).map((id) => loadTraffic(id).catch((e) => console.warn('Traffic car did not load', id, e))));
 function setTime(key) {
-  sky.set(key); store.set('time', key); lit(); ui.refresh(); tiles();
+  sky.set(key); store.set('time', key); ui.refresh(); tiles();
 }
 
 // A soft dark patch under each car, so nothing seems to float
@@ -179,52 +181,7 @@ function drawSmall(time) {
 }
 
 /* ---------- Smoke, dust, spray, sparks and tyre marks ---------- */
-class Bits {
-  constructor(geometry, material_, count) {
-    this.mesh = new THREE.InstancedMesh(geometry, material_, count);
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 8; this.soft = material_.isShaderMaterial;
-    if (this.soft) { this.fade = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage); this.mesh.geometry.setAttribute('fade', this.fade); }
-    this.items = Array.from({ length: count }, () => ({ life: 0 })); this.next = 0; this.dummy = new THREE.Object3D();
-    scene.add(this.mesh);
-  }
-  add(x, y, z, vx, vy, vz, size, life, grow, drag = 0) {
-    Object.assign(this.items[this.next], { x, y, z, vx, vy, vz, size, life, full: life, grow, drag, spin: Math.random() * 6 });
-    this.next = (this.next + 1) % this.items.length;
-  }
-  update(dt, gravity) {
-    const d = this.dummy; let n = 0;
-    for (const p of this.items) {
-      if (p.life <= 0) continue;
-      p.life -= dt; const k = Math.exp(-p.drag * dt); p.vx *= k; p.vz *= k; p.vy = p.vy * k - gravity * dt;
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      const t = Math.max(0, p.life / p.full);
-      d.position.set(p.x, p.y, p.z); d.rotation.set(p.spin, p.spin * 2, 0);
-      d.scale.setScalar(p.size * (1 + p.grow * (1 - t)) * (this.soft ? 1 : Math.min(1, t * 2.2))); d.updateMatrix();
-      if (this.soft) this.fade.setXY(n, t * Math.min(1, (1 - t) * 8), p.spin); // thins out instead of shrinking
-      this.mesh.setMatrixAt(n++, d.matrix);
-    }
-    this.mesh.count = n; this.mesh.visible = n > 0; this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.soft) this.fade.needsUpdate = true;
-  }
-}
-// Soft clouds that always face the camera. air is the colour of the light, set with the time of day.
-const air = { value: new THREE.Color(1, 1, 1) };
-const puff = (colour, opacity) => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, uniforms: { air, tone: { value: new THREE.Color(colour) }, strength: { value: opacity } },
-  vertexShader: `attribute vec2 fade; varying vec2 vAt; varying float vFade; void main() {
-    vec4 middle = viewMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ); float size = length( instanceMatrix[ 0 ].xyz ), c = cos( fade.y ), s = sin( fade.y );
-    vAt = mat2( c, s, - s, c ) * position.xy; vFade = fade.x * smoothstep( 0.8, 2.5, - middle.z ); gl_Position = projectionMatrix * ( middle + vec4( position.xy * size, 0.0, 0.0 ) );
-    vec4 near = projectionMatrix * ( middle + vec4( 0.0, 0.0, min( size, - middle.z * 0.5 ), 0.0 ) ); gl_Position.z = near.z / near.w * gl_Position.w; }`, // counts as a little closer, so the road does not cut it
-  fragmentShader: `uniform vec3 air, tone; uniform float strength; varying vec2 vAt; varying float vFade; void main() {
-    float r = length( vAt ) * 1.9, lumps = 0.5 + 0.25 * sin( vAt.x * 9.0 + 2.0 * sin( vAt.y * 7.0 ) ) + 0.25 * sin( vAt.y * 11.0 + 1.7 * sin( vAt.x * 8.0 ) );
-    float a = smoothstep( 1.0, 0.1, r + 0.35 * ( lumps - 0.5 ) ) * strength * vFade; if ( a < 0.004 ) discard;
-    gl_FragColor = vec4( tone * air * ( 0.85 + 0.25 * lumps ), a ); }`,
-});
-const lit = () => { const t = sky.time; air.value.copy(t.sun).multiplyScalar(t.sunPower * 0.16); air.value.r += t.skyLight.r * t.soft * 0.3; air.value.g += t.skyLight.g * t.soft * 0.3; air.value.b += t.skyLight.b * t.soft * 0.3; };
-lit();
-const ball = () => new THREE.PlaneGeometry(1.1, 1.1);
-const smoke = new Bits(ball(), puff('#e9e4de', 0.34), 160), dust = new Bits(ball(), puff('#b79c70', 0.36), 130), spray = new Bits(ball(), puff('#e8f4f6', 0.75), 60);
-const sparks = new Bits(new THREE.BoxGeometry(0.05, 0.05, 0.22), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5, 1.6) }), 80);
+const particles = createParticles(scene, { light, sky, world });
 const spread = (n) => (Math.random() - 0.5) * n;
 
 const MARKS = 700, markGeo = new THREE.BufferGeometry(), markPos = new Float32Array(MARKS * 12), markAt = [null, null];
@@ -242,17 +199,9 @@ function tyreMarks(on) {
     markAt[i] = now;
   });
 }
-let due = 0;
 function tyres(dt) {
-  const fx = -Math.sin(sim.h), fz = -Math.cos(sim.h), ground = !sim.air && sim.wet <= 0;
-  const launch = sim.gas && sim.ahead < 9 && sim.ahead > 0.2 ? 0.7 : 0, lock = (sim.hand || sim.brake > 0.5) && sim.speed > 8 ? 0.35 : 0, k = ground ? Math.max(sim.slip, launch, lock) : 0;
-  due += dt * (ground ? (sim.onRoad ? k * 55 : Math.min(34, sim.speed * 1.6)) : 0);
-  while (due > 1) {
-    due--;
-    const side = Math.random() < 0.5 ? -0.8 : 0.8, x = sim.x - fx * 1.5 - fz * side, z = sim.z - fz * 1.5 + fx * side;
-    (sim.onRoad ? smoke : dust).add(x, sim.y + 0.2, z, sim.vx * 0.35 + spread(1.5), 0.6 + Math.random() * 0.8, sim.vz * 0.35 + spread(1.5), 0.7, 0.8 + Math.random() * 0.6, sim.onRoad ? 3.2 : 2.4, 1.6);
-  }
-  tyreMarks(ground && sim.onRoad && (sim.slip > 0.12 || launch || lock));
+  const ground = !sim.air && sim.wet <= 0, launch = sim.gas && sim.ahead < 9 && sim.ahead > 0.2, lock = (sim.hand || sim.brake > 0.5) && sim.speed > 8;
+  particles.trail(sim, dt); tyreMarks(ground && sim.onRoad && (sim.slip > 0.12 || launch || lock));
 }
 
 /* ---------- Screen text ---------- */
@@ -337,7 +286,7 @@ function act(a) {
   else if (a === 'sound') audio.toggle();
   else if (a === 'time') { const k = Object.keys(TIMES); setTime(k[(k.indexOf(sky.key) + 1) % k.length]); }
   else if (a === 'reset') { sim.reset(); look.snap = true; }
-  else if (a === 'camera') setView((look.view + 1) % VIEWS.length);
+  else if (a === 'camera') setView((look.view + 1) % NAMES.length);
   else if (a === 'traffic') setTraffic();
   else if (a === 'display') { bare = !bare; ui.bare(bare); }
 }
@@ -380,62 +329,15 @@ const ui = createUI({ device: () => input.device, lists, on: {
 } });
 
 /* ---------- Camera ---------- */
-const VIEWS = [{ back: 5.7, up: 1.95, aim: 0.95 }, { back: 9, up: 3.5, aim: 0.9 }, { back: -0.55, up: 1.12, aim: 1.05 }, { back: 0, up: 1.1, aim: 1.05 }]; // close, far, bonnet, driver's seat
 const NAMES = ['Behind the car', 'Far behind the car', 'On the bonnet', 'Inside the car'];
-const look = { h: sim.h, y: sim.y, fov: 60, view: store.get('view', 0) % VIEWS.length, snap: true, base: clamp(store.get('fov', 70), 55, 95), shake: 0, wide: 0 };
-const eye = new THREE.Vector3(), aimAt = new THREE.Vector3();
+const look = { h: sim.h, view: store.get('view', 0) % NAMES.length, snap: true, base: clamp(store.get('fov', 70), 55, 95), get shake() { return cam.kick; }, set shake(v) { cam.kick = v; } };
+const cam = createCamera({ camera, world, calm, settings: { get fov() { return look.base; }, get distance() { return controls.distance; } }, seat: { group: cockpit.group, body } });
 let time = 0;
-const head = new THREE.Quaternion(), nod = new THREE.Euler();
-function inside(x, z, y) { return world.solids(x, z).some((o) => { if (!o.box) return false; const c = Math.cos(o.turn), q = Math.sin(o.turn), dx = x - o.x, dz = z - o.z; return Math.abs(dx * c - dz * q) < o.hw + 0.4 && Math.abs(dx * q + dz * c) < o.hd + 0.4 && y < o.y + 3.5 + (o.type > 2 ? 30 : 0); }); }
 const driving = () => sim.phase === 'playing' && !paused;
 function aim(dt) {
-  let fov = look.base;
-  if (sim.phase !== 'playing' || paused) {
-    const a = sim.h + 0.62 + Math.sin(time * 0.12) * 0.55, r = (camera.aspect < 0.8 ? 11 : 5.6) + (sim.car.length - 4.6) + Math.max(0, sim.car.tall - 1.3) * 1.6;
-    eye.set(sim.x - Math.sin(a) * r, 0, sim.z - Math.cos(a) * r); eye.y = Math.max(world.ground(eye.x, eye.z) + 0.5, sim.y + 1.25);
-    const off = camera.aspect > 1.2 ? 1.7 : 0; aimAt.set(sim.x + Math.cos(a) * off, sim.y + (camera.aspect < 0.8 ? -3.1 : 0.7), sim.z - Math.sin(a) * off); fov = 48;
-    camera.position.copy(eye); look.wide = 0;
-  } else {
-    const base = VIEWS[look.view], c = sim.car, tall = Math.max(0, c.tall - 1.3), k = clamp(sim.speed / c.top, 0, 1);
-    const v = look.view >= 2 ? { back: -c.eye[1], up: c.eye[0], aim: c.eye[0] - 0.07 } : { back: base.back + tall * 1.3 + (c.length - 4.6) * 0.6, up: base.up + tall * 0.75, aim: base.aim + tall * 0.6 };
-    const away = sim.speed > 5 && sim.ahead > 0 ? wrap(Math.atan2(-sim.vx, -sim.vz) - sim.h) : 0;
-    const want = sim.h + clamp(away, -0.7, 0.7) * 0.6; // in a slide look where the car goes, so its side shows
-    look.h += look.snap ? wrap(want - look.h) : wrap(want - look.h) * ease(look.view >= 2 ? 22 : 5.5 + 3 * k, dt);
-    look.y += look.snap ? sim.y - look.y : (sim.y - look.y) * ease(look.view >= 2 ? 40 : 11, dt);
-    look.wide += (k ** 1.4 * 21 + (sim.gas ? 2.5 * k : 0) - look.wide) * ease(3, dt);
-    // The camera has weight: it falls back when you speed up, closes in when you brake, and swings to the outside of a bend
-    const moves = calm.matches || look.view === 2 ? 0 : 1; // the head of the driver moves a little too
-    look.push = look.snap ? 0 : (look.push || 0) + (moves * clamp(sim.ax * (sim.ax > 0 ? 0.085 : 0.05), -0.75, 0.9) - (look.push || 0)) * ease(sim.ax > 0 ? 3.2 : 5, dt);
-    look.swing = look.snap ? 0 : (look.swing || 0) + (moves * clamp(-sim.ay * 0.028, -0.42, 0.42) - (look.swing || 0)) * ease(4, dt);
-    if (look.snap) look.wide = 0;
-    if (look.snap) look.fresh = true; // the view jumped: sort trees and buildings again at once
-    look.snap = false;
-    fov = look.base + look.wide * (look.view === 3 ? 0.45 : 1) + look.push * (look.view === 3 ? 0 : 4);
-    const fx = -Math.sin(look.h), fz = -Math.cos(look.h);
-    let back = v.back * (look.view >= 2 ? 1 : controls.distance) + (look.view >= 2 ? 0 : (camera.aspect < 0.8 ? 1.4 : 0) - k * 0.5 + look.push);
-    if (back > 0) for (let d = 2.2; d <= back; d += 0.6) if (inside(sim.x - fx * d, sim.z - fz * d, look.y + v.up)) { back = Math.max(1.8, d - 0.7); break; }
-    eye.set(sim.x - fx * back - fz * look.swing, look.y + v.up, sim.z - fz * back + fx * look.swing);
-    if (look.view < 2) eye.y = Math.max(eye.y, world.land(eye.x, eye.z) + 0.75, world.ground(eye.x, eye.z) + 0.75, 0.6);
-    const lift = Math.tan(clamp(sim.pitch, -0.4, 0.4)) * 7 * (look.view >= 2 ? 1 : 0.55);
-    aimAt.set(sim.x + fx * 7, look.y + v.aim + lift + (camera.aspect < 0.8 ? 0.4 : 0), sim.z + fz * 7);
-    look.shake = Math.max(0, look.shake - dt * 1.7);
-    const j = calm.matches ? 0 : look.shake ** 2 * 0.28 + (sim.air ? 0 : (sim.onRoad ? 0.007 * k * k : 0.03 * Math.min(1, sim.speed / 20)));
-    camera.position.set(eye.x + spread(j), eye.y + spread(j), eye.z + spread(j));
-  }
-  camera.up.set(0, 1, 0); camera.lookAt(aimAt);
-  const seated = driving() && look.view === 3, close = seated ? 0.2 : 0.4;
-  if (camera.near !== close) camera.near = close;
-  if (seated) { // the eyes move with the car, look a little into the bend, and sway with the forces
-    const s = cockpit.group.position, away = sim.speed > 5 && sim.ahead > 0 ? wrap(Math.atan2(-sim.vx, -sim.vz) - sim.h) : 0, still = calm.matches ? 0 : 1, j = still * (look.shake ** 2 * 0.05 + (sim.air ? 0 : 0.0012 * Math.min(1, sim.speed / 30) + 0.006 * (sim.rough || 0)));
-    look.turn = look.snap ? 0 : (look.turn || 0) + (clamp(away * 0.6 - sim.steer * 0.1, -0.5, 0.5) - (look.turn || 0)) * ease(6, dt);
-    player.updateMatrixWorld(true);
-    camera.position.set(s.x + look.swing * 0.09, s.y + spread(j), s.z + look.push * 0.06).applyMatrix4(body.matrixWorld);
-    body.getWorldQuaternion(camera.quaternion); camera.quaternion.multiply(head.setFromEuler(nod.set(-0.055, look.turn, 0, 'YXZ')));
-  } else if (driving() && !calm.matches) camera.rotateZ(clamp(sim.yaw * sim.speed * 0.0009, -0.03, 0.03));
-  // On narrow screens keep at least 50 degrees from side to side
-  const tall = (2 * Math.atan(Math.tan((50 * Math.PI) / 360) / camera.aspect) * 180) / Math.PI;
-  camera.fov = clamp(Math.max(fov, camera.aspect < 1 ? tall + look.wide * 0.6 : 0), 30, 112);
-  camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  if (look.snap) { cam.cut(); look.snap = false; }
+  cam.update(sim, dt, look.view, driving() ? 'playing' : 'ready'); look.h = cam.h;
+  if (cam.fresh) { look.fresh = true; cam.fresh = false; }
 }
 
 /* ---------- Loop ---------- */
@@ -448,7 +350,7 @@ function resize() {
 }
 const quality = createQuality(renderer.getContext(), {
   choice: asked ?? store.get('quality', 'auto'), last: store.get('autoQuality', weak ? 'low' : 'medium'), save: (tier) => store.set('autoQuality', tier),
-  apply(q, scale, all) { sharp = scale; if (all) for (const part of [sky, post, scenery, traffic]) part.setQuality?.(q); resize(); },
+  apply(q, scale, all) { sharp = scale; if (all) for (const part of [sky, post, scenery, traffic, particles]) part.setQuality?.(q); resize(); },
 });
 addEventListener('resize', resize); quality.start();
 if (store.get('rain', false)) sky.setWeather(1, true);
@@ -459,25 +361,25 @@ function advance(dt) {
   for (const e of sim.events.splice(0)) {
     if (e.type === 'crash') {
       audio.crash(e.force); look.shake = clamp(e.force / 22, 0.5, 1.1);
-      for (let i = 0; i < 20; i++) sparks.add(e.x, e.y, e.z, sim.vx * 0.4 + spread(12), 2 + Math.random() * 5, sim.vz * 0.4 + spread(12), 1.1, 0.4 + Math.random() * 0.4, 0);
-      for (let i = 0; i < 8; i++) smoke.add(e.x + spread(1), e.y, e.z + spread(1), spread(3), 1.4, spread(3), 1.1, 1.1, 2.4, 1);
+      particles.emit('spark', e.x, e.y, e.z, sim.vx * 0.4, 2, sim.vz * 0.4, 36);
+      particles.emit('smoke', e.x, e.y, e.z, 0, 0.8, 0, 8);
     } else if (e.type === 'scrape') {
       audio.scrape(e.force);
-      for (let i = 0; i < 3; i++) sparks.add(e.x, e.y - 0.1, e.z, sim.vx * 0.5 + spread(4), 1 + Math.random() * 2, sim.vz * 0.5 + spread(4), 0.9, 0.35, 0);
+      particles.emit('spark', e.x, e.y - 0.1, e.z, sim.vx * 0.5, 0.6, sim.vz * 0.5, 5);
     } else if (e.type === 'fuel') { audio.pickup(); pop('Fuel +35', e.x, e.y, e.z, '#8dffb4'); }
     else if (e.type === 'close') { audio.close(); pop('Close pass +100', e.x, e.y, e.z, '#ffe27a'); }
     else if (e.type === 'drift') pop(`Drift +${e.points}`, e.x, e.y + 0.8, e.z, '#ffe27a');
     else if (e.type === 'jump') pop(`Jump +${e.points}`, e.x, e.y + 0.8, e.z, '#ffe27a');
-    else if (e.type === 'land') { audio.thud(e.force); look.shake = Math.max(look.shake, e.force * 0.7); for (let i = 0; i < 10; i++) (sim.onRoad ? smoke : dust).add(e.x + spread(2), e.y + 0.2, e.z + spread(2), sim.vx * 0.3 + spread(4), 0.8, sim.vz * 0.3 + spread(4), 0.9, 0.8, 2.4, 1.5); }
+    else if (e.type === 'land') { audio.thud(e.force); look.shake = Math.max(look.shake, e.force * 0.7); for (let i = 0; i < 10; i++) particles.emit(sim.onRoad ? 'smoke' : 'dust', e.x + spread(2), e.y + 0.2, e.z + spread(2), sim.vx * 0.3, 0.5, sim.vz * 0.3); }
     else if (e.type === 'kerb') { audio.kerb(e.force); look.shake = Math.max(look.shake, 0.12 * e.force); }
-    else if (e.type === 'splash') { audio.splash(); for (let i = 0; i < 34; i++) spray.add(e.x + spread(2.5), 0.1, e.z + spread(2.5), sim.vx * 0.3 + spread(7), 4 + Math.random() * 6, sim.vz * 0.3 + spread(7), 0.6 + Math.random() * 0.6, 1.1, 0.8, 0.4); }
+    else if (e.type === 'splash') { audio.splash(); for (let i = 0; i < 44; i++) particles.emit('spray', e.x + spread(2.5), 0.1, e.z + spread(2.5), sim.vx * 0.3 + spread(5), 3 + Math.random() * 6, sim.vz * 0.3 + spread(5), 1, 1.8); }
     else if (e.type === 'back') look.snap = true;
     else if (e.type === 'over') { audio.over(); finish(); }
     else if (e.type === 'garage') openGarage('drive');
     else if (e.type === 'pump') audio.pickup();
     else if (e.type === 'filled') { audio.pickup(); pop('The tank is full.', sim.x, sim.y, sim.z); }
   }
-  tyres(dt); smoke.update(dt, -0.5); dust.update(dt, -0.1); spray.update(dt, 11); sparks.update(dt, 14);
+  tyres(dt); particles.update(dt, camera);
 }
 function draw(dt) {
   if (hall.open) { renderer.info.reset(); hall.draw(dt, sim.car, calm.matches); return; }
@@ -500,8 +402,8 @@ function draw(dt) {
   Object.assign(heard, { note: sim.car.note, rpm: sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: sim.speed, slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
   audio.frame(heard, dt);
   renderer.info.reset();
-  const blur = calm.matches || weak || look.view >= 2 ? 0 : clamp((sim.speed - 30) / 45, 0, 1) * 0.055;
-  post.render(scene, camera, { blur, wet: sim.wet > 0 ? 0.6 : 0 });
+  const blur = calm.matches || weak || !driving() ? 0 : controls.blur * (look.view >= 2 ? 0.6 : 1);
+  post.render(scene, camera, { blur, wet: sim.wet > 0 ? 0.6 : 0, dt, rush: cam.rush, car: driving() ? sim : null, particles });
 }
 let before = performance.now();
 function frame(now) {
@@ -516,9 +418,9 @@ ui.loading(0.1); tiles(); ui.go('menu');
 const carReady = pick(look.want = store.get('car', 'porsche') in CARS ? store.get('car', 'porsche') : 'porsche').then(() => { snapshot(); loadedOne(); });
 const mapsReady = Promise.all([maps.ready, trafficReady]);
 // Build every shader before the first drive, also those of smoke and sparks
-carReady.then(() => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); renderer.compile(scene, camera); renderer.setRenderTarget(was); });
+carReady.then(() => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); renderer.compile(scene, camera); renderer.compile(particles.clouds, camera); renderer.setRenderTarget(was); });
 mapsReady.then(loadedOne);
 if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016)); else requestAnimationFrame(frame);
 
 // Handles for the browser tests
-window.__game = { THREE, scene, camera, renderer, post, sky, scenery, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, model: () => current.model };
+window.__game = { THREE, scene, camera, renderer, post, sky, scenery, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, particles, cam, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, model: () => current.model };
