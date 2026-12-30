@@ -11,19 +11,36 @@ Started 02:27, ends 08:00. Branch `city`; `main` gets a stage only when it is go
 
 73 tests pass.
 
+## First live stage, 04:40, medium quality, same laptop, smaller picture (1536x730 drawn)
+| place | GPU ms by day | GPU ms at night in rain |
+| --- | --- | --- |
+| coast | 12.5 | 11.9 |
+| downtown | 12.0 | 13.8 |
+| homes | 10.5 | 11.4 |
+| highway | 9.5 | 10.6 |
+| hills | 7.6 | 9.2 |
+
+Real driving downtown on automatic quality in a 1000x562 window: 63 frames a second, no frame over 25 ms. 175 tests pass.
+
 ## Stages
-1. [ ] Two modes, traffic switch, camera, motion blur, particles
-2. [ ] City world: areas, highway, avenues, traffic lights, home, petrol stations
-3. [ ] City drawing and models
-4. [ ] Traffic models, engine sounds
-5. [ ] Interface and garage
+1. [x] Two modes, traffic switch, camera, motion blur, particles
+2. [x] City world: areas, highway, avenues, traffic lights, home, petrol stations
+3. [x] City drawing and models
+4. [x] Traffic models, engine sounds
+5. [x] Interface and garage
 6. [ ] Sky, textures, polish, fresh reviewer
 
 ## Choices made
 - Chrome extension is not connected to this session, so models are made in code instead of downloaded.
+- Medium quality draws 80 percent of the pixels in each direction (before 85), to keep downtown at night in rain under 14.5 ms.
+- On phones the first drive starts in the lane, because the car drives off by itself there.
+- The player's other cars at home are light models. The Scorpio-N and the SF-26 are never among them.
 - Contracts between the files are in CONTRACTS.md, part "City".
 
 ## Log
 - 02:30 contracts written, first four builders start: world, rules, models, camera.
 - 02:41 new interface and garage hall on `city`.
 - 03:36 merged: city world, building models, modes and traffic rules, camera with motion blur and particles. 133 tests pass. Running: drawing of ground and roads, placing of buildings, traffic models, engine sounds.
+- 04:00 two fresh reviewers: nine bugs proven, eight fixed. Eighteen faults in pictures, the worst ones fixed.
+- 04:33 merged: cheaper frame, car parks, gardens, quays, signs to petrol stations, new inside view, denser traffic.
+- 04:40 first live stage.
