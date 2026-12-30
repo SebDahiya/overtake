@@ -54,6 +54,16 @@ legend { margin-bottom: 6px; padding: 0; }
 #lens { display: grid; grid-template-columns: 1fr auto; margin-top: 16px; row-gap: 4px; }
 #lens output { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #lens input { grid-column: 1 / -1; width: 100%; height: 24px; accent-color: #fff; cursor: pointer; }
+#settings { margin-top: 16px; font-size: 15px; }
+summary { padding: 4px 0; font-weight: 700; cursor: pointer; }
+.slide { display: grid; grid-template-columns: 1fr auto; margin-top: 8px; font-weight: 600; }
+.slide output { font-weight: 700; font-variant-numeric: tabular-nums; }
+.slide input { grid-column: 1 / -1; width: 100%; height: 24px; accent-color: #fff; cursor: pointer; }
+.checks { display: grid; grid-template-columns: 1fr; gap: 0; margin-top: 12px; }
+.checks label, .check { display: flex; gap: 10px; align-items: center; min-height: 32px; line-height: 1.3; font-weight: 500; cursor: pointer; }
+.checks input, .check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: #fff; }
+.phone { display: none; }
+#tiltNote { color: #ffe27a; }
 #keys { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; padding: 0; list-style: none; font-size: 15px; font-weight: 500; }
 kbd { display: inline-block; min-width: 25px; margin-right: 4px; padding: 0 6px; border-radius: 5px; background: rgb(255 255 255 / .16); font: inherit; font-weight: 700; text-align: center; }
 #touch { display: none; margin-top: 16px; font-size: 15px; line-height: 1.45; }
@@ -67,7 +77,7 @@ kbd { display: inline-block; min-width: 25px; margin-right: 4px; padding: 0 6px;
 #pedals { display: none; }
 @media (hover: none) and (pointer: coarse) {
   #keys { display: none; }
-  #touch { display: block; }
+  #touch, .phone { display: block; }
   body[data-phase=playing] #pedals { position: fixed; inset: auto 14px max(20px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; pointer-events: none; }
   #pedals button { pointer-events: auto; width: 100px; height: 66px; border-radius: 12px; background: var(--ink); font-size: 18px; font-weight: 700; touch-action: none; }
   #pedals button.on { background: var(--red); }

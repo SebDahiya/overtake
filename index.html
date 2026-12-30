@@ -47,6 +47,28 @@
     <label><input type="radio" name="time" value="dusk"><span>Dusk</span></label>
   </fieldset>
   <label id="lens"><span>Field of view</span><output id="fovNow"></output><input id="fov" type="range" min="55" max="95" step="1"></label>
+  <details id="settings">
+    <summary>Settings</summary>
+    <label class="slide"><span>Steering sensitivity</span><output id="sensitivityNow"></output><input id="sensitivity" type="range" min="0.5" max="1.5" step="0.05"></label>
+    <label class="slide"><span>Camera distance</span><output id="distanceNow"></output><input id="distance" type="range" min="0.8" max="1.6" step="0.05"></label>
+    <fieldset class="checks">
+      <legend>Driving help</legend>
+      <label><input type="checkbox" data-assist="abs"> The brakes do not lock the wheels.</label>
+      <label><input type="checkbox" data-assist="traction"> The rear wheels do not spin under power.</label>
+      <label><input type="checkbox" data-assist="stability"> The car catches itself before it spins.</label>
+      <label><input type="checkbox" data-assist="drift"> Slides are easier to hold.</label>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="vibration"> The gamepad or phone vibrates.</label>
+    <div class="phone">
+      <fieldset class="checks">
+        <legend>Steering on a phone</legend>
+        <label><input type="radio" name="touchKind" value="drag"> Drag a finger to the left or right.</label>
+        <label><input type="radio" name="touchKind" value="sides"> Hold the left or right side of the screen.</label>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="tilt"> Tilt the phone to steer.</label>
+      <p id="tiltNote" hidden>Tilt is not available. Steer with your finger.</p>
+    </div>
+  </details>
   <ul id="keys">
     <li><kbd>↑</kbd><kbd>↓</kbd> Gas, brake</li>
     <li><kbd>←</kbd><kbd>→</kbd> Steer</li>
@@ -56,8 +78,9 @@
     <li><kbd>R</kbd> Back to road</li>
     <li><kbd>P</kbd> Pause</li>
     <li><kbd>M</kbd> Sound</li>
+    <li>A gamepad works too. Steer with the left stick and use the triggers for gas and brake.</li>
   </ul>
-  <p id="touch">Hold the left or right side to steer. The car drives by itself, and the buttons brake or go faster.</p>
+  <p id="touch">Drag a finger left or right to steer. The car drives by itself, and the buttons brake or go faster. Press both buttons for the handbrake.</p>
   <p id="credit">Car: <a href="https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf" target="_blank" rel="noopener">Porsche 911 Carrera 4S</a> by <a href="https://sketchfab.com/lionsharp" target="_blank" rel="noopener">Lionsharp Studios</a>, modified, <a href="http://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
 </main>
 

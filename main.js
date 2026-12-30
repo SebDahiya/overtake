@@ -8,6 +8,8 @@ import { createPost } from './post.js';
 import { loadSurfaceTexture, surfaceMaterial } from './surface.js';
 import { finishCar } from './car-finish.js';
 import * as audio from './audio.js';
+import { createInput } from './input.js';
+import { light } from './light.js';
 
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), weak = matchMedia('(pointer: coarse)').matches;
@@ -68,7 +70,7 @@ const carReady = new THREE.GLTFLoader().loadAsync('assets/car.glb').then(({ scen
   body.add(mesh(geo.player, paint));
 });
 function setTime(key) {
-  sky.set(key); store.set('time', key);
+  sky.set(key); store.set('time', key); lit();
   paint.envMap = sky.env; paint.needsUpdate = true;
   for (const m of shiny) if ('envMap' in m) { m.envMap = sky.env; m.needsUpdate = true; }
   document.querySelectorAll('[name=time]').forEach((o) => { o.checked = o.value === key; });
@@ -117,7 +119,8 @@ function drawSmall(time) {
 class Bits {
   constructor(geometry, material_, count) {
     this.mesh = new THREE.InstancedMesh(geometry, material_, count);
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 8;
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 8; this.soft = material_.isShaderMaterial;
+    if (this.soft) { this.fade = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(THREE.DynamicDrawUsage); this.mesh.geometry.setAttribute('fade', this.fade); }
     this.items = Array.from({ length: count }, () => ({ life: 0 })); this.next = 0; this.dummy = new THREE.Object3D();
     scene.add(this.mesh);
   }
@@ -133,14 +136,31 @@ class Bits {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       const t = Math.max(0, p.life / p.full);
       d.position.set(p.x, p.y, p.z); d.rotation.set(p.spin, p.spin * 2, 0);
-      d.scale.setScalar(p.size * (1 + p.grow * (1 - t)) * Math.min(1, t * 2.2)); d.updateMatrix(); this.mesh.setMatrixAt(n++, d.matrix);
+      d.scale.setScalar(p.size * (1 + p.grow * (1 - t)) * (this.soft ? 1 : Math.min(1, t * 2.2))); d.updateMatrix();
+      if (this.soft) this.fade.setXY(n, t * Math.min(1, (1 - t) * 8), p.spin); // thins out instead of shrinking
+      this.mesh.setMatrixAt(n++, d.matrix);
     }
     this.mesh.count = n; this.mesh.visible = n > 0; this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.soft) this.fade.needsUpdate = true;
   }
 }
-const puff = (colour, opacity) => new THREE.MeshLambertMaterial({ color: colour, transparent: true, opacity, depthWrite: false });
-const ball = new THREE.IcosahedronGeometry(0.34, 1);
-const smoke = new Bits(ball, puff('#e9e4de', 0.2), 160), dust = new Bits(ball, puff('#b79c70', 0.22), 130), spray = new Bits(ball, puff('#e8f4f6', 0.6), 60);
+// Soft clouds that always face the camera. air is the colour of the light, set with the time of day.
+const air = { value: new THREE.Color(1, 1, 1) };
+const puff = (colour, opacity) => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { air, tone: { value: new THREE.Color(colour) }, strength: { value: opacity } },
+  vertexShader: `attribute vec2 fade; varying vec2 vAt; varying float vFade; void main() {
+    vec4 middle = viewMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ); float size = length( instanceMatrix[ 0 ].xyz ), c = cos( fade.y ), s = sin( fade.y );
+    vAt = mat2( c, s, - s, c ) * position.xy; vFade = fade.x * smoothstep( 0.8, 2.5, - middle.z ); gl_Position = projectionMatrix * ( middle + vec4( position.xy * size, 0.0, 0.0 ) );
+    vec4 near = projectionMatrix * ( middle + vec4( 0.0, 0.0, min( size, - middle.z * 0.5 ), 0.0 ) ); gl_Position.z = near.z / near.w * gl_Position.w; }`, // counts as a little closer, so the road does not cut it
+  fragmentShader: `uniform vec3 air, tone; uniform float strength; varying vec2 vAt; varying float vFade; void main() {
+    float r = length( vAt ) * 1.9, lumps = 0.5 + 0.25 * sin( vAt.x * 9.0 + 2.0 * sin( vAt.y * 7.0 ) ) + 0.25 * sin( vAt.y * 11.0 + 1.7 * sin( vAt.x * 8.0 ) );
+    float a = smoothstep( 1.0, 0.1, r + 0.35 * ( lumps - 0.5 ) ) * strength * vFade; if ( a < 0.004 ) discard;
+    gl_FragColor = vec4( tone * air * ( 0.85 + 0.25 * lumps ), a ); }`,
+});
+const lit = () => { const t = sky.time; air.value.copy(t.sun).multiplyScalar(t.sunPower * 0.16); air.value.r += t.skyLight.r * t.soft * 0.3; air.value.g += t.skyLight.g * t.soft * 0.3; air.value.b += t.skyLight.b * t.soft * 0.3; };
+lit();
+const ball = () => new THREE.PlaneGeometry(1.1, 1.1);
+const smoke = new Bits(ball(), puff('#e9e4de', 0.34), 160), dust = new Bits(ball(), puff('#b79c70', 0.36), 130), spray = new Bits(ball(), puff('#e8f4f6', 0.75), 60);
 const sparks = new Bits(new THREE.BoxGeometry(0.05, 0.05, 0.22), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5, 1.6) }), 80);
 const spread = (n) => (Math.random() - 0.5) * n;
 
@@ -159,7 +179,7 @@ function tyreMarks(on) {
     markAt[i] = now;
   });
 }
-let due = 0, skidWait = 0;
+let due = 0;
 function tyres(dt) {
   const fx = -Math.sin(sim.h), fz = -Math.cos(sim.h), ground = !sim.air && sim.wet <= 0;
   const launch = sim.gas && sim.ahead < 9 && sim.ahead > 0.2 ? 0.7 : 0, lock = (sim.hand || sim.brake > 0.5) && sim.speed > 8 ? 0.35 : 0, k = ground ? Math.max(sim.slip, launch, lock) : 0;
@@ -170,8 +190,6 @@ function tyres(dt) {
     (sim.onRoad ? smoke : dust).add(x, sim.y + 0.2, z, sim.vx * 0.35 + spread(1.5), 0.6 + Math.random() * 0.8, sim.vz * 0.35 + spread(1.5), 0.7, 0.8 + Math.random() * 0.6, sim.onRoad ? 3.2 : 2.4, 1.6);
   }
   tyreMarks(ground && sim.onRoad && (sim.slip > 0.12 || launch || lock));
-  skidWait -= dt;
-  if (k > 0.2 && sim.onRoad && skidWait <= 0) { skidWait = 0.09; audio.skid(k); }
 }
 
 /* ---------- Screen text ---------- */
@@ -204,12 +222,13 @@ let paused = false;
 const phase = (p) => { document.body.dataset.phase = p; };
 function begin() {
   audio.wake();
+  if (controls.tilt && input.tilt !== 'on') tilting(); else input.calibrate();
   if (paused) { paused = false; phase('playing'); $('go').blur(); return; }
   $('pops').replaceChildren(); sim.start(); look.snap = true; phase('playing'); $('go').blur();
 }
 function pause() {
   if (sim.phase !== 'playing' || paused) return;
-  paused = true; release();
+  paused = true; release(); audio.quiet();
   $('title').textContent = 'Paused'; $('lead').textContent = 'The car stays where it is.'; $('lead').hidden = false; $('results').hidden = true; $('go').textContent = 'Keep driving';
   phase('paused'); $('go').focus({ preventScroll: true });
 }
@@ -224,41 +243,35 @@ function finish() {
 }
 
 /* ---------- Input ---------- */
-const keys = new Set(), touches = new Map(), pedal = { gas: false, brake: false };
-const MAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'hand' };
-function release() { keys.clear(); touches.clear(); pedal.gas = pedal.brake = false; document.querySelectorAll('#pedals .on').forEach((b) => b.classList.remove('on')); }
-addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const running = sim.phase === 'playing' && !paused;
-  if (!e.repeat) {
-    if (e.code === 'KeyM') return audio.toggle();
-    if (e.code === 'KeyP' || e.code === 'Escape') return paused ? begin() : pause();
-    if (e.code === 'KeyT') { const k = Object.keys(TIMES); return setTime(k[(k.indexOf(sky.key) + 1) % k.length]); }
-    if (running && e.code === 'KeyR') { sim.reset(); look.snap = true; return; }
-    if (running && e.code === 'KeyC') { look.view = (look.view + 1) % VIEWS.length; store.set('view', look.view); return; }
-  }
-  if (!running) { if (e.code === 'Enter' && !e.repeat && document.activeElement === document.body) begin(); return; }
-  if (MAP[e.code]) { keys.add(MAP[e.code]); e.preventDefault(); }
+const controls = { sensitivity: 1, touch: 'drag', tilt: false, vibration: true, distance: 1, ...store.get('controls', {}) };
+Object.assign(sim.assists, store.get('assists', {}));
+const input = createInput({ canvas, pedals: { gas: $('gas'), brake: $('brake') }, coarse: weak, settings: controls }), { keys, release } = input;
+input.onAction((a) => {
+  if (a === 'pause') paused ? begin() : pause();
+  else if (a === 'confirm') { if (sim.phase !== 'playing' || paused) begin(); }
+  else if (a === 'sound') audio.toggle();
+  else if (a === 'time') { const k = Object.keys(TIMES); setTime(k[(k.indexOf(sky.key) + 1) % k.length]); }
+  else if (a === 'reset') { sim.reset(); look.snap = true; }
+  else if (a === 'camera') { look.view = (look.view + 1) % VIEWS.length; store.set('view', look.view); }
 });
-addEventListener('keyup', (e) => keys.delete(MAP[e.code]));
 addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 $('go').addEventListener('click', begin);
-canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && sim.phase === 'playing' && !paused) touches.set(e.pointerId, e.clientX < innerWidth / 2 ? -1 : 1); });
-for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => touches.delete(e.pointerId));
-for (const id of ['gas', 'brake']) {
-  const b = $(id), set = (v) => { pedal[id] = v; b.classList.toggle('on', v); };
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); set(true); });
-  for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => set(false));
-}
-addEventListener('contextmenu', (e) => e.preventDefault());
 document.querySelectorAll('[name=time]').forEach((o) => { o.checked = o.value === sky.key; o.addEventListener('change', () => setTime(o.value)); });
-function readInput() {
-  let steer = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
-  for (const side of touches.values()) steer += side;
-  const brake = keys.has('brake') || pedal.brake, gas = keys.has('gas') || pedal.gas || (weak && !brake && sim.speed < 24); // phones cruise by themselves
-  return { steer: clamp(steer, -1, 1), gas: gas ? 1 : 0, brake: brake ? 1 : 0, hand: keys.has('hand') };
+
+/* ---------- Settings ---------- */
+const keep = () => store.set('controls', controls);
+for (const [id, key] of [['sensitivity', 'sensitivity'], ['distance', 'distance']]) {
+  const o = $(id), show = () => { $(id + 'Now').textContent = Math.round(controls[key] * 100) + '%'; };
+  o.value = controls[key]; show(); o.addEventListener('input', () => { controls[key] = +o.value; show(); keep(); });
 }
+for (const o of document.querySelectorAll('[data-assist]')) { o.checked = sim.assists[o.dataset.assist]; o.addEventListener('change', () => { sim.assists[o.dataset.assist] = o.checked; store.set('assists', sim.assists); }); }
+$('vibration').checked = controls.vibration; $('vibration').addEventListener('change', (e) => { controls.vibration = e.target.checked; keep(); });
+document.querySelectorAll('[name=touchKind]').forEach((o) => { o.checked = o.value === controls.touch; o.addEventListener('change', () => { controls.touch = o.value; keep(); }); });
+$('tilt').checked = controls.tilt;
+// iPhones only allow this straight from a tap
+function tilting() { return input.enableTilt().then((ok) => { $('tilt').checked = ok; $('tiltNote').hidden = ok; keep(); }); }
+$('tilt').addEventListener('change', (e) => { if (e.target.checked) tilting(); else { controls.tilt = false; $('tiltNote').hidden = true; keep(); } });
 
 /* ---------- Camera ---------- */
 const VIEWS = [{ back: 5.7, up: 1.95, aim: 0.95 }, { back: 9, up: 3.5, aim: 0.9 }, { back: -0.55, up: 1.12, aim: 1.05 }]; // close, far, bonnet
@@ -282,10 +295,11 @@ function aim(dt) {
     look.y += look.snap ? sim.y - look.y : (sim.y - look.y) * ease(look.view === 2 ? 40 : 11, dt);
     look.wide += (k ** 1.4 * 21 + (sim.gas ? 2.5 * k : 0) - look.wide) * ease(3, dt);
     if (look.snap) look.wide = 0;
+    if (look.snap) look.fresh = true; // the view jumped: sort trees and buildings again at once
     look.snap = false;
     fov = look.base + look.wide;
     const fx = -Math.sin(look.h), fz = -Math.cos(look.h);
-    let back = v.back + (look.view === 2 ? 0 : (camera.aspect < 0.8 ? 1.4 : 0) - k * 0.5);
+    let back = v.back * (look.view === 2 ? 1 : controls.distance) + (look.view === 2 ? 0 : (camera.aspect < 0.8 ? 1.4 : 0) - k * 0.5);
     if (back > 0) for (let d = 2.2; d <= back; d += 0.6) if (inside(sim.x - fx * d, sim.z - fz * d, look.y + v.up)) { back = Math.max(1.8, d - 0.7); break; }
     eye.set(sim.x - fx * back, look.y + v.up, sim.z - fz * back);
     if (look.view !== 2) eye.y = Math.max(eye.y, world.land(eye.x, eye.z) + 0.75, world.ground(eye.x, eye.z) + 0.75, 0.6);
@@ -304,7 +318,8 @@ function aim(dt) {
 }
 
 /* ---------- Loop ---------- */
-let quality = Math.min(devicePixelRatio || 1, weak ? 1.25 : 1.5), scrapeWait = 0, accel = 0, wasAhead = 0;
+let quality = Math.min(devicePixelRatio || 1, weak ? 1.25 : 1.5);
+const heard = {};
 function resize() {
   renderer.setPixelRatio(quality); renderer.setSize(innerWidth, innerHeight, false);
   post.size(Math.round(innerWidth * quality), Math.round(innerHeight * quality), quality); camera.aspect = innerWidth / innerHeight;
@@ -312,20 +327,22 @@ function resize() {
 addEventListener('resize', resize); resize();
 function advance(dt) {
   time += dt;
-  sim.step(dt, readInput());
+  sim.grip = 1 - 0.3 * light.wetness.value;
+  sim.step(dt, input.read(sim)); input.vibrate(sim, sim.events);
   for (const e of sim.events.splice(0)) {
     if (e.type === 'crash') {
-      audio.crash(); look.shake = clamp(e.force / 22, 0.5, 1.1);
+      audio.crash(e.force); look.shake = clamp(e.force / 22, 0.5, 1.1);
       for (let i = 0; i < 20; i++) sparks.add(e.x, e.y, e.z, sim.vx * 0.4 + spread(12), 2 + Math.random() * 5, sim.vz * 0.4 + spread(12), 1.1, 0.4 + Math.random() * 0.4, 0);
       for (let i = 0; i < 8; i++) smoke.add(e.x + spread(1), e.y, e.z + spread(1), spread(3), 1.4, spread(3), 1.1, 1.1, 2.4, 1);
     } else if (e.type === 'scrape') {
-      if ((scrapeWait -= 1) <= 0) { scrapeWait = 3; audio.scrape(); }
+      audio.scrape(e.force);
       for (let i = 0; i < 3; i++) sparks.add(e.x, e.y - 0.1, e.z, sim.vx * 0.5 + spread(4), 1 + Math.random() * 2, sim.vz * 0.5 + spread(4), 0.9, 0.35, 0);
     } else if (e.type === 'fuel') { audio.pickup(); pop('Fuel +35', e.x, e.y, e.z, '#8dffb4'); }
     else if (e.type === 'close') { audio.close(); pop('Close pass +100', e.x, e.y, e.z, '#ffe27a'); }
     else if (e.type === 'drift') pop(`Drift +${e.points}`, e.x, e.y + 0.8, e.z, '#ffe27a');
     else if (e.type === 'jump') pop(`Jump +${e.points}`, e.x, e.y + 0.8, e.z, '#ffe27a');
     else if (e.type === 'land') { audio.thud(e.force); look.shake = Math.max(look.shake, e.force * 0.7); for (let i = 0; i < 10; i++) (sim.onRoad ? smoke : dust).add(e.x + spread(2), e.y + 0.2, e.z + spread(2), sim.vx * 0.3 + spread(4), 0.8, sim.vz * 0.3 + spread(4), 0.9, 0.8, 2.4, 1.5); }
+    else if (e.type === 'kerb') { audio.kerb(e.force); look.shake = Math.max(look.shake, 0.12 * e.force); }
     else if (e.type === 'splash') { audio.splash(); for (let i = 0; i < 34; i++) spray.add(e.x + spread(2.5), 0.1, e.z + spread(2.5), sim.vx * 0.3 + spread(7), 4 + Math.random() * 6, sim.vz * 0.3 + spread(7), 0.6 + Math.random() * 0.6, 1.1, 0.8, 0.4); }
     else if (e.type === 'back') look.snap = true;
     else if (e.type === 'over') { audio.over(); finish(); }
@@ -334,18 +351,18 @@ function advance(dt) {
 }
 function draw(dt) {
   sky.uniforms.clock.value = time;
-  accel += ((sim.ahead - wasAhead) / Math.max(dt, 0.004) - accel) * ease(7, dt); wasAhead = sim.ahead;
   player.position.set(sim.x, sim.y, sim.z); player.rotation.set(sim.pitch, sim.h, sim.roll);
-  body.rotation.set(clamp(accel * 0.0022, -0.045, 0.035), 0, clamp(-sim.yaw * sim.speed * 0.0036, -0.07, 0.07));
-  body.position.y = 0.012 + (sim.onRoad ? 0.004 : 0.02) * Math.sin(time * 41) * Math.min(1, sim.speed / 15);
+  body.rotation.set(sim.leanPitch, 0, sim.leanRoll); body.position.y = 0.012 + sim.heave;
   player.visible = sim.phase === 'ready' || look.view !== 2;
-  if (!paused) for (const w of wheels) w.rotation.x -= (sim.ahead * dt) / 0.346;
-  for (const f of front) f.hub.rotation.y = -sim.steer * 0.48 * (1 - 0.6 * Math.min(1, sim.speed / 50));
+  // The two rear wheels are one part of the model, the front ones are cut apart
+  for (const w of wheels) if (!front.some((f) => f.spin === w)) { if (!paused) w.rotation.x -= sim.wheels[2].spin * dt; w.position.y = (w.userData.y ??= w.position.y) + (sim.wheels[2].travel + sim.wheels[3].travel) / 2; }
+  front.forEach((f, i) => { if (!paused) f.spin.rotation.x -= sim.wheels[i].spin * dt; f.hub.rotation.y = -sim.wheelAngle; f.hub.position.y = (f.y ??= f.hub.position.y) + sim.wheels[i].travel; });
   if (tail) tail.emissiveIntensity = sim.brake || sim.hand ? 5 : 0.9;
   drawTraffic(); drawSmall(time); aim(dt); hud();
   const ahead = 34 * Math.min(1, camera.aspect); sky.follow(sim.x - Math.sin(look.h) * ahead, sim.y, sim.z - Math.cos(look.h) * ahead);
   scenery.update(camera, manual || !!look.fresh); look.fresh = false;
-  audio.drive(sim.speed, !!sim.gas, sim.phase === 'playing' && !paused);
+  Object.assign(heard, { rpm: sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: sim.speed, slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
+  audio.frame(heard, dt);
   renderer.info.reset();
   const blur = calm.matches || weak || look.view === 2 ? 0 : clamp((sim.speed - 30) / 45, 0, 1) * 0.055;
   post.render(scene, camera, { blur, wet: sim.wet > 0 ? 0.6 : 0 });
@@ -365,4 +382,4 @@ $('go').disabled = false;
 if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016)); else requestAnimationFrame(frame);
 
 // Handles for the browser tests
-window.__game = { THREE, scene, camera, renderer, post, sky, scenery, world, sim, look, begin, pause, keys, setTime, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, get quality() { return quality; }, set quality(v) { quality = v; resize(); } };
+window.__game = { THREE, scene, camera, renderer, post, sky, scenery, world, sim, look, begin, pause, keys, input, setTime, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, get quality() { return quality; }, set quality(v) { quality = v; resize(); } };

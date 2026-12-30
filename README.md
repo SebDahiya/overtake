@@ -8,7 +8,9 @@ Live: https://overtake-smoky.vercel.app
 
 - Arrow keys or WASD to drive, Space for the handbrake
 - C changes the camera, T the time of day, R puts you back on a road, P pauses, M turns the sound off
-- On a phone, hold the left or right side of the screen to steer. The car drives by itself, and the buttons brake or go faster.
+- A gamepad works too: left stick to steer, triggers for gas and brake, A or the right shoulder button for the handbrake
+- On a phone, drag a finger left or right to steer. The car drives by itself, and the buttons brake or go faster. Both together pull the handbrake. Tilt steering is in the settings.
+- The settings on the start and pause screens change the steering sensitivity, camera distance, driving help and vibration.
 - The field of view slider is on the start and pause screens. The view also widens by itself as you go faster.
 
 Points come from passing cars closely, sliding and jumping. Fuel runs down, and the arrow next to the fuel gauge points to the nearest can.
@@ -31,6 +33,8 @@ Every push to `main` goes live by itself through Vercel. Work on a branch and me
 | File | What it does |
 | --- | --- |
 | `world.js` | The island: heights, roads, buildings, trees. Pure data. |
+| `input.js` | Keyboard, gamepad, touch and tilt, turned into one input |
+| `audio.js` | Engine, tires, wind and effects, all made in code |
 | `drive.js` | Car physics, traffic, collisions, fuel and points. No drawing. |
 | `scenery.js` | Draws the ground, roads, sea, grass, buildings and trees |
 | `sky.js` | Sky, clouds, sun, and the three times of day with their grading values |
