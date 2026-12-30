@@ -61,3 +61,61 @@ Graphics card time on Intel UHD at 1920x912, measured by test/cost.mjs before th
 
 ## Sound (audio.js: sound builder)
 - Exports of today stay. New `frame(state, dt)`, called every frame, also while paused: `{ rpm, gear, shift, load, gas, speed, slipF, slipR, surface, onRoad, air, rain 0..1, on bool }`. It replaces `drive` and `skid` once main.js calls it. `quiet()` silences all loops at once. No sound files.
+
+---
+
+# City (night of 31 December 2026)
+
+This part replaces every older rule above that says something else. The full wish list is private: never copy it or its pictures into this repo. Player cars, driving feel, quality settings, light.js and tests of today stay.
+
+## Rules
+- Each agent works in its own worktree and branch and edits only its files. The lead alone edits main.js, index.html, style.css, quality.js, README.md, CONTRACTS.md, NIGHT.md, tools/browser.mjs, test/shots.mjs, test/cost.mjs, and merges. Needs elsewhere go into the report as exact snippets.
+- Commit small and often. Never push, never touch `main`. Never weaken a test; replace it only when the rule itself changed, and say so.
+- Only CC0 or CC BY downloads, by direct link, never "NoAI", "non commercial", "standard" or from another game; source and licence go to assets/LICENSE.txt through the lead. No real brands. Never run downloaded code. Making things in code is preferred.
+- The Scorpio-N model is "NoAI": never look at pictures of it and do not change it. Remove cars of type or id `scorpio` before any picture.
+- Medium quality must stay at 14.5 ms GPU or less at 1920x912 on the Intel chip in the busiest street, at night, in rain. Budgets are below. Draw calls: under 420 in a frame, all together. No work over 4 ms in one frame while driving.
+- Browser scripts use `launch()` from tools/browser.mjs, at most about a minute per run. If another program uses the chip, do not trust times.
+- Text for the player: plain English, no dashes as punctuation. No map or minimap.
+- About 40 minutes per problem, then the simpler solution.
+
+## World data (world.js: world agent. Pure data, runs in Node)
+`createWorld(seed)` in under 1.5 s on this PC. `HALF`, `CELL`, `N` stay exports; the map grows to about 4.8 km across (HALF 2400, CELL 6). Sea level 0, sea all round. The world agent decides the plan of the city; all others only read this:
+
+- `nodes[i]`: `{ id, x, z, y, edges: [edge ids], signal: null | { offset, groups: [[edge ids], [edge ids]] }, r }` (r: size of the crossing).
+- `signalOf(node, edgeId, time)` gives 'green', 'yellow' or 'red'. Same answer for drawing and for rules.
+- `edges[i]`: as today `{ id, a, b, n, x, z, tx, tz, len, step, lanes, half, kind }`, plus `y` (Float32Array, height of the road), `kind` 'highway' (3 lanes each way), 'avenue' (2), 'coast' (2), 'street' (1), 'country' (1), 'ramp' (1, oneway), `oneway` (true: traffic only from a to b), `median` (half width of the divider, 0 without), `walk` (width of the pavement, 0 without), `limit` (m/s), `bridge` (list of [from, to] in metres along the edge), `area`.
+- `laneAt(e, way, lane)`: metres to the right of the middle, seen in the direction of travel. Lane 0 is the innermost. Positive for way 1 and -1 alike.
+- `ground(x, z, y)`: height under the wheels. With roads above each other, the one at or just below y + 1.5 counts; without y the highest. `land(x, z)`, `clear(x, z)`, `road(x, z, reach, y)`, `along(e, s)` (now also y), `solids(x, z)` as today. A solid may carry `y0`, `y1`; without them it reaches everywhere up. `bed(x, z)` stays exported for old callers.
+- `area(x, z)`: 'beach', 'downtown', 'homes', 'harbour', 'country', 'hills' or 'sea'.
+- `buildings[i]`: `{ kind, x, z, y, turn, w, d, floors, area, look, r, box, hw, hd }`. kind: 'house', 'shop', 'block', 'hotel', 'office', 'tower', 'warehouse', 'tank', 'crane', 'barn'. The front faces +z turned by `turn`. Foundations reach `FOUNDATION` below y.
+- `home`: `{ x, z, y, turn, hw, hd, garage: { x, z, h, hw, hd }, parking: [{ x, z, h }], start: { x, z, h } }`. garage is the floor inside, open to the driveway; h is the heading of a car that drove in. `start` is the same as `world.start`, on the driveway, facing the road.
+- `stations[i]`: `{ id, x, z, y, turn, layout 0..2, area, edge, canopy: { x, z, hw, hd }, pumps: [{ x, z }], shop: { x, z, hw, hd }, sign: { x, z } }`. Flat ground, two entrances, reachable, at least 14; driving from anywhere the nearest is under 1.6 km by road. Solids for pumps, shop and sign are in `solids`; the canopy is open.
+- Lists as today (`trees`, `rocks`, `rails`, `lamps`, `boards`, `benches`, `bins`, `bollards`, `stops`, `fences`, `bushes`, `boats`, `buoys`, `signs`), plus `dividers` (lists of points [x, y, z]), `parked` (`{ x, z, y, h, type, seed }`), `lights` (`{ x, z, y, turn, node, edge }`, traffic lights), `poles` (lists of points of a power line), `billboards` (`{ x, z, y, turn, look, w, h }`), `arches` (`{ x, z, y, turn, edge, s }`, signs over the highway).
+- `cans` is an empty list.
+
+## Rules of driving (drive.js, new flow.js: rules agent)
+- `sim.mode` 'infinite' (default) or 'fuel'; set before `start()`. Infinite: fuel stays 100, no run ever ends. Fuel: a full tank lasts about 8 minutes of normal driving, crashes and the sea cost some, empty and standing ends the run as today. No cans in either mode.
+- `sim.station`: `{ station, far, angle }` nearest by road or straight line, only in fuel mode, else null. `sim.filling` 0..1 (0 when not filling); stopped (under 1 m/s) within 3.2 m of a pump fills an empty tank in 3 s, in both modes only counted in fuel mode. Events `pump` (start), `filled`.
+- `sim.garage`: true while the car stands (under 1.5 m/s) inside `world.home.garage`; events `garage` on entry. `sim.reset()` and `sim.start()` as today; start is at home.
+- `sim.traffic` true or false: false removes all other cars at once and makes no new ones.
+- Traffic moves to flow.js: `createFlow(world, rand)` with `{ cars, step(dt, player), clear() }`; `sim.cars` stays the list. Cars keep `{ id, type, l, x, y, z, h, pitch, v, braking, loose, vx, vz, spin }` and get `blink` (-1 left, 0, 1 right). Several lanes, lane changes with blinker, stop at red, right speed for each edge, ramps, yield at crossings without signal. Up to 60 cars. Types: `kei`, `sedan`, `hatch`, `suv`, `taxi`, `van`, `pickup`, `bus`, `truck`, `scooter`. `KINDS[type] = { l, w, v, tall }`. No player car in traffic.
+
+## City models (new files city-models.js, stations.js, home.js: models agent)
+Functions that return geometry in the style of scenery-models.js (`Kit`, vertex attributes position, normal, color, surface, glow), drawn with the shared surface material, no drawing calls of their own:
+- city-models.js: `cityBuilding(spec, level)` for each `kind` of buildings, level 0 near, 1 middle, 2 far (a box with windows in the shader or colours, under 60 triangles); neon signs through a second list `neon` (`{ geometry, colour }`), `trafficLight()`, `billboard(look)`, `pole()`, `divider(points)`, `arch()`, `parkedCar` is not needed (traffic.js does it).
+- stations.js: `station(layout, brand, level)` with the Japanese look, `BRANDS` (three invented ones); parts that shine at night use glow, the price digits too.
+- home.js: `home(level)` with driveway, parking, open garage with a clean, lit inside.
+- Signs with letters are painted on one shared canvas atlas 2048x2048: `signAtlas()`.
+
+## Drawing the city (scenery.js, scenery-models.js, ground of roads: starts when the world is merged)
+Pieces of 240 m around the player are built ahead of time, at most 3 ms a frame, never while they are visible as a jump. Everything repeated is instanced for each piece.
+
+## Camera, speed and effects (new camera.js, new particles.js, post.js: camera agent)
+- `createCamera({ camera, world, settings, calm })` with `{ update(sim, dt, view, phase), cut(), kick 0..1 }`: takes over `aim()` of main.js with all views. Weight, catching up, field of view kick, and the speed ramp in one number `rush` 0..1 that everything reads. The bonnet and inside views stay.
+- post.js: motion blur from depth and the last camera matrix, the player's car stays sharp in the chase views (mask), `blur` strength 0 to 1 from settings, off with reduced motion. Cost on medium at most 1.0 ms.
+- particles.js: `createParticles(scene, { light, quality })` with `emit(kind, x, y, z, vx, vy, vz, n)`, kinds 'smoke', 'dust', 'spray', 'spark', 'leaf', 'exhaust', and `update(dt, camera)`. Movement is worked out in the vertex shader from birth time and start values; JavaScript writes only new particles.
+
+## Sound (audio.js, new engines.js), interface (new ui.js, ui.css, icons.js, garage-view.js), sky and textures (sky.js, light.js, textures.js, surface.js), traffic models (traffic.js): contracts follow when these agents start.
+
+## Budgets on medium, GPU ms, on top of today
+City drawing 1.5, stations and home 0.3, traffic 0.4, sky and light 0.4, blur and particles 1.2, interface 0.2. Find savings when you are over.
