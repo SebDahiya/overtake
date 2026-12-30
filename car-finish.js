@@ -4,6 +4,7 @@
 // reflections turns into plain roughness instead, so nothing crawls from far away.
 import * as THREE from './vendor/three.min.js';
 import { addLight } from './light.js';
+import { shadowOnly } from './traffic.js';
 
 /* ---------- What the car reflects ---------- */
 // Road, trees, sky with a few soft clouds, and one long bright strip above the car.
@@ -182,10 +183,18 @@ const DETAIL = {
 };
 
 // Worth turning: flakes per metre, how far they tilt, orange peel, smudges, dust.
-const NUMBERS = { FLAKES: 560, FLAKE_TILT: 0.42, PEEL: 130, PEEL_DEPTH: 0.006, SMUDGE: 0.10, DUST: 0.6, TREAD_MID: 0.80 };
+const NUMBERS = { FLAKES: 560, FLAKE_TILT: 0.42, PEEL: 130, PEEL_DEPTH: 0.006, SMUDGE: 0.03, DUST: 0.45, TREAD_MID: 0.80 };
 const defines = Object.entries(NUMBERS).map(([k, v]) => `#define ${k} ${v.toFixed(5)}\n`).join('');
 
 DETAIL.lens = DETAIL.glass;
+
+// The hemisphere light already gives the soft light of the sky, so the reflection map must not add it again.
+const NO_SOFT = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '');
+function plain(material) {
+  material.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', NO_SOFT); addLight(shader); };
+  material.customProgramCacheKey = () => 'car-plain';
+  return material;
+}
 
 function detailed(material, kind) {
   material.onBeforeCompile = (shader) => {
@@ -208,6 +217,7 @@ function detailed(material, kind) {
         #ifdef USE_CLEARCOAT
           material.clearcoatRoughness = min(1.0, material.clearcoatRoughness + coatGrain);
         #endif`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', NO_SOFT);
     if (kind === 'lens') shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       diffuseColor.a = clamp(opacity + max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)), 0.0, 1.0);
       #include <opaque_fragment>`);
@@ -220,14 +230,16 @@ function detailed(material, kind) {
 /* ---------- Materials by the name they have in the file ---------- */
 const FINISH = {
   // The red sits in the metal under the coat, so highlights stay red instead of turning pink.
-  paint: { kind: 'paint', color: '#c40b05', metalness: 0.36, roughness: 0.3, envMapIntensity: 1.35, clearcoat: 1, clearcoatRoughness: 0.05 },
-  window: { kind: 'glass', color: '#0b1116', metalness: 0.4, roughness: 0.07, envMapIntensity: 1.3 },
+  paint: { kind: 'paint', color: '#c00a05', metalness: 0.42, roughness: 0.34, envMapIntensity: 1.5, clearcoat: 1, clearcoatRoughness: 0.025 },
+  // A metal this dark is all reflection and no colour of its own, like tinted glass.
+  window: { kind: 'glass', color: '#4d565d', metalness: 1, roughness: 0.03, envMapIntensity: 1.2 },
   // Clear lamp covers: see through, except where something bright is reflected
   glass: { kind: 'lens', color: '#aab6bf', metalness: 0, roughness: 0.06, envMapIntensity: 1, transparent: true, opacity: 0.16, depthWrite: false },
-  lights: { kind: 'glass', color: '#e8eef2', metalness: 0.3, roughness: 0.1 },
-  silver: { kind: 'brushed', color: '#b9bdc2', metalness: 0.85, roughness: 0.28, envMapIntensity: 1.5 },
-  'silver wheel': { kind: 'rim', color: '#b9bdc2', metalness: 0.85, roughness: 0.27, envMapIntensity: 1.7 },
+  lights: { kind: 'glass', color: '#e8eef2', metalness: 0.3, roughness: 0.1, emissive: '#fff1da', emissiveIntensity: 0 },
+  silver: { kind: 'brushed', color: '#d2d5d8', metalness: 1, roughness: 0.13, envMapIntensity: 1.3 },
+  'silver wheel': { kind: 'rim', color: '#c2c6ca', metalness: 1, roughness: 0.22, envMapIntensity: 1.5 },
   plastic: { kind: 'plastic', color: '#101012', metalness: 0.1, roughness: 0.55 },
+  panel: { color: '#060607', metalness: 0, roughness: 0.12, envMapIntensity: 0.9 }, // where the model had letters
   full_black: { color: '#050505', metalness: 0, roughness: 0.9 },
   rubber: { kind: 'rubber', color: '#141414', metalness: 0, roughness: 0.82, envMapIntensity: 0.45 },
   'Material.001': { kind: 'caliper', color: '#f0a500', metalness: 0.2, roughness: 0.45 },
@@ -238,26 +250,76 @@ function makeMaterial(name, old, envMap) {
   if (look) {
     const { kind, ...values } = look;
     const material = new THREE[values.clearcoat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial']({ ...values, envMap });
-    return kind ? detailed(material, kind) : material;
+    return kind ? detailed(material, kind) : plain(material);
   }
   if (old.map) { // tail lamps and other lit pictures
     const tail = name === 'tail';
-    return new THREE.MeshStandardMaterial({ map: old.map, color: tail ? '#ff3a2a' : '#ffffff', emissive: tail ? '#ff2a18' : '#ffffff', emissiveMap: old.map, emissiveIntensity: 0.35, roughness: 0.3, envMap });
+    return plain(new THREE.MeshStandardMaterial({ map: old.map, color: tail ? '#ff3a2a' : '#ffffff', emissive: tail ? '#ff2a18' : '#ffffff', emissiveMap: old.map, emissiveIntensity: 0.35, roughness: 0.3, envMap }));
   }
-  return new THREE.MeshStandardMaterial({ color: old.color, metalness: Math.min(0.6, old.metalness ?? 0), roughness: Math.max(0.3, old.roughness ?? 0.6), envMap });
+  return plain(new THREE.MeshStandardMaterial({ color: old.color, metalness: Math.min(0.6, old.metalness ?? 0), roughness: Math.max(0.3, old.roughness ?? 0.6), envMap }));
 }
 
-// Gives the loaded model its materials. wheels: what to turn around x. tail: the brake lamps.
+/* ---------- A simple shape for the shadow ---------- */
+// The car is cut across at some places. From the middle of each cut, rays go out all round to the outermost point,
+// and the shape is drawn a little inside that. The wheels are plain discs. Everything is closed.
+function shadowShape(parts, wheels) {
+  const CUTS = 16, RAYS = 18, INSIDE = 0.05, MIDDLE = 0.6, from = -2.2, to = 2.21, reach = Array.from({ length: CUTS }, () => new Float32Array(RAYS)), v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const at = (i) => from + ((to - from) * i) / (CUTS - 1), rays = Array.from({ length: RAYS }, (_, k) => [Math.sin((k / RAYS) * 2 * Math.PI), Math.cos((k / RAYS) * 2 * Math.PI)]);
+  for (const { geometry: g } of parts) for (let t = 0; t < g.index.count; t += 3) {
+    v.forEach((p, k) => p.fromBufferAttribute(g.attributes.position, g.index.getX(t + k)));
+    if (v.some((p) => Math.abs(p.x) > 0.8 && p.y > 0.74 && p.z < -0.2 && p.z > -0.9)) continue; // the mirrors
+    const lo = Math.min(v[0].z, v[1].z, v[2].z), hi = Math.max(v[0].z, v[1].z, v[2].z);
+    for (let i = Math.max(0, Math.ceil(((lo - from) / (to - from)) * (CUTS - 1))); i < CUTS && at(i) <= hi; i++) {
+      const cut = []; // where this triangle crosses the cut
+      for (let k = 0; k < 3; k++) { const p = v[k], q = v[(k + 1) % 3], s = (at(i) - p.z) / (q.z - p.z); if (s >= 0 && s <= 1) cut.push([p.x + (q.x - p.x) * s, p.y + (q.y - p.y) * s - MIDDLE]); }
+      if (cut.length < 2) continue;
+      const [[ax, ay], [bx, by]] = cut, dx = bx - ax, dy = by - ay;
+      rays.forEach(([x, y], k) => { const d = x * dy - y * dx; if (Math.abs(d) < 1e-9) return; const s = (y * ax - x * ay) / d, r = (ax * dy - ay * dx) / d; if (s >= 0 && s <= 1 && r > reach[i][k]) reach[i][k] = r; });
+    }
+  }
+  const pos = [], tri = (...p) => pos.push(...p.flat());
+  const ring = reach.map((row, i) => rays.map(([x, y], k) => { const r = Math.max(0.05, row[k] - INSIDE); return [x * r, Math.max(0.16, MIDDLE + y * r), at(i)]; }));
+  for (let k = 0; k < RAYS; k++) {
+    const n = (k + 1) % RAYS;
+    for (let i = 0; i < CUTS - 1; i++) { tri(ring[i][k], ring[i + 1][n], ring[i + 1][k]); tri(ring[i][k], ring[i][n], ring[i + 1][n]); }
+    tri([0, MIDDLE, from], ring[0][n], ring[0][k]); tri([0, MIDDLE, to], ring[CUTS - 1][k], ring[CUTS - 1][n]);
+  }
+  for (const w of wheels) for (const side of [-1, 1]) for (let k = 0; k < 10; k++) {
+    const p = (j, x) => [side * x, w.y + 0.325 * Math.cos((j / 10) * 2 * Math.PI), w.z + 0.325 * Math.sin((j / 10) * 2 * Math.PI)], [a, b, c, d] = [p(k, 0.88), p(k + 1, 0.88), p(k + 1, 0.66), p(k, 0.66)], mid = [side * 0.88, w.y, w.z], back = [side * 0.66, w.y, w.z];
+    for (const t of [[a, b, c], [a, c, d], [mid, b, a], [back, d, c]]) side > 0 ? tri(t[0], t[2], t[1]) : tri(...t);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeBoundingSphere();
+  return g;
+}
+
+// Moves the triangles behind z = 1.7 into a mesh of their own. The model has small unreadable letters there.
+function cutPanel(mesh) {
+  const g = mesh.geometry, ix = g.index, keep = [], move = [];
+  for (let i = 0; i < ix.count; i += 3) (g.attributes.position.getZ(ix.getX(i)) > 1.7 ? move : keep).push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2));
+  const h = g.clone(); g.setIndex(keep); h.setIndex(move);
+  const panel = new THREE.Mesh(h, new THREE.Material()); panel.name = 'panel'; panel.material.name = 'panel';
+  mesh.parent.add(panel);
+}
+
+// Gives the loaded model its materials. wheels: what to turn around x. tail: the brake lamps. headLamps: raise its
+// emissiveIntensity to switch them on. shadowProxy: the only part that casts a shadow.
 export function finishCar(car, envMap) {
-  const wheels = [], made = {};
+  const wheels = [], made = {}, outside = [], letters = [];
+  car.traverse((o) => { if (o.isMesh && o.material.name === 'tex_shiny') letters.push(o); });
+  letters.forEach(cutPanel);
   car.traverse((o) => {
     const inWheel = o.name.startsWith('wheels') || o.parent?.name.startsWith('wheels');
     // Each wheel pair is a group; its parts turn along with it.
     if (o.name.startsWith('wheels') && !o.parent?.name.startsWith('wheels')) wheels.push(o);
     if (!o.isMesh) return;
-    o.castShadow = true;
     const name = o.material.name, key = name + (inWheel ? ' wheel' : '');
+    o.castShadow = false; o.receiveShadow = name !== 'glass';
+    if (name === 'paint' || name === 'window' || name === 'plastic') if (!inWheel) outside.push(o);
     o.material = made[key] ??= Object.assign(makeMaterial(key, o.material, envMap), { name: key });
   });
-  return { wheels, tail: made.tail ?? null, materials: Object.values(made) };
+  const shadowProxy = new THREE.Mesh(shadowShape(outside, wheels.map((w) => w.position)), shadowOnly());
+  shadowProxy.name = 'shadow'; shadowProxy.castShadow = true; shadowProxy.renderOrder = 7;
+  car.add(shadowProxy);
+  return { wheels, tail: made.tail ?? null, headLamps: made.lights ?? null, shadowProxy, materials: Object.values(made) };
 }

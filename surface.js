@@ -19,7 +19,7 @@ export const LOOK = {
   metal:   { normal: 1.5, shade: 1.5, rough: 1.0, vary: 0 },
   paint:   { normal: 1.0, shade: 1.0, rough: 1.0, vary: 0 },
   rubber:  { normal: 1.0, shade: 1.0, rough: 1.0, vary: 0 },
-  glass:   { normal: 1.0, shade: 1.0, rough: 1.0, vary: 0 },
+  glass:   { normal: 0,   shade: 1.0, rough: 1.0, vary: 0 },
   bark:    { normal: 1.0, shade: 1.0, rough: 1.0, vary: 0 },
 };
 const colour = (r, g, b) => ({ value: new THREE.Color(r, g, b) });

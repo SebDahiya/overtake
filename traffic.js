@@ -549,10 +549,13 @@ function carMaterial(envMap) {
   return material;
 }
 
+// For a mesh that only casts a shadow. It lies inside the car, and the shadow starts at the side that faces the sun.
+export const shadowOnly = () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.FrontSide });
+
 const MOST = 64; // cars of one model at the same time
 // cars: the list of drive.js. Call update once a frame after the camera has moved.
 export function createTraffic(scene, { envMap = null } = {}) {
-  const material = carMaterial(envMap), hidden = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.FrontSide }); // only its shadow is seen
+  const material = carMaterial(envMap), hidden = shadowOnly();
   const add = (geometry, count, m, { cast = false, receive = false } = {}) => {
     const o = new THREE.InstancedMesh(geometry, m, count);
     o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.frustumCulled = false; o.matrixAutoUpdate = false; o.castShadow = cast; o.receiveShadow = receive; o.count = 0; o.visible = false;

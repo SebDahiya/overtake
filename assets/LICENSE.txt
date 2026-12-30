@@ -4,4 +4,5 @@ by Karol Miklas / Lionsharp Studios (https://sketchfab.com/lionsharp)
 Licensed under Creative Commons Attribution-ShareAlike 4.0 (http://creativecommons.org/licenses/by-sa/4.0/)
 
 Changes: fewer polygons, clear coat shell, number plates and badge removed, front wheels straightened,
-new paint colour and materials. This modified model is shared under the same licence.
+new paint colour and materials, letters on the back replaced by a plain dark panel, a simple hidden shape that casts
+the shadow. This modified model is shared under the same licence.
