@@ -195,11 +195,11 @@ export function createCity(world, { scene, material, sky, weak = false }) {
 
   /* ---------- The station that is in use: a ring of light around its pumps ---------- */
   let shown = null, busy = false, pulse = 0;
-  const ringShape = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), strength = { value: 0 }, turnNow = { value: 0 }, ringTone = { value: new THREE.Color('#5fd0ff') };
-  const rings = new THREE.InstancedMesh(ringShape, new THREE.ShaderMaterial({ uniforms: { strength, turnNow, ringTone }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -60,
+  const ringShape = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), strength = { value: 0 }, turnNow = { value: 0 }, ringTone = { value: new THREE.Color('#0a8cff') };
+  const rings = new THREE.InstancedMesh(ringShape, new THREE.ShaderMaterial({ uniforms: { strength, turnNow, ringTone }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -60,
     vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4( position, 1.0 ); }',
     fragmentShader: `varying vec2 vAt; uniform float strength, turnNow; uniform vec3 ringTone;
-      void main() { float r = length( vAt ), line = smoothstep( 0.86, 0.9, r ) * smoothstep( 0.98, 0.94, r ), run = 0.65 + 0.35 * cos( 3.0 * atan( vAt.y, vAt.x ) - turnNow ); gl_FragColor = vec4( ringTone * ( ( line * run + 0.1 * smoothstep( 0.2, 0.9, r ) * step( r, 0.9 ) ) * strength ), 1.0 ); }` }), 8);
+      void main() { float r = length( vAt ), line = smoothstep( 0.86, 0.9, r ) * smoothstep( 0.98, 0.94, r ), run = 0.65 + 0.35 * cos( 3.0 * atan( vAt.y, vAt.x ) - turnNow ); gl_FragColor = vec4( ringTone * 1.4, min( 1.0, ( line * run + 0.12 * smoothstep( 0.2, 0.9, r ) * step( r, 0.9 ) ) * strength * 1.2 ) ); }` }), 8);
   rings.frustumCulled = false; rings.count = 0; rings.renderOrder = 6; rings.visible = false; scene.add(rings);
 
   /* ---------- Every frame ---------- */
