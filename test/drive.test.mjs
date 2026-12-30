@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, random, bed } from '../world.js';
-import { createDrive, TOP } from '../drive.js';
+import { createDrive } from '../drive.js';
+import { CARS } from '../cars.js';
+const TOP = CARS.porsche.top;
 const w = createWorld(), DT = 1 / 60;
 const fresh = (seed) => { const s = createDrive(w, random(seed)); s.start(); return s; };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));

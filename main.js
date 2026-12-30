@@ -1,12 +1,13 @@
 import * as THREE from './vendor/three.min.js';
 import { createWorld, bed } from './world.js';
-import { createDrive, TOP } from './drive.js';
+import { createDrive } from './drive.js';
 import { vehicleGeometries } from './models.js';
 import { createScenery } from './scenery.js';
 import { createSky, TIMES } from './sky.js';
 import { createPost } from './post.js';
 import { loadSurfaceTexture, surfaceMaterial } from './surface.js';
-import { finishCar } from './car-finish.js';
+import { finishCar, finishModel } from './car-finish.js';
+import { CARS, TRAFFIC } from './cars.js';
 import * as audio from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -37,7 +38,7 @@ const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiv
 
 const player = new THREE.Group(), body = new THREE.Group();
 player.rotation.order = 'YXZ'; player.add(body); scene.add(player);
-let wheels = [], front = [], tail = null, shiny = [];
+let wheels = [], front = [], tail = [], shiny = [];
 // The front wheels come as a pair. Cut them apart so each one can steer.
 function splitWheels(pair) {
   const out = [];
@@ -58,19 +59,59 @@ function splitWheels(pair) {
   pair.removeFromParent();
   return out;
 }
-const carReady = new THREE.GLTFLoader().loadAsync('assets/car.glb').then(({ scene: car }) => {
-  const done = finishCar(car, sky.env);
-  tail = done.tail; shiny = done.materials;
-  body.add(car);
-  for (const w of done.wheels) if (w.name.includes('front')) { front = splitWheels(w); wheels.push(...front.map((f) => f.spin)); } else wheels.push(w);
-}).catch((e) => {
-  console.warn('Car model did not load', e);
-  body.add(mesh(geo.player, paint));
-});
+// Loaded cars are kept, so going back to one is instant
+const garage = {}, ids = Object.keys(CARS);
+let picked = 0;
+function loadCar(id) {
+  return garage[id] ??= new THREE.GLTFLoader().loadAsync(CARS[id].file).then(({ scene: model }) => {
+    const env = sky.env;
+    if (id !== 'porsche') return { model, env, ...finishModel(model, env, CARS[id]) };
+    const done = finishCar(model, env), all = { model, env, wheels: [], front: [], tail: done.tail ? [done.tail] : [], materials: done.materials };
+    for (const w of done.wheels) if (w.name.includes('front')) { all.front = splitWheels(w); all.wheels.push(...all.front.map((f) => f.spin)); } else all.wheels.push(w);
+    return all;
+  }).catch((e) => { delete garage[id]; throw e; });
+}
+function light(car) { for (const m of car.materials) if ('envMap' in m) { m.envMap = sky.env; m.needsUpdate = true; } car.env = sky.env; }
+async function pick(id) {
+  const turn = ++picked, spec = CARS[id];
+  $('carName').textContent = spec.name; $('carFacts').textContent = 'Loading the car';
+  try {
+    const car = await loadCar(id);
+    if (turn !== picked) return; // another car was chosen in the meantime
+    if (car.env !== sky.env) light(car);
+    body.clear(); body.add(car.model);
+    sim.car = spec; ({ wheels, front, tail, materials: shiny } = car); look.car = id; store.set('car', id);
+    $('carFacts').textContent = `Top speed ${Math.round((spec.top * 3.6) / 10) * 10} km/h`;
+  } catch (e) {
+    console.warn('Car model did not load', e);
+    if (turn !== picked) return;
+    if (!body.children.length) body.add(mesh(geo.player, paint));
+    look.want = look.car ?? 'porsche'; $('carName').textContent = sim.car.name; $('carFacts').textContent = `The ${spec.name} did not load. Please try again.`;
+  }
+}
+function step(d) { look.want = ids[(ids.indexOf(look.want) + d + ids.length) % ids.length]; pick(look.want); }
+$('prevCar').addEventListener('click', () => step(-1)); $('nextCar').addEventListener('click', () => step(1));
+$('credits').innerHTML = Object.values(CARS).map((c) => `<li><a href="${c.from}" target="_blank" rel="noopener">${c.name}</a> by ${c.by}, modified, <a href="${c.license[1]}" target="_blank" rel="noopener">${c.license[0]}</a></li>`).join('');
+
+// Lighter versions of the same cars for traffic: points, normals, colours and surfaces in one small file each
+async function loadTraffic(id) {
+  const file = await (await fetch(`assets/cars/${id}.far`)).arrayBuffer(), [n, count] = new Uint32Array(file, 0, 2), pad = (b) => Math.ceil(b / 4) * 4;
+  let at = 8; const part = (T, k) => { const a = new T(file, at, n * k); at += pad(a.byteLength); return a; };
+  const p = part(Int16Array, 3), q = part(Int8Array, 3), c = part(Uint8Array, 3), s = part(Uint8Array, 1), ix = new Uint16Array(file, at, count);
+  const base = new Float32Array(c.length); for (let i = 0; i < c.length; i++) base[i] = (c[i] / 255) ** 2;
+  const shared = { position: new THREE.BufferAttribute(Float32Array.from(p, (v) => v / 4000), 3), normal: new THREE.BufferAttribute(Float32Array.from(q, (v) => v / 127), 3), surface: new THREE.BufferAttribute(Float32Array.from(s), 1) }, index = new THREE.BufferAttribute(ix, 1);
+  geo[id] = TRAFFIC[id].map((hex) => {
+    const g = new THREE.BufferGeometry(), col = base.slice(), tint = hex && new THREE.Color(hex);
+    if (tint) for (let i = 0; i < n; i++) if (s[i] === 8) { col[i * 3] = tint.r; col[i * 3 + 1] = tint.g; col[i * 3 + 2] = tint.b; }
+    for (const k in shared) g.setAttribute(k, shared[k]);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(index); g.computeBoundingSphere(); return g;
+  });
+}
+const trafficReady = Promise.all(Object.keys(TRAFFIC).map((id) => loadTraffic(id).catch((e) => console.warn('Traffic car did not load', id, e))));
 function setTime(key) {
   sky.set(key); store.set('time', key);
   paint.envMap = sky.env; paint.needsUpdate = true;
-  for (const m of shiny) if ('envMap' in m) { m.envMap = sky.env; m.needsUpdate = true; }
+  if (garage[look.car]) garage[look.car].then(light);
   document.querySelectorAll('[name=time]').forEach((o) => { o.checked = o.value === key; });
 }
 
@@ -90,7 +131,9 @@ function drawTraffic() {
     alive.add(c.id);
     let o = shown.get(c.id);
     if (!o) {
-      const list = geo[c.type], key = c.type + (c.id % list.length);
+      const list = geo[c.type];
+      if (!list) continue; // still loading
+      const key = c.type + '/' + (c.id % list.length);
       o = spare[key]?.pop() ?? mesh(list[c.id % list.length], paint);
       o.userData.key = key; o.rotation.order = 'YXZ'; o.visible = true; shown.set(c.id, o); scene.add(o);
     }
@@ -108,7 +151,7 @@ function drawSmall(time) {
   cans.instanceMatrix.needsUpdate = true;
   let n = 0;
   const patch = (x, y, z, h, p, r, l, lift) => { dummy.position.set(x, y + 0.02, z); dummy.rotation.set(p, h, r, 'YXZ'); dummy.scale.set(1 + lift * 0.4, 1, (l / 4.6) * (1 + lift * 0.3)); dummy.updateMatrix(); under.setMatrixAt(n++, dummy.matrix); };
-  if (sim.air < 0.5) patch(sim.x, world.ground(sim.x, sim.z), sim.z, sim.h, sim.pitch, sim.roll, 4.6, sim.air * 2);
+  if (sim.air < 0.5) patch(sim.x, world.ground(sim.x, sim.z), sim.z, sim.h, sim.pitch, sim.roll, sim.car.length, sim.air * 2);
   for (const c of sim.cars) if (n < 48) patch(c.x, c.y, c.z, c.h, c.pitch, 0, c.l, 0);
   under.count = n; under.instanceMatrix.needsUpdate = true; dummy.rotation.order = 'XYZ';
 }
@@ -237,7 +280,11 @@ addEventListener('keydown', (e) => {
     if (running && e.code === 'KeyR') { sim.reset(); look.snap = true; return; }
     if (running && e.code === 'KeyC') { look.view = (look.view + 1) % VIEWS.length; store.set('view', look.view); return; }
   }
-  if (!running) { if (e.code === 'Enter' && !e.repeat && document.activeElement === document.body) begin(); return; }
+  if (!running) { const free = document.activeElement === document.body || document.activeElement === $('go');
+    if (e.code === 'Enter' && !e.repeat && document.activeElement === document.body) begin();
+    if (free && e.code === 'ArrowLeft') step(-1); if (free && e.code === 'ArrowRight') step(1);
+    return;
+  }
   if (MAP[e.code]) { keys.add(MAP[e.code]); e.preventDefault(); }
 });
 addEventListener('keyup', (e) => keys.delete(MAP[e.code]));
@@ -271,12 +318,12 @@ function inside(x, z, y) { return world.solids(x, z).some((o) => { if (!o.box) r
 function aim(dt) {
   let fov = look.base;
   if (sim.phase === 'ready') {
-    const a = sim.h + 2.5 + Math.sin(time * 0.12) * 0.55, r = camera.aspect < 0.8 ? 8.6 : 6.6;
+    const a = sim.h + 2.5 + Math.sin(time * 0.12) * 0.55, r = (camera.aspect < 0.8 ? 11 : 6.6) + (sim.car.length - 4.6) + Math.max(0, sim.car.tall - 1.3) * 1.6;
     eye.set(sim.x - Math.sin(a) * r, 0, sim.z - Math.cos(a) * r); eye.y = Math.max(world.ground(eye.x, eye.z) + 0.5, sim.y + 1.25);
-    const off = camera.aspect > 1.2 ? 1.7 : 0; aimAt.set(sim.x + Math.cos(a) * off, sim.y + (camera.aspect < 0.8 ? -0.6 : 0.7), sim.z - Math.sin(a) * off); fov = 48;
+    const off = camera.aspect > 1.2 ? 1.7 : 0; aimAt.set(sim.x + Math.cos(a) * off, sim.y + (camera.aspect < 0.8 ? -3.1 : 0.7), sim.z - Math.sin(a) * off); fov = 48;
     camera.position.copy(eye); look.wide = 0;
   } else {
-    const v = VIEWS[look.view], k = clamp(sim.speed / TOP, 0, 1), away = sim.speed > 5 && sim.ahead > 0 ? wrap(Math.atan2(-sim.vx, -sim.vz) - sim.h) : 0;
+    const hood = look.view === 2, base = VIEWS[look.view], tall = sim.car.tall - 1.3, v = hood ? { back: -sim.car.eye[1], up: sim.car.eye[0], aim: sim.car.eye[0] - 0.07 } : { back: base.back + Math.max(0, tall) * 1.3 + (sim.car.length - 4.6) * 0.6, up: base.up + Math.max(0, tall) * 0.75, aim: base.aim + Math.max(0, tall) * 0.6 }, k = clamp(sim.speed / sim.car.top, 0, 1), away = sim.speed > 5 && sim.ahead > 0 ? wrap(Math.atan2(-sim.vx, -sim.vz) - sim.h) : 0;
     const want = sim.h + clamp(away, -0.7, 0.7) * 0.45;
     look.h += look.snap ? wrap(want - look.h) : wrap(want - look.h) * ease(look.view === 2 ? 22 : 5.5 + 3 * k, dt);
     look.y += look.snap ? sim.y - look.y : (sim.y - look.y) * ease(look.view === 2 ? 40 : 11, dt);
@@ -336,16 +383,17 @@ function draw(dt) {
   sky.uniforms.clock.value = time;
   accel += ((sim.ahead - wasAhead) / Math.max(dt, 0.004) - accel) * ease(7, dt); wasAhead = sim.ahead;
   player.position.set(sim.x, sim.y, sim.z); player.rotation.set(sim.pitch, sim.h, sim.roll);
-  body.rotation.set(clamp(accel * 0.0022, -0.045, 0.035), 0, clamp(-sim.yaw * sim.speed * 0.0036, -0.07, 0.07));
+  const lean = sim.car.lean;
+  body.rotation.set(clamp(accel * 0.0022, -0.045, 0.035) * lean, 0, clamp(-sim.yaw * sim.speed * 0.0036, -0.07, 0.07) * lean);
   body.position.y = 0.012 + (sim.onRoad ? 0.004 : 0.02) * Math.sin(time * 41) * Math.min(1, sim.speed / 15);
   player.visible = sim.phase === 'ready' || look.view !== 2;
-  if (!paused) for (const w of wheels) w.rotation.x -= (sim.ahead * dt) / 0.346;
+  if (!paused) for (const w of wheels) w.rotation.x -= (sim.ahead * dt) / (w.userData.radius ?? 0.346);
   for (const f of front) f.hub.rotation.y = -sim.steer * 0.48 * (1 - 0.6 * Math.min(1, sim.speed / 50));
-  if (tail) tail.emissiveIntensity = sim.brake || sim.hand ? 5 : 0.9;
+  for (const m of tail) m.emissiveIntensity = sim.brake || sim.hand ? 5 : 0.9;
   drawTraffic(); drawSmall(time); aim(dt); hud();
   const ahead = 34 * Math.min(1, camera.aspect); sky.follow(sim.x - Math.sin(look.h) * ahead, sim.y, sim.z - Math.cos(look.h) * ahead);
   scenery.update(camera, manual || !!look.fresh); look.fresh = false;
-  audio.drive(sim.speed, !!sim.gas, sim.phase === 'playing' && !paused);
+  audio.drive(sim.speed, !!sim.gas, sim.phase === 'playing' && !paused, sim.car);
   renderer.info.reset();
   const blur = calm.matches || weak || look.view === 2 ? 0 : clamp((sim.speed - 30) / 45, 0, 1) * 0.055;
   post.render(scene, camera, { blur, wet: sim.wet > 0 ? 0.6 : 0 });
@@ -360,9 +408,10 @@ function frame(now) {
   draw(dt);
   requestAnimationFrame(frame);
 }
-const mapsReady = maps.ready;
+const carReady = pick(look.want = store.get('car', 'porsche') in CARS ? store.get('car', 'porsche') : 'porsche');
+const mapsReady = Promise.all([maps.ready, trafficReady]);
 $('go').disabled = false;
 if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016)); else requestAnimationFrame(frame);
 
 // Handles for the browser tests
-window.__game = { THREE, scene, camera, renderer, post, sky, scenery, world, sim, look, begin, pause, keys, setTime, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, get quality() { return quality; }, set quality(v) { quality = v; resize(); } };
+window.__game = { THREE, scene, camera, renderer, post, sky, scenery, world, sim, look, begin, pause, keys, setTime, pick, ids, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, get quality() { return quality; }, set quality(v) { quality = v; resize(); } };

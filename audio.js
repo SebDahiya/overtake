@@ -27,11 +27,11 @@ export function toggle() {
   if (ctx) out.gain.setTargetAtTime(muted ? 0 : 0.7, ctx.currentTime, 0.02);
   return muted;
 }
-export function drive(speed, boosting, on) {
+export function drive(speed, boosting, on, car = { top: 74, note: 1 }) {
   if (!ctx) return;
   // Six gears, so the pitch climbs and drops
-  const gear = Math.min(5, Math.floor(speed / 13)), rev = (speed - gear * 13) / 13;
-  const hz = 44 + gear * 7 + Math.min(1.1, rev) * 46, t = ctx.currentTime;
+  const gear = Math.min(5, Math.floor(speed / (car.top / 5.7))), rev = speed / (car.top / 5.7) - gear;
+  const hz = (44 + gear * 7 + Math.min(1.1, rev) * 46) * car.note, t = ctx.currentTime;
   engine.frequency.setTargetAtTime(hz, t, 0.05);
   sub.frequency.setTargetAtTime(hz / 2, t, 0.05);
   filter.frequency.setTargetAtTime(boosting ? 900 : 480, t, 0.1);

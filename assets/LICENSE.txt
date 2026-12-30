@@ -1,7 +1,38 @@
+Car models used in this game. Every model was changed: fewer polygons, parts that cannot be seen removed,
+wheels split so they can turn, textures made smaller, and new materials. Some have a new paint colour.
+A second, lighter version of some cars (.far files) is used for traffic.
+
 car.glb is based on "(FREE) Porsche 911 Carrera 4S"
 https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf
 by Karol Miklas / Lionsharp Studios (https://sketchfab.com/lionsharp)
-Licensed under Creative Commons Attribution-ShareAlike 4.0 (http://creativecommons.org/licenses/by-sa/4.0/)
+Creative Commons Attribution-ShareAlike 4.0 (http://creativecommons.org/licenses/by-sa/4.0/)
+This modified model is shared under the same licence.
 
-Changes: fewer polygons, clear coat shell, number plates and badge removed, front wheels straightened,
-new paint colour and materials. This modified model is shared under the same licence.
+cars/599xx, cars/812comp and cars/purosangue are based on
+https://sketchfab.com/3d-models/2011-ferrari-599xx-evolution-6fe49993c4a94984ae01d6d10923a544
+https://sketchfab.com/3d-models/2023-ferrari-812-competizione-2a1c6415c50048e0abdca02067fae59d
+https://sketchfab.com/3d-models/2023-ferrari-purosangue-541dc84c37174356a7b0efd44904593d
+by Ddiaz Design (https://sketchfab.com/ddiaz-design)
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
+These modified models are shared under the same licence and may not be used commercially.
+
+cars/sf26 is based on
+https://sketchfab.com/3d-models/2026-ferrari-sf-26-e5ca6cecdc42449283f4bed27360f2a7
+by Dave Love SketchFab (https://sketchfab.com/Tyler_Dave)
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/fortuner is based on
+https://sketchfab.com/3d-models/toyota-fortuner-2021-a70b997f11b7482e9affbf318a508f85
+by Asadawut.Kaewma (https://sketchfab.com/Asadawut.Kaewma)
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/scorpio is based on
+https://sketchfab.com/3d-models/2022-mahindra-scorpio-n-538b10f2860f44e694dc3e9d3e223bf8
+by BHP3D (https://sketchfab.com/BHP3D), who also credits Modding Beast for the model and textures
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+The author adds: "NoAI: This model may not be used in datasets for, in the development of, or as inputs to generative AI programs."
+
+cars/xuv700 is based on
+https://sketchfab.com/3d-models/2022-mahindra-xuv700-27ca02ad7d4f49e9832e27325a4621b7
+by DogeAvalon2006 (https://sketchfab.com/amirbuilds2000)
+Sketchfab Free Standard licence (https://sketchfab.com/licenses)

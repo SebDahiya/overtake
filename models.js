@@ -174,52 +174,6 @@ function playerCar() {
   return b.build();
 }
 
-function sedan(P, { hatch = false } = {}) {
-  const b = new Builder(S.paint);
-  b.loft([
-    { z: 2.35, y0: 0.4, y1: 0.95, w0: 0.96, w1: 0.92 },
-    { z: 1.2, y0: 0.26, y1: 1.0, w0: 1.04, w1: 0.97 },
-    { z: -1.0, y0: 0.26, y1: 0.98, w0: 1.04, w1: 0.96 },
-    { z: -2.35, y0: 0.38, y1: 0.86, w0: 0.97, w1: 0.9 },
-  ], P);
-  cabin(b, { back: hatch ? 2.2 : 1.5, front: -1.15, roofBack: hatch ? 1.7 : 0.95, roofFront: -0.4, y0: 0.97, y1: 1.56, w0: 0.92, w1: 0.74, paint: P });
-  b.on(S.metal);
-  for (const z of [2.38, -2.38]) b.box(0, 0.5, z, 2.0, 0.16, 0.16, '#c9ccd0');
-  for (const s of [-1, 1]) {
-    b.on(S.plain).box(s * 0.72, 0.76, 2.36, 0.4, 0.17, 0.05, RED_LIGHT);
-    b.box(s * 0.66, 0.7, -2.36, 0.36, 0.18, 0.05, '#fff3cf');
-    b.on(S.paint).box(s * 1.06, 1.08, -0.75, 0.2, 0.14, 0.14, P);
-  }
-  b.on(S.plain).box(0, 0.74, 2.37, 0.52, 0.16, 0.04, '#eeeeea');
-  wheels(b, 0.95, 1.45, -1.45);
-  return b.build();
-}
-
-function coupe(P, stripe) {
-  const b = new Builder(S.paint), c = V(0, 0.5, 0);
-  const body = b.loft([
-    { z: 2.2, y0: 0.4, y1: 0.98, w0: 0.92, w1: 0.86 },
-    { z: 1.3, y0: 0.25, y1: 1.0, w0: 1.02, w1: 0.95 },
-    { z: -0.8, y0: 0.25, y1: 0.93, w0: 0.99, w1: 0.92 },
-    { z: -2.2, y0: 0.34, y1: 0.74, w0: 0.92, w1: 0.82 },
-  ], P);
-  const top = cabin(b, { back: 1.75, front: -0.95, roofBack: 0.75, roofFront: -0.2, y0: 0.94, y1: 1.42, w0: 0.87, w1: 0.68, paint: P });
-  if (stripe) {
-    for (const t of body.tops) b.patch(t, 0.36, 0.64, 0, 1, stripe, c, 0.014);
-    b.patch(top.tops[0], 0.32, 0.68, 0, 1, stripe, top.mid, 0.014);
-    b.patch(body.back, 0.38, 0.62, 0.1, 1, stripe, c, 0.014);
-  }
-  b.box(0, 1.06, 2.1, 1.7, 0.06, 0.26, P);
-  b.on(S.plain).box(0, 0.45, 2.2, 1.74, 0.16, 0.1, DARK);
-  for (const s of [-1, 1]) {
-    b.on(S.plain).box(s * 0.62, 0.76, 2.21, 0.4, 0.15, 0.05, RED_LIGHT);
-    b.box(s * 0.6, 0.6, -2.18, 0.34, 0.14, 0.06, '#fff3cf');
-    b.on(S.paint).box(s * 1.0, 1.02, -0.6, 0.2, 0.13, 0.15, P);
-  }
-  wheels(b, 0.92, 1.36, -1.36);
-  return b.build();
-}
-
 function truck() {
   const b = new Builder(S.paint), W = '#f3efe4', T = '#2f9c95';
   const cargo = b.box(0, 1.85, 1.0, 2.24, 2.2, 5.2, W);
@@ -258,9 +212,6 @@ function fuelCan() {
 export function vehicleGeometries() {
   return {
     player: playerCar(),
-    sedan: [sedan('#f0a11d'), sedan('#e9e4d6'), sedan('#7fb8d6', { hatch: true })],
-    coupe: [coupe('#f4dc14'), coupe('#f4dc14'), coupe('#ff7f32')],
-    muscle: [coupe('#2456d8', '#ffffff')],
     truck: [truck()],
     fuel: [fuelCan()],
   };

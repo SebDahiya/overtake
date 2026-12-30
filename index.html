@@ -4,16 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Overtake</title>
-<meta name="description" content="An open world driving game that runs in the browser. Drive a Porsche 911 anywhere on an island with a town, hills and a coast road.">
+<meta name="description" content="An open world driving game that runs in the browser. Drive one of eight cars anywhere on an island with a town, hills and a coast road.">
 <meta name="theme-color" content="#1c2a3a">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="vendor/saira.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/car.glb" as="fetch" crossorigin>
 <link rel="modulepreload" href="vendor/three.min.js">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-phase="ready">
-<canvas id="view" aria-label="A red Porsche 911 on an island road, seen from behind"></canvas>
+<canvas id="view" aria-label="Your car on an island road, seen from behind"></canvas>
 
 <div class="hud top">
   <div class="panel"><span class="label">Score</span><output id="score">000000</output></div>
@@ -39,6 +38,11 @@
     <div><dt>Close passes</dt><dd id="rCars"></dd></div>
     <div><dt>Best score</dt><dd id="rBest"></dd></div>
   </dl>
+  <div id="garage">
+    <button id="prevCar" aria-label="Previous car"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M10.5 2.5L5 8l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button>
+    <p aria-live="polite"><strong id="carName"></strong><span id="carFacts"></span></p>
+    <button id="nextCar" aria-label="Next car"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M5.5 2.5L11 8l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button>
+  </div>
   <button id="go">Drive</button>
   <fieldset id="times">
     <legend>Time of day</legend>
@@ -58,7 +62,7 @@
     <li><kbd>M</kbd> Sound</li>
   </ul>
   <p id="touch">Hold the left or right side to steer. The car drives by itself, and the buttons brake or go faster.</p>
-  <p id="credit">Car: <a href="https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf" target="_blank" rel="noopener">Porsche 911 Carrera 4S</a> by <a href="https://sketchfab.com/lionsharp" target="_blank" rel="noopener">Lionsharp Studios</a>, modified, <a href="http://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
+  <details id="credit"><summary>Car model credits</summary><ul id="credits"></ul></details>
 </main>
 
 <div id="pedals"><button id="brake">Brake</button><button id="gas">Faster</button></div>

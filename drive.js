@@ -1,18 +1,19 @@
 // The rules: how the car drives, what the traffic does, fuel and points. No drawing in here.
 // Heading 0 looks along -z. Forward is (-sin h, -cos h), right is (cos h, -sin h).
 import { clamp, bed, HALF } from './world.js';
+import { CARS as GARAGE } from './cars.js';
 
-export const TOP = 74, CARS = 42;
+export const CARS = 42;
 export const KINDS = {
-  sedan: { l: 4.8, v: 1 }, coupe: { l: 4.4, v: 1.12 }, muscle: { l: 4.6, v: 1.2 }, truck: { l: 7.4, v: 0.85 },
+  fortuner: { l: 4.8, v: 1 }, scorpio: { l: 4.7, v: 1.03 }, xuv700: { l: 4.7, v: 1.06 }, purosangue: { l: 5, v: 1.15 }, '812comp': { l: 4.7, v: 1.22 }, '599xx': { l: 4.7, v: 1.25 }, truck: { l: 7.4, v: 0.85 },
 };
-const PICK = ['sedan', 'sedan', 'coupe', 'sedan', 'coupe', 'muscle', 'truck'];
+const PICK = ['fortuner', 'scorpio', 'xuv700', 'fortuner', 'scorpio', 'xuv700', 'purosangue', '812comp', 'truck', 'fortuner', 'scorpio', 'xuv700', 'purosangue', 'truck', '599xx'];
 const toward = (v, t, d) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
 const TRIM = 11; // traffic leaves its lane this far from a crossing and turns
 
 export function createDrive(world, rand = Math.random) {
   const s = {
-    phase: 'ready', x: 0, z: 0, y: 0, h: 0, vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, ahead: 0, side: 0, speed: 0,
+    phase: 'ready', car: GARAGE.porsche, x: 0, z: 0, y: 0, h: 0, vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, ahead: 0, side: 0, speed: 0,
     pitch: 0, roll: 0, air: 0, onRoad: true, slip: 0, gas: 0, brake: 0, hand: false,
     fuel: 100, score: 0, distance: 0, passed: 0, wet: 0, drift: 0, hurt: 0, cars: [], events: [], can: null, id: 0,
   };
@@ -150,7 +151,7 @@ export function createDrive(world, rand = Math.random) {
   }
   function contacts() {
     const R = 0.98;
-    for (const at of [1.3, -1.3]) {
+    for (const at of [s.car.nose, -s.car.nose]) {
       let px = s.x - Math.sin(s.h) * at, pz = s.z - Math.cos(s.h) * at;
       for (const o of world.solids(px, pz)) {
         let nx, nz, deep;
@@ -208,12 +209,12 @@ export function createDrive(world, rand = Math.random) {
     let ahead = s.vx * fx + s.vz * fz, side = s.vx * -fz + s.vz * fx;
 
     if (!flying) {
-      const top = s.onRoad ? TOP : 36, dir = ahead >= -0.5 ? 1 : -1;
-      const fast = Math.abs(ahead), turn = Math.min(fast * 0.24, (s.onRoad ? 19 : 13) / Math.max(8, fast)) * (hand && fast > 6 ? 1.75 : 1);
+      const spec = s.car, top = s.onRoad ? spec.top : spec.offTop, dir = ahead >= -0.5 ? 1 : -1;
+      const fast = Math.abs(ahead), turn = Math.min(fast * 0.24, (s.onRoad ? spec.turn : spec.offTurn) / Math.max(8, fast)) * (hand && fast > 6 ? 1.75 : 1);
       s.yaw += (-s.steer * turn * dir - s.yaw) * (1 - Math.exp(-(hand ? 5 : 9) * dt));
       let a = 0;
-      if (gas) a += ahead < -0.5 ? 22 * gas : 14.5 * gas * Math.max(0, 1 - (Math.max(0, ahead) / top) ** 1.7);
-      if (brake) a -= ahead > 0.6 ? 25 * brake : 9 * brake * Math.max(0, 1 + ahead / 9);
+      if (gas) a += ahead < -0.5 ? 22 * gas : spec.pull * gas * Math.max(0, 1 - (Math.max(0, ahead) / top) ** 1.7);
+      if (brake) a -= ahead > 0.6 ? (12 + spec.turn * 0.7) * brake : 9 * brake * Math.max(0, 1 + ahead / 9);
       if (hand) a -= Math.sign(ahead) * Math.min(9, fast * 3);
       a -= ahead * (gas ? 0.004 : 0.06) + (gas || brake ? 0 : Math.sign(ahead) * Math.min(1.6, fast * 2));
       if (dry) a -= Math.sign(ahead) * Math.min(3, fast * 3); // an empty tank rolls to a stop in a few seconds
@@ -266,7 +267,7 @@ export function createDrive(world, rand = Math.random) {
   // input: steer -1 to 1, gas and brake 0 to 1, hand true or false
   s.step = (dt, input = {}) => {
     s.hurt = Math.max(0, s.hurt - dt);
-    const n = Math.max(1, Math.ceil(dt * 90)), h = dt / n;
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
     for (let i = 0; i < n; i++) car(h, input);
     traffic(dt);
     if (s.phase !== 'playing') return;

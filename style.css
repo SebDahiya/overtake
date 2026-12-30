@@ -57,7 +57,14 @@ legend { margin-bottom: 6px; padding: 0; }
 #keys { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; padding: 0; list-style: none; font-size: 15px; font-weight: 500; }
 kbd { display: inline-block; min-width: 25px; margin-right: 4px; padding: 0 6px; border-radius: 5px; background: rgb(255 255 255 / .16); font: inherit; font-weight: 700; text-align: center; }
 #touch { display: none; margin-top: 16px; font-size: 15px; line-height: 1.45; }
-#credit { margin-top: 16px; font-size: 13px; line-height: 1.4; opacity: .75; }
+#garage { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin-bottom: 12px; text-align: center; }
+#garage button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: rgb(255 255 255 / .1); transition: background .15s; }
+#garage button:hover { background: rgb(255 255 255 / .2); }
+#garage strong { display: block; font-size: 20px; font-weight: 700; line-height: 1.2; }
+#garage span { font-size: 15px; font-weight: 500; opacity: .8; }
+#credit { margin-top: 16px; font-size: 13px; line-height: 1.4; }
+#credit summary { cursor: pointer; opacity: .8; }
+#credit ul { margin-top: 6px; padding: 0; list-style: none; display: grid; gap: 4px; opacity: .85; }
 #credit a { color: inherit; }
 #results { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; margin: 16px 0 20px; }
 #results dt { font-size: 15px; font-weight: 500; opacity: .8; }
@@ -72,6 +79,11 @@ kbd { display: inline-block; min-width: 25px; margin-right: 4px; padding: 0 6px;
   #pedals button { pointer-events: auto; width: 100px; height: 66px; border-radius: 12px; background: var(--ink); font-size: 18px; font-weight: 700; touch-action: none; }
   #pedals button.on { background: var(--red); }
   .bottom, .speed { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 82px); }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  #sheet { top: auto; bottom: 14px; translate: -50% 0; }
+  body[data-phase=ready] #lead { display: none; }
+  body[data-phase=ready] #title { font-size: 28px; margin-bottom: 12px; }
 }
 @media (max-width: 600px), (max-height: 520px) {
   .top { top: max(12px, env(safe-area-inset-top)); gap: 6px; }
