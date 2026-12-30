@@ -525,3 +525,61 @@ export function buoy() {
   const b = new Kit(S.plain); b.cylinder(0, 0.15, 0, 0.62, 0.7, 0.8, 12, '#c93a24'); b.cylinder(0, 1.0, 0, 0.42, 0.16, 1.0, 10, '#c93a24'); b.cylinder(0, 0.62, 0, 0.5, 0.45, 0.16, 12, '#f0ebdf'); b.part(S.metal).cylinder(0, 1.7, 0, 0.04, 0.04, 0.5, 5, '#3b4046'); b.part(S.plain, 0, 0.95).cylinder(0, 2.0, 0, 0.1, 0.07, 0.18, 8, '#ffcf7a');
   return b.build();
 }
+
+/* ---------- Very far trees, a dozen triangles each ---------- */
+export function farTree(kind) {
+  const b = new Kit(SOFT.leaf);
+  const blob = (x, y, z, w, h, colour) => { const c = V(x, y - h * 0.3, z); b.soft = (p) => p.clone().sub(c).normalize(); b.mesh(new THREE.OctahedronGeometry(1, 0), new THREE.Matrix4().makeScale(w, h, w).setPosition(x, y, z), (p) => lin(colour).clone().multiplyScalar(0.62 + 0.38 * clamp((p.y - y) / h + 0.6, 0, 1))); };
+  if (kind === 0) { blob(0, 3.0, 0, 2.05, 1.75, '#4f7227'); }
+  else if (kind === 1) { b.soft = (p) => V(p.x, 0.6, p.z).normalize(); for (let k = 0; k < 5; k++) { const at = (j) => V(Math.cos((j / 5) * TAU) * 1.55, 0.9, Math.sin((j / 5) * TAU) * 1.55); b.tri(at(k + 1), at(k), V(0, 6.3, 0), '#2f4d25'); } }
+  else {
+    b.soft = (p) => V(p.x - 0.75, 1, p.z).normalize();
+    for (let k = 0; k < 7; k++) { const a = (k / 7) * TAU, d = V(Math.cos(a), 0, Math.sin(a)), s = V(-d.z, 0, d.x), top = V(0.75, 6.5, 0), mid = top.clone().addScaledVector(d, 1.5).add(V(0, 0.25, 0)), tip = top.clone().addScaledVector(d, 2.7).add(V(0, -1.2, 0)); b.tri(top, mid.clone().addScaledVector(s, 0.5), tip, '#5f7a30'); b.tri(top, tip, mid.clone().addScaledVector(s, -0.5), '#54702b'); }
+  }
+  b.soft = () => V(0, 0, 1); const lean = kind === 2 ? 0.75 : 0, h = [2, 1, 6.4][kind], w = 0.17;
+  b.quad(V(-w, -0.3, 0), V(w, -0.3, 0), V(w * 0.7 + lean, h, 0), V(-w * 0.7 + lean, h, 0), kind === 2 ? '#8a7055' : '#5a4433'); b.quad(V(0, -0.3, -w), V(0, -0.3, w), V(lean, h, w * 0.7), V(lean, h, -w * 0.7), kind === 2 ? '#8a7055' : '#5a4433');
+  b.soft = null; return b.build();
+}
+
+/* ---------- Beach and harbour ---------- */
+// An umbrella with two beds and a towel. dye 1 is the colour of its own cloth
+export function umbrella(level) {
+  const b = new Kit(S.metal), n = level ? 6 : 10, R = 1.35, top = 2.45, rim = 2.0;
+  b.cylinder(0, 1.2, 0, 0.025, 0.025, 2.5, level ? 3 : 6, '#d9d6cc');
+  for (let k = 0; k < n; k++) {
+    const at = (j, r, y) => V(Math.cos((j / n) * TAU) * r, y, Math.sin((j / n) * TAU) * r), plain = k % 2;
+    b.part(S.plain, plain ? 0 : 1); const c = plain ? '#f3eee2' : '#ffffff';
+    b.tri(at(k + 1, R, rim), at(k, R, rim), V(0, top, 0), c); b.tri(at(k, R, rim), at(k + 1, R, rim), V(0, top - 0.03, 0), plain ? '#a9a498' : '#999999');
+    if (!level) b.quad(at(k + 1, R, rim - 0.14), at(k, R, rim - 0.14), at(k, R, rim), at(k + 1, R, rim), c);
+  }
+  for (const s of [-1, 1]) {
+    b.part(S.plain); b.box(s * 0.95, 0.3, 0.1, 0.66, 0.07, 1.3, '#f1ece0'); b.quad(V(s * 0.95 - 0.33, 0.33, -0.5), V(s * 0.95 + 0.33, 0.33, -0.5), V(s * 0.95 + 0.33, 0.8, -1.05), V(s * 0.95 - 0.33, 0.8, -1.05), '#f1ece0');
+    b.quad(V(s * 0.95 + 0.33, 0.33, -0.5), V(s * 0.95 - 0.33, 0.33, -0.5), V(s * 0.95 - 0.33, 0.8, -1.05), V(s * 0.95 + 0.33, 0.8, -1.05), '#c9c3b5');
+    if (!level) { for (const [x, z] of [[-0.28, -0.4], [0.28, -0.4], [-0.28, 0.65], [0.28, 0.65]]) b.box(s * 0.95 + x, 0.1, z, 0.05, 0.4, 0.05, '#d8d2c4'); b.part(S.plain, 1).box(s * 0.95, 0.345, 0.2, 0.5, 0.03, 0.9, '#ffffff'); }
+  }
+  return b.build();
+}
+// 12.2 m long along x, 2.6 m high. dye 2 is its own colour
+export function container(level) {
+  const b = new Kit(S.metal), X = 6.08, Z = 1.22, H = 2.59, C = '#ffffff', D = '#b9b9b9'; b.part(S.paint, 2);
+  b.quad(V(-X, H, Z), V(X, H, Z), V(X, H, -Z), V(-X, H, -Z), '#d6d6d6');
+  for (const s of [-1, 1]) {
+    const at = (x, y, o) => V(x * s, y, (Z - o) * s), n = level ? 0 : 32;
+    if (level) b.quad(at(-X, 0, 0), at(X, 0, 0), at(X, H, 0), at(-X, H, 0), '#dddddd');
+    for (let k = 0; k < n; k++) { const x0 = -X + 0.12 + (k * (2 * X - 0.24)) / n, w = (2 * X - 0.24) / n, i = k % 2 ? 0.05 : 0, j = k % 2 ? 0 : 0.05; b.quad(at(x0, 0.16, i), at(x0 + w * 0.7, 0.16, i), at(x0 + w * 0.7, H - 0.12, i), at(x0, H - 0.12, i), k % 2 ? '#d2d2d2' : C); b.quad(at(x0 + w * 0.7, 0.16, i), at(x0 + w, 0.16, j), at(x0 + w, H - 0.12, j), at(x0 + w * 0.7, H - 0.12, i), '#a6a6a6'); }
+    if (!level) for (const y of [0.08, H - 0.06]) b.box(0, y, Z * s - 0.03 * s, 2 * X, 0.16, 0.07, D);
+    const end = (z, y, o = 0) => V((X + o) * s, y, -z * s); b.quad(end(-Z, 0), end(Z, 0), end(Z, H), end(-Z, H), '#e2e2e2');
+    if (!level) { for (const z of [-Z + 0.06, Z - 0.06]) b.box(X * s, H / 2, z, 0.12, H, 0.12, D); if (s > 0) { b.part(S.metal); for (const z of [-0.75, -0.25, 0.25, 0.75]) b.box(X + 0.05, H / 2, z, 0.04, H - 0.3, 0.04, '#c9ccd0'); b.part(S.paint, 2); } }
+  }
+  return b.build();
+}
+
+/* ---------- Under the bridges ---------- */
+export function pillar() { const b = new Kit(S.stone); b.shade = (p) => 0.75 + 0.25 * p.y; b.cylinder(0, 0.5, 0, 0.9, 0.9, 1, 12, '#a89f92'); return b.build(); }
+export function pillarHead() {
+  const b = new Kit(S.stone), at = (s) => (x, y) => V(x * s, y, 0.8 * s), c = '#aaa194';
+  for (const s of [-1, 1]) { const p = at(s); b.quad(p(-1.1, -1.5), p(1.1, -1.5), p(4.2, -0.4), p(-4.2, -0.4), c); b.quad(p(-4.2, -0.4), p(4.2, -0.4), p(4.2, 0.05), p(-4.2, 0.05), c);
+    b.quad(V(s * 1.1, -1.5, -0.8 * s), V(s * 4.2, -0.4, -0.8 * s), V(s * 4.2, -0.4, 0.8 * s), V(s * 1.1, -1.5, 0.8 * s), '#847b70'); b.quad(V(s * 4.2, -0.4, 0.8 * s), V(s * 4.2, -0.4, -0.8 * s), V(s * 4.2, 0.05, -0.8 * s), V(s * 4.2, 0.05, 0.8 * s), c); }
+  b.quad(V(-1.1, -1.5, -0.8), V(1.1, -1.5, -0.8), V(1.1, -1.5, 0.8), V(-1.1, -1.5, 0.8), '#6f675d');
+  return b.build();
+}
