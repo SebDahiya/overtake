@@ -4,6 +4,7 @@ import { createDrive, RADIUS } from './drive.js';
 import { vehicleGeometries, createTraffic } from './models.js';
 import { createScenery } from './scenery.js';
 import { createCity } from './city.js';
+import { createDriveway } from './driveway.js';
 import { createSky, TIMES } from './sky.js';
 import { createPost } from './post.js';
 import { loadSurfaceTexture, surfaceMaterial } from './surface.js';
@@ -84,6 +85,7 @@ function loadCar(id) {
     return all;
   }).catch((e) => { delete garage[id]; throw e; });
 }
+const driveway = createDriveway(scene, world, surfaceMaterial(maps.texture, { ...seen, envMap: sky.env, envMapIntensity: 0.6, side: THREE.DoubleSide }));
 const tunes = store.get('tunes', {}), hall = createHall(renderer);
 const colours = (car, names) => car.materials.filter((m) => names.includes(m.name.split('~')[0]));
 const has = (car) => ({ rim: colours(car, ['rim', 'silver wheel']).length > 0, glass: colours(car, ['glass', 'window']).length > 0 });
@@ -107,6 +109,7 @@ async function pick(id) {
     if (turn !== picked) return; // another car was chosen in the meantime
     hall.leave(); shell.clear(); shell.add(car.model); current = car;
     ({ wheels, front, tail, headLamps } = car); look.car = id; store.set('car', id); dress();
+    const recent = [id, ...store.get('recent', []).filter((c) => c !== id && c in CARS)].slice(0, 4); store.set('recent', recent); driveway.show(id, recent, tunes);
   } catch (e) {
     console.warn('Car model did not load', e);
     if (turn !== picked) return;
