@@ -544,7 +544,7 @@ function carMaterial(envMap) {
     f = swap(f, '#include <lights_fragment_maps>', swap(THREE.ShaderChunk.lights_fragment_maps, 'iblIrradiance += getIBLIrradiance( geometryNormal );', ''));
     // Pale paint close in front of the player's head lamps would burn out and hide the tail lights
     f = swap(f, '#include <lights_fragment_end>', `#include <lights_fragment_end>
-      reflectedLight.directDiffuse /= 1.0 + 1.6 * min( headOn, 1.0 ) * night * max( reflectedLight.directDiffuse.r, reflectedLight.directDiffuse.g );`);
+      reflectedLight.directDiffuse /= 1.0 + min( headOn, 1.0 ) * max( 0.0, max( reflectedLight.directDiffuse.r, reflectedLight.directDiffuse.g ) - 0.6 );`);
     shader.fragmentShader = f;
     addLight(shader);
   };
