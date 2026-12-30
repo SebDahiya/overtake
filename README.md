@@ -20,6 +20,7 @@ There is no build step. Serve the folder with any static server, for example `np
 - `npm install` once, for the tests. The game itself needs nothing installed.
 - `npm test` checks the island, the driving and the surface maps
 - `node test/shots.mjs` opens the game in Chrome, drives it and saves pictures in `shots/`. Add an address to test the live site, or `views`, `tall` or `live` to run one part. It uses your own Chrome and asks for the integrated graphics; set `GPU=high` for the separate card. The result names the graphics card that was used.
+- `node test/cost.mjs` measures what one frame costs in three places, and what each part of the picture adds. It stops when the times are not steady.
 
 ## Files
 
