@@ -4,6 +4,7 @@ import { createDrive, RADIUS } from './drive.js';
 import { vehicleGeometries, createTraffic } from './models.js';
 import { createScenery } from './scenery.js';
 import { createCity } from './city.js';
+import { lightCity } from './city-models.js';
 import { createDriveway } from './driveway.js';
 import { createSky, TIMES } from './sky.js';
 import { createPost } from './post.js';
@@ -46,6 +47,7 @@ const material = surfaceMaterial(maps.texture, { ...seen }), paint = surfaceMate
 const roadMaterial = surfaceMaterial(maps.texture, { ...seen }, 'road'), landMaterial = surfaceMaterial(maps.texture, { ...seen }, 'land');
 const scenery = createScenery(world, { scene, material, road: roadMaterial, land: landMaterial, sky, weak });
 const city = createCity(world, { scene, material, sky, weak });
+lightCity(world, city.parts.glowing); // the light of all lamps, shops and neon on the ground
 const geo = vehicleGeometries();
 const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
 
