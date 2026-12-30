@@ -1,6 +1,6 @@
 // Tyre smoke, dust, spray, sparks, leaves and exhaust pops. The graphics card works out where everything is from the
 // moment and speed of its start, so JavaScript only writes down new ones and nothing is made anew each frame.
-// Clouds (smoke, dust, spray, exhaust) live in their own scene. post.js draws them at half size after the main scene,
+// Clouds (smoke, dust, spray, exhaust) live in their own scene. post.js draws them small, after the main scene,
 // because then they can read the depth and fade out softly where they touch the ground, a wall or a car.
 // Bright and hard things (sparks, leaves, flames) are one mesh in the main scene.
 import * as THREE from './vendor/three.min.js';
@@ -64,7 +64,7 @@ function lumps() {
 export function createParticles(scene, { light = shared, quality = null, sky = null, world = null, rand = Math.random } = {}) {
   const now = { value: 0 }, sunLight = { value: new THREE.Color(0.8, 0.75, 0.7) }, skyLight = { value: new THREE.Color(0.4, 0.45, 0.55) }, lowLight = { value: new THREE.Color(0.2, 0.2, 0.18) };
   const u = {
-    now, sunLight, skyLight, lowLight, headOn: light.headOn, headAt: light.headAt, headDir: light.headDir, tailOn: { value: 0 }, deep: { value: null }, nearFar: { value: new THREE.Vector2(0.4, 5000) }, noise: { value: lumps() },
+    now, sunLight, skyLight, lowLight, headOn: light.headOn, headAt: light.headAt, headDir: light.headDir, tailOn: { value: 0 }, deep: { value: null }, px: { value: new THREE.Vector2() }, nearFar: { value: new THREE.Vector2(0.4, 5000) }, noise: { value: lumps() },
     sunView: { value: new THREE.Vector3(0, 1, 0) }, upView: { value: new THREE.Vector3(0, 1, 0) }, tone: { value: list(CLOUDS, (k) => new THREE.Vector4(...k.tone, k.thick)) }, ways: { value: list(CLOUDS, (k) => new THREE.Vector3(k.drag, k.pull, k.grow)) },
   };
   const soft = ring(384, new THREE.ShaderMaterial({
@@ -82,12 +82,12 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
         float turn = kind.y * 6.2832 + ( kind.y - 0.5 ) * 5.0 * ( 1.0 - exp( - 1.4 * t ) ); // rolls, and slows down
         vAt = position.xy; vRoll = vec2( cos( turn ), sin( turn ) ); vPuff = vec4( z, size, kind.y, t ); vTone = vec4( tone[ id ].rgb, tone[ id ].a * fade );
         vec3 back = p - headAt + headDir * 4.4; float l = dot( back, back );
-        vLamp = headBeam( p ) * 1.5 + vec3( 1.0, 0.07, 0.03 ) * tailOn / ( 1.0 + l * 0.55 );
+        vLamp = headBeam( p ) * 0.4 + vec3( 1.0, 0.07, 0.03 ) * tailOn / ( 1.0 + l * 0.55 );
         eye.xy += position.xy * size; gl_Position = projectionMatrix * eye; }`,
-    fragmentShader: `uniform sampler2D deep, noise; uniform vec2 nearFar; uniform vec3 sunLight, skyLight, lowLight, sunView, upView; varying vec2 vAt, vRoll; varying vec4 vPuff, vTone; varying vec3 vLamp;
+    fragmentShader: `uniform sampler2D deep, noise; uniform vec2 nearFar, px; uniform vec3 sunLight, skyLight, lowLight, sunView, upView; varying vec2 vAt, vRoll; varying vec4 vPuff, vTone; varying vec3 vLamp;
       void main() {
         float r = dot( vAt, vAt ); if ( r > 1.0 ) discard;
-        float ball = sqrt( 1.0 - r ), z = texelFetch( deep, ivec2( gl_FragCoord.xy ) * 2, 0 ).r; z = nearFar.x * nearFar.y / ( nearFar.y - ( nearFar.y - nearFar.x ) * z );
+        float ball = sqrt( 1.0 - r ), z = textureLod( deep, gl_FragCoord.xy * px, 0.0 ).r; z = nearFar.x * nearFar.y / ( nearFar.y - ( nearFar.y - nearFar.x ) * z );
         float room = ( z - vPuff.x + ball * vPuff.y * 0.55 ) / ( vPuff.y * 0.75 ); if ( room <= 0.0 ) discard; // soft where something solid is close behind
         vec2 p = vec2( vRoll.x * vAt.x + vRoll.y * vAt.y, vRoll.x * vAt.y - vRoll.y * vAt.x );
         vec3 n = texture2D( noise, p * 0.42 + vPuff.z * 7.0 ).rgb, m = texture2D( noise, p * 0.7 - vPuff.z * 3.0 + vec2( vPuff.w * 0.09, 0.0 ) ).rgb;
@@ -132,7 +132,12 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
     d[i + 8] = spec.id; d[i + 9] = rand(); d[i + 10] = between(spec.size) * scale; d[i + 11] = ground;
     if (now.value + life > store.until) store.until = now.value + life;
   }
-  let since = 0, puffs = 0, dusty = 0, drops = 0, leaves = 0, mist = 0, shifting = false, gassed = 0, green = false, looked = 0, tail = 0;
+  // side and long: metres from the middle of the car, to the right and forward
+  function at(sim, store, spec, side, long, up, share, push, scale, age) {
+    const fx = -Math.sin(sim.h), fz = -Math.cos(sim.h);
+    one(store, spec, sim.x + fx * long - fz * side - sim.vx * age, sim.y + up, sim.z + fz * long + fx * side - sim.vz * age, sim.vx * share - fx * push, 0.25, sim.vz * share - fz * push, sim.y, age, scale);
+  }
+  const due = { since: 0.1, puffs: 0.1, dusty: 0.1, drops: 0.1, leaves: 0.1, mist: 0.1, gassed: 0.1, looked: -0.1, tail: 0.1 }; let shifting = false, green = false;
   const api = {
     clouds, get cloudy() { return soft.mesh.visible; }, uniforms: u,
     // n particles of a kind from one place. The random spread belongs to the kind.
@@ -141,34 +146,30 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
       const store = CLOUDS[kind] ? soft : hard, ground = world ? world.ground(x, z, y) : y - 0.3;
       for (let i = 0; i < n; i++) one(store, spec, x, y, z, vx, vy, vz, ground, 0, scale);
     },
-    setQuality(q) { const k = q.detail ?? 0.75; soft.resize(Math.round(96 + 288 * k)); hard.resize(Math.round(96 + 160 * k)); },
+    setQuality(q) { const k = q.detail ?? 0.75; soft.resize(k < 1 ? Math.round(60 + 160 * k) : 360); hard.resize(Math.round(96 + 160 * k)); },
     // Everything the driving itself throws up: call it once a step with the sim
     trail(sim, dt) {
       const wet = light.wetness.value, fx = -Math.sin(sim.h), fz = -Math.cos(sim.h), v = sim.speed, down = !sim.air && !(sim.wet > 0), w = sim.wheels;
-      tail = sim.brake > 0 || sim.hand ? 1 : 0.3;
+      due.tail = sim.brake > 0 || sim.hand ? 1 : 0.3;
       const start = sim.gas > 0.5 && sim.ahead < 9 && sim.ahead > 0.2 ? 0.7 : 0, lock = (sim.hand || sim.brake > 0.5) && v > 8 ? 0.3 : 0, k = down ? Math.max(sim.slip, start, lock) : 0;
-      const at = (store, spec, side, long, up, share, push, scale, age) => { // side and long in metres from the middle of the car, right and forward
-        const x = sim.x + fx * long - fz * side - sim.vx * age, z = sim.z + fz * long + fx * side - sim.vz * age;
-        one(store, spec, x, sim.y + up, z, sim.vx * share - fx * push, 0.25, sim.vz * share - fz * push, sim.y, age, scale);
-      };
-      if (sim.onRoad) puffs += dt * (k > 0.1 ? k * 78 * (1 - 0.75 * wet) : 0); else if (down) dusty += dt * Math.min(46, v * 1.9);
-      while (puffs > 1) { puffs--; at(soft, CLOUDS.smoke, rand() < 0.5 ? -0.8 : 0.8, -1.35, 0.22, 0.3, 1.2, 0.75 + 0.6 * k, rand() * dt); }
-      while (dusty > 1) { dusty--; const g = w?.[2].surface === 'grass' && rand() < 0.35; at(soft, CLOUDS.dust, rand() < 0.5 ? -0.8 : 0.8, -1.4, 0.2, 0.4, 1, (g ? 0.6 : 0.8) + v * 0.012, rand() * dt); }
-      if (wet > 0.12 && down && sim.onRoad && v > 7) drops += dt * wet * Math.min(80, (v - 5) * 2.1);
-      while (drops > 1) { drops--; at(soft, CLOUDS.spray, (rand() < 0.5 ? -0.82 : 0.82) + some() * 0.3, rand() < 0.75 ? -1.5 : 1.2, 0.18, 0.55, 0, 0.8 + v * 0.014, rand() * dt); }
+      if (sim.onRoad) due.puffs += dt * (k > 0.1 ? k * 70 * (1 - 0.75 * wet) : 0); else if (down) due.dusty += dt * Math.min(46, v * 1.9);
+      while (due.puffs > 1) { due.puffs--; at(sim, soft, CLOUDS.smoke, rand() < 0.5 ? -0.8 : 0.8, -1.35, 0.22, 0.3, 1.2, 0.75 + 0.6 * k, rand() * dt); }
+      while (due.dusty > 1) { due.dusty--; const g = w?.[2].surface === 'grass' && rand() < 0.35; at(sim, soft, CLOUDS.dust, rand() < 0.5 ? -0.8 : 0.8, -1.4, 0.2, 0.4, 1, (g ? 0.6 : 0.8) + v * 0.012, rand() * dt); }
+      if (wet > 0.12 && down && sim.onRoad && v > 7) due.drops += dt * wet * Math.min(80, (v - 5) * 2.1);
+      while (due.drops > 1) { due.drops--; at(sim, soft, CLOUDS.spray, (rand() < 0.5 ? -0.82 : 0.82) + some() * 0.3, rand() < 0.75 ? -1.5 : 1.2, 0.18, 0.55, 0, 0.8 + v * 0.014, rand() * dt); }
       if (wet > 0.12) { // the cars around throw up water too
-        mist += dt * wet * 34;
-        while (mist > 1) { mist--; const c = sim.cars[Math.floor(rand() * sim.cars.length)]; if (!c || !(c.v > 8) || rand() > 0.12 * sim.cars.length || Math.abs(c.x - sim.x) + Math.abs(c.z - sim.z) > 90) continue;
+        due.mist += dt * wet * 18;
+        while (due.mist > 1) { due.mist--; const c = sim.cars[Math.floor(rand() * sim.cars.length)]; if (!c || !(c.v > 8) || rand() > 0.12 * sim.cars.length || Math.abs(c.x - sim.x) + Math.abs(c.z - sim.z) > 90) continue;
           const cx = -Math.sin(c.h), cz = -Math.cos(c.h), s = some() * 1.7, b = c.l / 2; one(soft, CLOUDS.spray, c.x - cx * b - cz * s, c.y + 0.25, c.z - cz * b + cx * s, cx * c.v * 0.55, 0.5, cz * c.v * 0.55, c.y, rand() * dt, 1); }
       }
-      if (world && (looked -= dt) < 0) { looked = 0.5; const r = world.road(sim.x, sim.z, 1, sim.y); green = !r || r.edge.kind === 'country'; }
-      if (green && down && v > 14 && wet < 0.6) leaves += dt * Math.min(16, (v - 10) * (sim.onRoad ? 0.16 : 0.42));
-      while (leaves > 1) { leaves--; at(hard, BITS.leaf, some() * 2.4, -2.2, 0.1 + rand() * 0.5, 0.45, 0, 1, rand() * dt); }
+      if (world && (due.looked -= dt) < 0) { due.looked = 0.5; const r = world.road(sim.x, sim.z, 1, sim.y); green = !r || r.edge.kind === 'country'; }
+      if (green && down && v > 14 && wet < 0.6) due.leaves += dt * Math.min(16, (v - 10) * (sim.onRoad ? 0.16 : 0.42));
+      while (due.leaves > 1) { due.leaves--; at(sim, hard, BITS.leaf, some() * 2.4, -2.2, 0.1 + rand() * 0.5, 0.45, 0, 1, rand() * dt); }
       // Exhaust pops: a gear change under full gas, or letting go at high revs
-      since += dt; gassed += ((sim.gas || 0) - gassed) * (1 - Math.exp(-5 * dt)); const change = sim.shift > 0, lift = gassed > 0.6 && !sim.gas && sim.rpm > 5200;
-      if (((change && !shifting && gassed > 0.6 && sim.gear > 1) || lift) && since > 0.35 && v > 6) {
-        since = 0; const back = -(sim.car.length / 2 + 0.05);
-        for (const side of [-0.45, 0.45]) { for (let i = 0; i < 3; i++) at(hard, BITS.flame, side, back - i * 0.09, 0.34, 1, 0, 1 - i * 0.2, 0); at(soft, CLOUDS.exhaust, side, back - 0.1, 0.34, 0.8, 1, 1, 0); }
+      due.since += dt; due.gassed += ((sim.gas || 0) - due.gassed) * (1 - Math.exp(-5 * dt)); const change = sim.shift > 0, lift = due.gassed > 0.6 && !sim.gas && sim.rpm > 5200;
+      if (((change && !shifting && due.gassed > 0.6 && sim.gear > 1) || lift) && due.since > 0.35 && v > 6) {
+        due.since = 0; const back = -(sim.car.length / 2 + 0.05);
+        for (const side of [-0.45, 0.45]) { for (let i = 0; i < 3; i++) at(sim, hard, BITS.flame, side, back - i * 0.09, 0.34, 1, 0, 1 - i * 0.2, 0); at(sim, soft, CLOUDS.exhaust, side, back - 0.1, 0.34, 0.8, 1, 1, 0); }
       }
       shifting = change;
     },
@@ -177,13 +178,13 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
       if (sky?.sun) { // the same light that falls on the road
         sunLight.value.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * 0.3); skyLight.value.copy(sky.hemi.color).multiplyScalar(sky.hemi.intensity * (0.36 - 0.16 * light.night.value)); lowLight.value.copy(sky.hemi.groundColor).multiplyScalar(sky.hemi.intensity * 0.3).lerp(skyLight.value, 0.25);
       }
-      u.tailOn.value = light.headOn.value * tail * (0.04 + 0.12 * light.night.value);
+      u.tailOn.value = light.headOn.value * due.tail * (0.04 + 0.12 * light.night.value);
       soft.send(now.value); hard.send(now.value);
       if (camera) hard.mesh.material.uniforms.pixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / 900;
     },
     // Called by post.js just before the clouds are drawn
-    look(deep, camera) {
-      u.deep.value = deep; u.nearFar.value.set(camera.near, camera.far); u.upView.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
+    look(deep, camera, target) {
+      u.px.value.set(1 / target.width, 1 / target.height); u.deep.value = deep; u.nearFar.value.set(camera.near, camera.far); u.upView.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
       if (sky?.uniforms) u.sunView.value.copy(sky.uniforms.sunDir.value).transformDirection(camera.matrixWorldInverse);
     },
   };

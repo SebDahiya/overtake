@@ -118,7 +118,7 @@ export function createPost(renderer, sky, { light = false } = {}) {
       gl_FragColor = vec4( sum / all, c.g, 0.0, 1.0 ); }`, { map: { value: null }, px: v2() });
   const run = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(stage, flat); };
   const probe = new THREE.Vector3(), front = new THREE.Vector3();
-  // Smoke and the like is drawn at half size after the scene, so it can read the depth and costs a quarter of the pixels
+  // Smoke and the like is drawn after the scene at half or a quarter of its size, so it can read the depth and costs few pixels
   const clouds = new THREE.WebGLRenderTarget(4, 4, half), wasClear = new THREE.Color();
   // The picture before this one, for the motion blur
   const was = new THREE.Matrix4(), wasAt = new THREE.Vector3(1e9, 0, 0), wasWay = new THREE.Vector3(), shift = new THREE.Matrix4(), box = new THREE.Matrix4(), size3 = new THREE.Vector3(), turned = new THREE.Quaternion(), lean = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -144,19 +144,19 @@ export function createPost(renderer, sky, { light = false } = {}) {
     }
     u.carRect.value.set(x0, y0, x1, y1); u.carBack.value.copy(box).invert().multiply(camera.matrixWorld);
   }
-  let chosen = null, rayed = true, ao = 0;
+  let chosen = null, rayed = true, ao = 0, puffs = 4;
   return {
     main, final,
     // 0 smooths edges in the final pass, 2 or 4 smooths them while drawing, null is the usual 2
     smoothing(n) { chosen = n; this.size(main.width, main.height, this.ratio); },
     // q.samples and q.ao as in the table of quality steps. Called from menus, never while driving.
-    setQuality(q) { ao = q.ao ?? 0; final.uniforms.taps.value = q.detail >= 1 ? 8 : q.detail > 0.6 ? 6 : 5; this.smoothing(q.samples ?? null); },
+    setQuality(q) { ao = q.ao ?? 0; final.uniforms.taps.value = q.detail >= 1 ? 8 : q.detail > 0.6 ? 6 : 5; puffs = q.detail >= 1 ? 2 : 4; this.smoothing(q.samples ?? null); },
     ratio: 1,
     size(w, h, ratio = 1) {
       this.ratio = ratio; main.samples = chosen ?? 2; main.dispose();
       final.uniforms.edges.value = main.samples ? 0 : 1; final.uniforms.px.value.set(1 / w, 1 / h);
       main.setSize(w, h);
-      down.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); up.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2)); clouds.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1));
+      down.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); up.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2)); clouds.setSize(Math.max(2, Math.round(w / puffs)), Math.max(2, Math.round(h / puffs)));
       const s = ao ? [Math.max(2, w >> 1), Math.max(2, h >> 1)] : [2, 2]; shade.forEach((t) => t.setSize(...s)); final.uniforms.cornerPx.value.set(1 / s[0], 1 / s[1]); final.uniforms.cornerOn.value = ao ? 1 : 0;
     },
     // blur: 0 to 1, the strength of the motion blur. dt: seconds since the last picture. rush: 0 to 1, adds streaks.
@@ -172,7 +172,7 @@ export function createPost(renderer, sky, { light = false } = {}) {
       u.cloudsOn.value = particles?.cloudy ? 1 : 0;
       if (u.cloudsOn.value) {
         const alpha = renderer.getClearAlpha(); renderer.getClearColor(wasClear); renderer.setClearColor(0, 0);
-        particles.look(main.depthTexture, camera); renderer.setRenderTarget(clouds); renderer.render(particles.clouds, camera);
+        particles.look(main.depthTexture, camera, clouds); renderer.setRenderTarget(clouds); renderer.render(particles.clouds, camera);
         renderer.setClearColor(wasClear, alpha); u.clouds.value = clouds.texture;
       }
       bright.uniforms.map.value = main.texture; bright.uniforms.deep.value = main.depthTexture; bright.uniforms.px.value.set(1 / main.width, 1 / main.height); run(bright, down[0]);
