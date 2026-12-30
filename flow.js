@@ -218,7 +218,7 @@ export function createFlow(world, rand = Math.random) {
       const heavy = type === 'bus' || type === 'truck', calm = 0.92 + rand() * 0.16;
       flow.cars.push({
         id: count++, type, l: k.l, w: k.w, x: q.x, y: q.y, z: q.z, h: Math.atan2(-q.dx, -q.dz), pitch: Math.atan(q.slope), v, braking: false, blink: 0, loose: 0, vx: q.dx * v, vz: q.dz * v, spin: 0, near: 99, dead: false,
-        path: p, d, i: q.i, was: null, wd: 0, shift: 0, aside: 0, off: 0, side: 0, dodge: 0, past: null, need: 2, want: -1, wantFor: 0, think: rand(), exit: null, turn: null, booked: null, hold: false,
+        path: p, d, i: q.i, was: null, wd: 0, shift: 0, aside: 0, off: 0, side: 0, dodge: 0, past: null, block: null, need: 2, want: -1, wantFor: 0, think: rand(), exit: null, turn: null, booked: null, hold: false,
         pace: k.v * calm, pull: (heavy ? 1.1 : type === 'scooter' ? 2.3 : 1.7) * calm, space: heavy ? 1.5 : 1.15, heavy, lag: 0.25 + rand() * 0.5, go: 0, wait: 0, still: 0, stall: 0, stuck: 0, a: 0, gap: 999, lead: 0, v0: v,
       });
     }
@@ -331,8 +331,8 @@ export function createFlow(world, rand = Math.random) {
     return seen;
   }
   function safe(c, to) {
-    const s = around(c, to);
-    if (s.front < 1.5 + c.v * 0.4 + Math.max(0, c.v * c.v - s.frontV * s.frontV) / 5 || s.rear < 2 + s.rearV * 0.5 + Math.max(0, s.rearV * s.rearV - c.v * c.v) / 5) return false;
+    const s = around(c, to), firm = c.stuck > 8 ? 9 : 5; // after a long wait the others have to brake a little
+    if (s.front < 1.5 + c.v * 0.4 + Math.max(0, c.v * c.v - s.frontV * s.frontV) / 5 || s.rear < 2 + s.rearV * 0.5 + Math.max(0, s.rearV * s.rearV - c.v * c.v) / firm) return false;
     for (const o of blocks) {
       if (o === c) continue;
       const fx = -Math.sin(c.h), fz = -Math.cos(c.h), dx = o.x - c.x, dz = o.z - c.z, a = dx * fx + dz * fz, b = -dx * fz + dz * fx, go = o.vx * fx + o.vz * fz - c.v, dir = Math.sign(to.o - c.path.o);
@@ -363,7 +363,7 @@ export function createFlow(world, rand = Math.random) {
     }
   }
   function change(c, to) {
-    const p = c.path, d = same(c, to); c.was = p; c.wd = c.d; c.d = d; c.path = to; c.off += p.o - to.o; c.aside = c.off - c.side; c.shift = 0; c.want = -1; c.stuck = 0; c.turn = c.exit?.conns[to.lane] ?? null;
+    const p = c.path, d = same(c, to); c.was = p; c.wd = c.d; c.d = d; c.path = to; c.off += p.o - to.o; c.aside = c.off - c.side; c.shift = 0; c.want = -1; if (c.stuck > 2.5) { c.past = c.block; c.dodge = 0; } c.stuck = 0; c.turn = c.exit?.conns[to.lane] ?? null;
     enter(c, to);
   }
 
@@ -400,6 +400,7 @@ export function createFlow(world, rand = Math.random) {
       if (gap < c.gap) { c.gap = gap; c.lead = Math.max(0, alongV); }
       if (standing && gap < 9 && (!blocked || gap < where)) { blocked = o; where = gap; wide = aside; c.need = need + 0.3; }
     }
+    c.block = blocked;
     if (!blocked) c.stuck = 0; else if (c.v < 0.8) c.stuck += dt;
     if (blocked && c.stuck > 4 && !c.past && !c.was && (c.path.turn || c.path.way.lanes.length === 1 || c.stuck > 12)) {
       // Go round it, on the other side of the road when nobody comes
@@ -459,7 +460,7 @@ export function createFlow(world, rand = Math.random) {
     if (c.booked && p === c.booked.next && c.d > c.l / 2 + 1) release(c);
     // From one lane to the other, and round things that stand in the way
     const old = c.off;
-    if (c.aside) { c.shift += step / shiftLen(c); if (c.shift > 0.6) c.was = null; if (c.shift >= 1) c.aside = 0; }
+    if (c.aside) { c.shift += Math.max(step / shiftLen(c), c.past && c.v > 0.2 ? 0.4 * dt : 0); if (c.shift > 0.6) c.was = null; if (c.shift >= 1) c.aside = 0; }
     if (c.side !== c.dodge) { const r = c.v > 0.2 ? Math.max(1.3, c.v * 0.35) * dt : 0; c.side = c.side < c.dodge ? Math.min(c.dodge, c.side + r) : Math.max(c.dodge, c.side - r); }
     c.off = c.aside * (1 - smooth(0, 1, c.shift)) + c.side;
     const q = place(p, c.d, c.i); c.i = q.i;
@@ -537,7 +538,7 @@ export function createFlow(world, rand = Math.random) {
           const must = !allowed(c, c.path.lane); c.wantFor += dt;
           if (left < shiftLen(c) + c.l) { c.want = -1; if (must) plan(c); } // too late, take another way
           else if (c.wantFor > 0.9 && safe(c, w.lanes[c.want])) change(c, w.lanes[c.want]);
-          else if (c.wantFor > 5 && !must) c.want = -1;
+          else if (c.wantFor > 5 && !must && c.stuck < 2.5) c.want = -1;
         } else if (c.exit && !c.turn && left < 20) plan(c);
       }
       move(c, dt);
