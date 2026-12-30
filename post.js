@@ -143,6 +143,8 @@ export function createPost(renderer, sky, { light = false } = {}) {
   // The smoke wants a depth picture. It is small, so a small one will do
   const lowDeep = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, format: THREE.RedFormat, type: THREE.FloatType });
   const deepen = pass(`uniform sampler2D map; uniform vec2 nearFar; void main() { float w = texture2D( map, vUv ).a; gl_FragColor = vec4( ( nearFar.y - nearFar.x * nearFar.y * w ) / ( nearFar.y - nearFar.x ), 0.0, 0.0, 1.0 ); }`, { map: { value: null }, nearFar: v2() });
+  // Only for building the shaders ahead: one small sheet for each step of this file
+  const steps = new THREE.Scene(); for (const m of [bright, shrink, grow, beam, misty, final, corners, calm, deepen]) steps.add(new THREE.Mesh(quad.geometry, m));
   const run = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(stage, flat); };
   const probe = new THREE.Vector3(), front = new THREE.Vector3();
   // Smoke and the like is drawn after the scene at half or a quarter of its size, so it can read the depth and costs few pixels
@@ -190,6 +192,18 @@ export function createPost(renderer, sky, { light = false } = {}) {
       main.setSize(w, h);
       down.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); up.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2)))); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2)); clouds.setSize(Math.max(2, Math.round(w / puffs)), Math.max(2, Math.round(h / puffs))); lowDeep.setSize(clouds.width, clouds.height); mist.setSize(Math.max(2, w >> 3), Math.max(2, h >> 3));
       const s = ao ? [Math.max(2, w >> 1), Math.max(2, h >> 1)] : [2, 2]; shade.forEach((t) => t.setSize(...s)); final.uniforms.cornerPx.value.set(1 / s[0], 1 / s[1]); final.uniforms.cornerOn.value = ao ? 1 : 0;
+    },
+    // Call before the shaders of a scene are built: it changes how some of them write their distance
+    sort,
+    // Waits in the background until the card has built every shader asked for so far, those of this file too. Then it fetches
+    // what three.js would ask for at the first use. That question waits for all work of the card, which is a jolt while driving.
+    async warm(most = 9000) {
+      const was = renderer.getRenderTarget(), end = performance.now() + most;
+      renderer.setRenderTarget(null); renderer.compile(steps, flat); renderer.setRenderTarget(was);
+      const rest = () => new Promise((done) => setTimeout(done, 12));
+      while (performance.now() < end && !renderer.info.programs.every((p) => p.isReady())) await rest();
+      let from = performance.now(); // a few at a time, so the page stays alive
+      for (const p of [...renderer.info.programs]) { if (p.program && p.isReady()) { p.getUniforms(); p.getAttributes(); } if (performance.now() - from > 8) { await rest(); from = performance.now(); } }
     },
     // blur: 0 to 1, the strength of the motion blur. dt: seconds since the last picture. rush: 0 to 1, adds streaks.
     // car: the sim, whose car stays sharp. particles: what createParticles returns.

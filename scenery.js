@@ -5,6 +5,7 @@ import { HALF, CELL, N, noise, smooth, random } from './world.js';
 import { SURFACE as S } from './textures.js';
 import { SOFT, roundTree, pineTree, palmTree, farTree, bush, rock, fence, boat, buoy, umbrella, container, pillar, pillarHead } from './scenery-models.js';
 import { SKY_QUICK } from './surface.js';
+import { skyline } from './hidden.js';
 import { slab, border, PROPS, quay, parapet } from './place-models.js';
 
 const lin = (hex) => new THREE.Color(hex);
@@ -54,7 +55,9 @@ const PAINT = /* glsl */`
   // What compares neighbouring pixels stays outside of the branches. Inside, it would force the card to work out every branch
   int id = int( mod( vKind + 0.5, 8.0 ) ); float u = vWay.x, s = vWay.y;
   vec2 p = max( vec2( length( vec2( dFdx( u ), dFdy( u ) ) ), length( vec2( dFdx( s ), dFdy( s ) ) ) ), 0.006 );
-  float big = texture( surfaceMap, vec3( surfaceSpot * 0.023, ${S.asphalt}.0 ) ).a, mid = texture( surfaceMap, vec3( surfaceSpot.yx * 0.071, ${S.stone}.0 ) ).a;
+  // Wide soft patches. They are read at one level of the picture, because the many samples for slanted views cost a lot and change nothing here
+  float level = 0.5 * log2( p.x * p.y ) + log2( float( textureSize( surfaceMap, 0 ).x ) );
+  float big = textureLod( surfaceMap, vec3( surfaceSpot * 0.023, ${S.asphalt}.0 ), level - 5.44 ).a, mid = textureLod( surfaceMap, vec3( surfaceSpot.yx * 0.071, ${S.stone}.0 ), level - 3.82 ).a;
   if ( id > 0 ) {
     float a = abs( u ), close = 1.0 - smoothstep( 0.02, 0.12, max( p.x, p.y ) );
     if ( id == 7 ) {
@@ -218,6 +221,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
     }
   }
   const pave = new Pen(true), stuff = new Pen(false);
+  { const g = new THREE.BufferGeometry(); for (const k in stuff.lists) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(stuff.lists[k]), stuff.lists[k])); const m = new THREE.Mesh(g, things); m.visible = false; m.receiveShadow = true; scene.add(m); } // so that this shader is built with the others, before the first piece
 
   /* ---------- Roads ---------- */
   const TAR = lin('#64605c'), KIND = { highway: 1, avenue: 2, coast: 2, street: 3, country: 4, ramp: 5 }, WALK = { downtown: lin('#b0a797'), harbour: lin('#a19c93'), beach: lin('#cdb894'), homes: lin('#b5a68e') };
@@ -487,6 +491,14 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
   };
   const grass = new THREE.Mesh(tuft, lawn); grass.frustumCulled = false; grass.receiveShadow = true; grass.renderOrder = 3; scene.add(grass);
 
+  // Is there any place for grass where it could stand? In the middle of the city there is none, so nothing has to be drawn
+  let looks_ = 0;
+  function meadow(x, z) {
+    const r = Math.ceil((WIDE * 0.88 + 8) / CELL), i0 = Math.round((x + HALF) / CELL), j0 = Math.round((z + HALF) / CELL);
+    for (let j = Math.max(0, j0 - r); j <= Math.min(N - 1, j0 + r); j++) for (let i = Math.max(0, i0 - r), k = j * N + i; i <= Math.min(N - 1, i0 + r); i++, k++) if (bare[k] < 0.6 && height[k] > 3.4 && away[k] > 0.2) return true;
+    return false;
+  }
+
   /* ---------- Birds: a few flocks that circle near the camera, moved by the graphics card ---------- */
   const FLOCKS = 7, EACH = 9, bird = new THREE.InstancedBufferGeometry(), wing = [];
   for (const s of [-1, 1]) wing.push(0, 0, -0.16, s * 0.5, 0, -0.2, s * 0.45, 0, 0.12, 0, 0, -0.16, s * 0.45, 0, 0.12, 0, 0, 0.16, s * 0.5, 0, -0.2, s * 1.05, 0, 0.08, s * 0.45, 0, 0.12);
@@ -529,7 +541,8 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
       dark.onBeforeShadow = (r, o, c, from) => { dark.count = light.farOn?.value && from.right < 100 ? dark.close : dark.copies; }; dark.onAfterShadow = () => { dark.count = 0; };
     }
     const size = Math.max(...items.map((o) => (o.size ?? 1) * Math.max(1, o.tall ?? 1)));
-    groups.push({ n, data, at, meshes, dark, cuts, big: big || geometries[0].boundingSphere.radius * size + 4, list: new Int32Array(n), bin: new Uint8Array(n), start: new Int32Array(BINS + 1), used: new Int32Array(meshes.length) });
+    geometries[0].computeBoundingBox(); const tall = big ? 60 : geometries[0].boundingBox.max.y * size * 1.2 + 1;
+    groups.push({ n, tall, data, at, meshes, dark, cuts, big: big || geometries[0].boundingSphere.radius * size + 4, list: new Int32Array(n), bin: new Uint8Array(n), start: new Int32Array(BINS + 1), used: new Int32Array(meshes.length) });
   }
   const split = (list, n) => Array.from({ length: n }, (_, k) => list.filter((_, i) => i % n === k)), five = [0, 1, 2, 3, 4];
   const kinds = [0, 1, 2].map((k) => world.trees.filter((t) => t.kind === k));
@@ -579,7 +592,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
     return Math.abs(a * sun.r.x + b * sun.r.y + c * sun.r.z) < w && Math.abs(a * sun.u.x + b * sun.u.y + c * sun.u.z) < w && Math.abs(a * sun.d.x + b * sun.d.y + c * sun.d.z) < box.up + big;
   }
   function sort(g) {
-    const { n, at, data, list, bin, start, used, cuts, meshes, dark, big } = g, last = cuts[cuts.length - 1] * reach, last2 = last * last, limit = eye.side * eye.side, scale = (BINS - 1) / last;
+    const { n, at, data, list, bin, start, used, cuts, meshes, dark, big, tall } = g, last = cuts[cuts.length - 1] * reach, last2 = last * last, limit = eye.side * eye.side, scale = (BINS - 1) / last;
     start.fill(0); used.fill(0);
     if (dark) {
       const to = dark.instanceMatrix.array; let copies = 0;
@@ -596,7 +609,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
       const x = at[i * 3], z = at[i * 3 + 2], dx = x - eye.x, dz = z - eye.z, d = dx * dx + dz * dz;
       bin[i] = 255;
       if (d > last2) continue;
-      if (d > 3600) { const a = dx * eye.fx + dz * eye.fz + big; if (a < 0 || a * a < limit * d) continue; }
+      if (d > 3600) { const a = dx * eye.fx + dz * eye.fz + big; if (a < 0 || a * a < limit * d || skyline.hides(x, z, big, at[i * 3 + 1] + tall)) continue; }
       bin[i] = Math.sqrt(d) * scale; start[bin[i] + 1]++;
     }
     for (let k = 0; k < BINS; k++) start[k + 1] += start[k];
@@ -639,7 +652,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
     update(camera, now = false) {
       look(camera); pieces(now);
       lawnU.middle.value.set(eye.x, eye.z); lawnU.facing.value.set(eye.fx, eye.fz);
-      sea.position.set(eye.x, 0, eye.z);
+      sea.position.set(eye.x, 0, eye.z); if (now || ++looks_ % 12 === 0) grass.visible = meadow(eye.x, eye.z);
       for (const [from, to] of variants) if (to.envMap !== from.envMap || to.envMapIntensity !== from.envMapIntensity) { to.envMap = from.envMap; to.envMapIntensity = from.envMapIntensity; to.needsUpdate = true; }
       if (now || fresh) { for (const g of groups) sort(g); fresh = false; return; }
       const share = shares[turn = (turn + 1) % ROUND]; for (const g of share.groups) sort(g);

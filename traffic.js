@@ -7,6 +7,7 @@
 import * as THREE from './vendor/three.min.js';
 import { addLight } from './light.js';
 import { SURFACE as S } from './textures.js';
+import { skyline } from './hidden.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, pow, sign, sin, sqrt } = Math;
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => min(b, max(a, v));
@@ -797,7 +798,7 @@ export function createTraffic(scene, { envMap = null } = {}) {
       Q.set(a.s, 0, 0, a.x, 0, q, a.s * s, f.r, 0, -s, a.s * q, -a.f, 0, 0, 0, 1); piece(f.first + 3, Q.premultiply(m), k, false, 0, 0);
     }
   }
-  const visible = (f, c) => { ball.center.set(c.x, c.y + 0.9, c.z); ball.radius = f.reach + 0.4; return frustum.intersectsSphere(ball); };
+  const visible = (f, c) => { ball.center.set(c.x, c.y + 0.9, c.z); ball.radius = f.reach + 0.4; return frustum.intersectsSphere(ball) && !skyline.hides(c.x, c.z, f.reach, c.y + 3.6); };
   const paintOf = (f, n) => f.paints[(((n * 2654435761) >>> 0) >>> 8) % f.paints.length];
   const pose = (m, c) => m.compose(place.set(c.x, c.y ?? 0, c.z), way.setFromEuler(turn.set(c.pitch ?? 0, c.h, c.roll ?? 0, 'YXZ')), one);
   return {
