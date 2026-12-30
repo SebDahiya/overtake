@@ -69,3 +69,21 @@ test('building one of each takes under 400 ms', () => {
   const t = performance.now(); for (const kind in LOOKS) for (let look = 0; look < LOOKS[kind]; look++) for (const l of [0, 1, 2]) { const [w, d, floors] = SIZES[kind][0]; cityBuilding({ kind, w, d, floors, look }, l); }
   for (let i = 0; i < 3; i++) for (const l of [0, 1, 2]) { station(i, i, l); home(l); } const ms = performance.now() - t; assert.ok(ms < 400, ms.toFixed(0) + ' ms');
 });
+
+test('the whole city is built at once and draws only what is near, without new meshes while driving', async () => {
+  globalThis.document ??= { createElement: () => ({ getContext: () => new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: () => true }) }) };
+  const { createCity } = await import('../city.js'), { createWorld } = await import('../world.js'), THREE = await import('../vendor/three.min.js');
+  const world = createWorld(), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 2, 0.4, 5000), t = performance.now();
+  const city = createCity(world, { scene, material: new THREE.MeshStandardMaterial(), sky: { nearOnly: [] } }), took = performance.now() - t;
+  assert.ok(took < 2500, `built in ${took} ms`); assert.equal(city.ready, 1);
+  const { lists, walls, groups } = city.parts, meshes = scene.children.length, corners = walls.geometry.index.count; let most = 0;
+  assert.ok(meshes < 40, `${meshes} meshes`);
+  for (const e of world.edges) {
+    const p = world.along(e, e.len / 2); camera.position.set(p.x, p.y + 3, p.z); camera.rotation.y = Math.atan2(-p.tx, -p.tz); city.update(camera, 0.016, e.id, true);
+    for (const l of [lists.wallList, lists.softList]) for (let i = 0; i < l.n; i++) assert.ok(l.counts[i] > 0 && l.starts[i] / 4 + l.counts[i] <= corners);
+    most = Math.max(most, lists.wallList.n);
+    for (const g of groups) for (const q of g.meshes) assert.ok(q.m.count <= g.items.length);
+  }
+  assert.ok(most > 100 && most < 1500, `${most} models at most`); assert.equal(scene.children.length, meshes);
+  city.showStation(world.stations[0], true); city.update(camera, 0.1, 1); city.showStation(null); city.update(camera, 0.1, 1);
+});

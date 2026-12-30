@@ -26,6 +26,7 @@ function pack(parts, names) {
       if (from) { const a = from.array; if (wide === size && scale === 1) data.set(a, o * size); else for (let i = 0; i < n; i++) for (let k = 0; k < size; k++) { const v = a[i * size + k] * scale; data[(o + i) * wide + k] = Math.max(scale === 127 ? -scale : 0, Math.min(scale, Math.round(v))); } }
       o += n;
     }
+    if (name === 'color') for (let i = 3; i < data.length; i += 4) data[i] = scale; // three.js takes the fourth number for opacity
     out.setAttribute(name, new THREE.BufferAttribute(data, wide, scale !== 1));
   }
   let base = 0, at = 0;
@@ -163,7 +164,7 @@ export function createCity(world, { scene, material, sky, weak = false }) {
     const c = Math.cos(l.turn), q = Math.sin(l.turn), far = s * (l.twin ? 5 : 3), x = l.x + q * far, z = l.z + c * far; pool(x, l.y, z, l.twin ? 17 : 13, l.twin ? 13 : 11, l.turn, WARM, 1, 0);
     shine.push({ x: l.x + q * 1.55 * s, y: l.y + HEAD, z: l.z + c * 1.55 * s, ground: l.y, colour: WARM, power: 1 });
   }
-  for (const s of world.stations) { pool(s.canopy.x, s.y, s.canopy.z, s.canopy.hw + 9, s.canopy.hd + 9, s.turn, COOL, 1.5, 1); shine.push({ x: s.canopy.x, y: s.y + 5, z: s.canopy.z, ground: s.y, colour: COOL, power: 2.5 }); }
+  for (const s of world.stations) { pool(s.canopy.x, s.y, s.canopy.z, s.canopy.hw + 11, s.canopy.hd + 11, s.turn, COOL, 0.05, 1); shine.push({ x: s.canopy.x, y: s.y + 5, z: s.canopy.z, ground: s.y, colour: COOL, power: 2.5 }); }
   const lit = (geometry, uniforms, vertex, fragment, blending) => {
     const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: { ...seen, ...uniforms }, vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, side: THREE.DoubleSide, ...blending }));
     m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = 5; scene.add(m); return m;
@@ -190,7 +191,7 @@ export function createCity(world, { scene, material, sky, weak = false }) {
       gl_Position = projectionMatrix * viewMatrix * vec4( vPlace, 1.0 ); }`,
   `uniform float night, wetness; varying vec2 vAt; varying vec3 vTone, vPlace;
     void main() { float across = 1.0 - vAt.x * vAt.x, along = 1.0 - vAt.y * vAt.y, grain = 0.72 + 0.28 * sin( vPlace.x * 5.1 + 2.0 * sin( vPlace.z * 3.7 ) ) * sin( vPlace.z * 6.3 + 1.7 * sin( vPlace.x * 2.9 ) );
-      gl_FragColor = vec4( vTone * ( across * across * along * along * grain * wetness * night * 0.55 ), 1.0 ); }`, { blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+      gl_FragColor = vec4( vTone * ( across * across * along * along * grain * wetness * night * 0.42 ), 1.0 ); }`, { blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
 
   /* ---------- The station that is in use: a ring of light around its pumps ---------- */
   let shown = null, busy = false, pulse = 0;
