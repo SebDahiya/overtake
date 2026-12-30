@@ -5,6 +5,7 @@ import { HALF, CELL, N, noise, smooth, random } from './world.js';
 import { SURFACE as S } from './textures.js';
 import { SOFT, roundTree, pineTree, palmTree, farTree, bush, rock, fence, boat, buoy, umbrella, container, pillar, pillarHead } from './scenery-models.js';
 import { SKY_QUICK } from './surface.js';
+import { slab, border, PROPS, quay, parapet } from './place-models.js';
 
 const lin = (hex) => new THREE.Color(hex);
 const GRASS = [lin('#5a7a32'), lin('#788a3e'), lin('#a0964f')], SAND = lin('#dcc28c'), WET = lin('#a88f63'), ROCK = lin('#857a6c'), VERGE = lin('#9a8a68'), HIGH = lin('#7d8450'), LAWN = lin('#557b33'), STONE = lin('#aca291'), SLAB = lin('#989083'), WHITE = lin('#ffffff');
@@ -70,15 +71,16 @@ const PAINT = /* glsl */`
       vec2 t = ( vec2( abs( v - 0.5 ) - 0.25, v - 0.5 ) ) / vec2( 0.08, 0.07 );
       diffuseColor.rgb *= 1.0 - inside * ( 0.13 * exp( - t.x * t.x ) + 0.09 * exp( - t.y * t.y ) ) * ( 0.6 + 0.8 * mid );
       // Patches where the road was opened
-      vec2 cell = vec2( floor( s / 11.0 ), lane + 5.0 * step( 0.0, u ) + 20.0 * float( id ) ); float luck = skyHash( cell + 3.7 ), other = skyHash( cell.yx + 9.1 );
+      vec2 cell = vec2( floor( s / 11.0 ) + 37.0 * floor( ( vKind + 0.5 ) / 128.0 ), lane + 5.0 * step( 0.0, u ) + 20.0 * float( id ) ); /* every road has its own */ float luck = skyHash( cell + 3.7 ), other = skyHash( cell.yx + 9.1 );
       if ( id == 6 ) { cell = floor( surfaceSpot / 7.0 ); luck = skyHash( cell ); other = 0.4; v = fract( surfaceSpot.x / 7.0 ); inside = 1.0; }
-      if ( luck > 0.84 && inside > 0.5 ) {
+      if ( luck > 0.9 && inside > 0.5 ) {
         float w = 0.16 + 0.3 * other, f = id == 6 ? fract( surfaceSpot.y / 7.0 ) : fract( s / 11.0 ); vec2 d = vec2( ( abs( v - 0.5 ) - 0.2 - 0.25 * fract( other * 7.0 ) ) * R.y, ( abs( f - 0.5 ) - w ) * 11.0 );
         float o = max( d.x, d.y ), fill = clamp( 0.5 - o / max( p.x, p.y ), 0.0, 1.0 ), seam = bar( o, 0.0, 0.06, max( p.x, p.y ) );
-        diffuseColor.rgb *= mix( 1.0, luck > 0.93 ? 1.16 : 0.74, fill ) * ( 1.0 - 0.45 * seam );
-      } else if ( luck < 0.22 && close > 0.0 && id != 6 ) { // a crack filled with tar
-        float c = 0.5 + 0.3 * sin( s * 0.31 + other * 9.0 ) + 0.05 * sin( s * 2.3 ) + 0.02 * sin( s * 7.1 );
-        diffuseColor.rgb *= 1.0 - 0.55 * close * bar( v * R.y, c * R.y, 0.035, p.x );
+        diffuseColor.rgb *= mix( 1.0, luck > 0.955 ? 1.16 : 0.74, fill ) * ( 1.0 - 0.45 * seam );
+      } else if ( luck < 0.05 && close > 0.0 && id != 6 ) { // a short crack filled with tar, each with its own place, length and bends
+        float f = fract( s / 11.0 ), from = 0.05 + 0.4 * other, to = from + 0.2 + 0.35 * fract( other * 13.0 ), row = other * 5.3 + luck * 71.0;
+        float bends = texture( surfaceMap, vec3( s * 0.037 + row, row, ${S.stone}.0 ) ).a + 0.3 * texture( surfaceMap, vec3( s * 0.19, row, ${S.stone}.0 ) ).a, c = 0.25 + 0.5 * fract( other * 29.0 ) + 0.5 * ( f - 0.5 ) * ( fract( other * 41.0 ) - 0.5 ) + 0.3 * ( bends - 0.65 );
+        diffuseColor.rgb *= 1.0 - 0.4 * close * smoothstep( from, from + 0.1, f ) * smoothstep( to, to - 0.1, f ) * bar( v * R.y, c * R.y, 0.03, p.x );
       }
       if ( id == 2 || id == 3 ) { // drains along the kerb, lids in the lanes, and the gutter
         diffuseColor.rgb *= 1.0 + 0.3 * bar( a, R.w - 0.17, 0.34, p.x );
@@ -88,7 +90,7 @@ const PAINT = /* glsl */`
         if ( r < 0.42 && inside > 0.5 ) diffuseColor.rgb = mix( diffuseColor.rgb * 0.7, vec3( 0.12 ) * ( 0.7 + 0.6 * step( 0.5, fract( q.x * 6.0 ) ) * step( 0.5, fract( q.y * 6.0 ) ) * close ), step( r, 0.34 ) );
       } else if ( id != 6 ) diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.3, 0.25, 0.18 ), 0.55 * smoothstep( R.w - 0.55, R.w, a + 0.5 * ( mid - 0.5 ) ) );
       // Lines
-      float at0 = mod( floor( ( vKind + 0.5 ) / 8.0 ), 4.0 ), at1 = floor( ( vKind + 0.5 ) / 32.0 ), clear_ = ( at0 > 0.0 ? step( at0 > 1.0 ? 5.4 : 1.4, vWay.z ) : 1.0 ) * ( at1 > 0.0 ? step( at1 > 1.0 ? 5.4 : 1.4, vWay.w ) : 1.0 );
+      float at0 = mod( floor( ( vKind + 0.5 ) / 8.0 ), 4.0 ), at1 = mod( floor( ( vKind + 0.5 ) / 32.0 ), 4.0 ), clear_ = ( at0 > 0.0 ? step( at0 > 1.0 ? 5.4 : 1.4, vWay.z ) : 1.0 ) * ( at1 > 0.0 ? step( at1 > 1.0 ? 5.4 : 1.4, vWay.w ) : 1.0 );
       bool ahead = u > 0.0 ? at1 > 0.0 && vWay.w < 24.0 : at0 > 0.0 && vWay.z < 24.0; // no changing of lanes close to a crossing
       if ( id == 1 ) {
         yellow = bar( a, 1.12, 0.14, p.x ); white = max( bar( a, 4.9, 0.14, p.x ), bar( a, 8.5, 0.14, p.x ) ) * dash( s, 4.0, 12.0, p.y );
@@ -183,7 +185,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
       const i0 = Math.min(AN - 2, i >> 2), j0 = Math.min(AN - 2, j >> 2), u = i / 4 - i0, v = j / 4 - j0, q = j0 * AN + i0, zoned = (f) => (f[q] * (1 - u) + f[q + 1] * u) * (1 - v) + (f[q + AN] * (1 - u) + f[q + AN + 1] * u) * v;
       const steep = 1 - l, a = 0.5 + 0.5 * noise(x / 95, z / 95), b = 0.5 + 0.5 * noise(x / 31 + 8, z / 31), pave = smooth(0.35, 0.65, zoned(zone[0])) * (1 - smooth(0.05, 0.12, steep)), garden = zoned(zone[1]), beach = zoned(zone[2]);
       c.copy(GRASS[0]).lerp(GRASS[1], a).lerp(GRASS[2], smooth(0.5, 0.95, b) * 0.6 * (1 - garden)).lerp(LAWN, garden * 0.6).lerp(HIGH, smooth(45, 110, h) * 0.6);
-      const sand = Math.max(1 - smooth(1.6, 3.4, h + b * 0.8), smooth(0.4, 0.7, beach) * (1 - smooth(5, 8, h))) * (1 - pave), stone = smooth(0.13, 0.27, steep + b * 0.05), verge = 1 - smooth(1.2, garden > 0.5 ? 5.4 : 4.2, away[k] + b * 1.4);
+      const sand = Math.max(1 - smooth(1.6, 3.4, h + b * 0.8), smooth(0.4, 0.7, beach) * (1 - smooth(5, 8, h))) * (1 - pave) * (1 - smooth(0.05, 0.16, steep)), stone = smooth(0.13, 0.27, steep + b * 0.05), verge = 1 - smooth(1.2, garden > 0.5 ? 5.4 : 4.2, away[k] + b * 1.4);
       c.lerp(ROCK, stone).lerp(VERGE, verge * 0.75).lerp(SAND, sand).lerp(WET, 1 - smooth(-0.6, 0.7, h)); if (pave) c.lerp(b > 0.55 ? STONE : SLAB, pave);
       bare[k] = Math.max(stone, sand, verge, garden > 0.5 && away[k] < 4.5 ? 1 : 0) * (1 - pave) + 2 * pave;
     }
@@ -222,7 +224,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
   const open = (n) => nodes[n].edges.some((id) => edges[id].kind === 'highway'); // the road goes on here without a crossing
   const cut = edges.map((e) => { const a = open(e.a) ? 0 : Math.min(nodes[e.a].r, e.len * 0.45), b = open(e.b) ? 0 : Math.min(nodes[e.b].r, e.len * 0.45); return [a, e.len - b]; });
   const marks = (e, n) => { const o = nodes[n]; return open(n) || o.edges.length < 3 || e.kind === 'ramp' ? (e.kind === 'ramp' && !open(n) && n === e.b ? 1 : 0) : e.walk ? (o.signal || o.edges.some((i) => edges[i].lanes > e.lanes) ? 2 : 3) : 1; };
-  const look_ = edges.map((e) => ({ kind: KIND[e.kind] + 8 * marks(e, e.a) + 32 * marks(e, e.b), tar: TAR.clone().multiplyScalar((e.kind === 'highway' ? 1.02 : e.kind === 'street' ? 0.86 : 0.94) + 0.16 * (((e.id * 0.618) % 1) - 0.5)), walk: (WALK[e.area] ?? WALK.homes) }));
+  const look_ = edges.map((e) => ({ kind: KIND[e.kind] + 8 * marks(e, e.a) + 32 * marks(e, e.b) + 128 * (e.id % 61), tar: TAR.clone().multiplyScalar((e.kind === 'highway' ? 1.02 : e.kind === 'street' ? 0.86 : 0.94) + 0.16 * (((e.id * 0.618) % 1) - 0.5)), walk: (WALK[e.area] ?? WALK.homes) }));
   const kerbAt = (e, hand, s) => { let k = 1; for (const g of e.gaps) if (g.side === hand) k = Math.min(k, clamp(Math.max(g.from - s, s - g.to) / 0.6, 0, 1)); return 0.13 * k; };
   const hung = (e, s) => { for (const b of e.bridge) if (s >= b[0] - 0.1 && s <= b[1] + 0.1) return true; return false; };
   // Where another road joins at the same height
@@ -334,12 +336,21 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
   }
 
   /* ---------- Pieces of 240 m. Around the camera they show everything, elsewhere a simple ground does ---------- */
-  const T = 40, P = (N - 1) / T, SIZE = T * CELL, E = T + 1, REACH = weak ? 1 : 2, spots = Array.from({ length: P * P }, (_, id) => ({ id, p: id % P, q: Math.floor(id / P), runs: [], nodes: [], rails: [], walls: [], meshes: null }));
+  const T = 40, P = (N - 1) / T, SIZE = T * CELL, E = T + 1, REACH = weak ? 1 : 2, spots = Array.from({ length: P * P }, (_, id) => ({ id, p: id % P, q: Math.floor(id / P), runs: [], nodes: [], rails: [], walls: [], extras: [], meshes: null }));
   const spotOf = (x, z) => spots[clamp(Math.floor((z + HALF) / SIZE), 0, P - 1) * P + clamp(Math.floor((x + HALF) / SIZE), 0, P - 1)];
   for (const e of edges) { let from = 0, was = null; for (let i = 0; i < e.n - 1; i++) { const o = spotOf((e.x[i] + e.x[i + 1]) / 2, (e.z[i] + e.z[i + 1]) / 2); if (was && (o !== was || i - from >= 6)) { was.runs.push([e, from, i]); from = i; } was = o; } was?.runs.push([e, from, e.n - 1]); }
   for (const n of nodes) if (!open(n.id)) spotOf(n.x, n.z).nodes.push(n);
-  for (const l of world.rails) for (let i = 0; i < l.length - 1; i++) spotOf(l[i][0], l[i][1]).rails.push([l[i], l[i + 1]]);
+  for (const l of world.rails) for (let i = 0; i < l.length - 1; i++) spotOf(l[i][0], l[i][1]).rails.push([l[i], l[i + 1], l.look]);
+  placeExtras();
   for (const l of world.dividers) { const m = l[l.length >> 1]; l.wall = world.road(m[0], m[2], 1, m[1])?.edge.kind === 'highway'; for (let i = 0; i < l.length - 1; i++) spotOf(l[i][0], l[i][2]).walls.push([l, i]); }
+  // Car parks, gardens, yards and stone banks from places.js: each is drawn with the piece of land it lies on
+  function placeExtras() {
+    const add = (x, z, job) => spotOf(x, z).extras.push(job);
+    for (const o of world.slabs ?? []) add(o.x, o.z, () => slab(pave, o, world.ground));
+    for (const o of world.borders ?? []) { const p = o.points; for (let i = 0; i < p.length - 1; i++) add(p[i][0], p[i][2], () => border(stuff, o.kind, p[i], p[i + 1], o.tint ?? 0, (i ? 0 : 1) + (i === p.length - 2 ? 2 : 0))); }
+    for (const o of world.props ?? []) add(o.x, o.z, () => PROPS[o.kind](stuff, o));
+    for (const o of world.quays ?? []) add(o.a[0], o.a[2], () => quay(stuff, o));
+  }
   const rims = [Array.from({ length: E }, (_, i) => i), Array.from({ length: E }, (_, i) => i * E + T), Array.from({ length: E }, (_, i) => T * E + T - i), Array.from({ length: E }, (_, i) => (T - i) * E)], tiles = [];
   for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) { const a = j * E + i; tiles.push(a, a + E, a + 1, a + 1, a + E, a + E + 1); }
   rims.forEach((e, s) => { for (let i = 0; i < T; i++) { const a = e[i], b = e[i + 1], d = E * E + s * E + i; tiles.push(a, b, d, b, d + 1, d); } }); // a skirt hides the cracks at the rim
@@ -362,8 +373,9 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
     const list = [ground(o)]; yield;
     for (const [e, i, j] of o.runs) { ribbon(e, i, j); yield; }
     for (const n of o.nodes) { crossing(n); yield; }
-    for (let i = 0; i < o.rails.length; i++) { rail(...o.rails[i]); if (i % 12 === 11) yield; }
+    for (let i = 0; i < o.rails.length; i++) { o.rails[i][2] === 'parapet' ? parapet(stuff, ...o.rails[i]) : rail(...o.rails[i]); if (i % 12 === 11) yield; }
     for (let i = 0; i < o.walls.length; i++) { divide(...o.walls[i]); if (i % 6 === 5) yield; }
+    for (let i = 0; i < o.extras.length; i++) { o.extras[i](); if (i % 10 === 9) yield; }
     yield; const m = stuff.done(things); if (m) m.userData.casts = true; list.push(m); yield; list.push(pave.done(street)); o.meshes = list.filter(Boolean);
   }
 
@@ -388,7 +400,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
     const add = (x, z, job) => { const k = key(x, z); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(job); };
     for (const e of edges) for (let i = 0; i < e.n - 1; i += 3) add(e.x[i], e.z[i], () => {
       const [from, to] = cut[e.id], j = Math.min(e.n - 1, i + 3), rows = [clamp(i * e.step, from, to), clamp(j * e.step, from, to)]; if (rows[1] - rows[0] < 0.1) return; const { kind, tar, walk } = look_[e.id], H = e.half + e.walk, h = e.half;
-      const lines = rows.map((s) => { const r = world.along(e, s, here), v = (o, y, nx, nz, w = 0) => pave.v(r.x - r.tz * o, r.y + y, r.z + r.tx * o, nx, nx || nz ? 0.3 : 1, nz, 1, o, s, 0, 0); pave.at(tar, S.asphalt, kind % 8); const list = [v(-h, 0, 0, 0), v(h, 0, 0, 0)]; pave.at(e.walk ? walk : VERGE, S.stone, 0); list.push(v(-H, 0.1, 0, 0), v(-h, 0.1, 0, 0), v(h, 0.1, 0, 0), v(H, 0.1, 0, 0)); pave.at(e.bridge.length ? CONCRETE : VERGE, S.stone, 0); const d = hung(e, s) ? -1.2 : -4; list.push(v(-H, d, r.tz, -r.tx), v(-H, 0.1, r.tz, -r.tx), v(H, 0.1, -r.tz, r.tx), v(H, d, -r.tz, r.tx)); return list; });
+      const lines = rows.map((s) => { const r = world.along(e, s, here), v = (o, y, nx, nz, w = 0) => pave.v(r.x - r.tz * o, r.y + y, r.z + r.tx * o, nx, nx || nz ? 0.3 : 1, nz, 1, o, s, 0, 0); pave.at(tar, S.asphalt, kind % 8 + 128 * (e.id % 61)); const list = [v(-h, 0, 0, 0), v(h, 0, 0, 0)]; pave.at(e.walk ? walk : VERGE, S.stone, 0); list.push(v(-H, 0.1, 0, 0), v(-h, 0.1, 0, 0), v(h, 0.1, 0, 0), v(H, 0.1, 0, 0)); pave.at(e.bridge.length ? CONCRETE : VERGE, S.stone, 0); const d = hung(e, s) ? -1.2 : -4; list.push(v(-H, d, r.tz, -r.tx), v(-H, 0.1, r.tz, -r.tx), v(H, 0.1, -r.tz, r.tx), v(H, d, -r.tz, r.tx)); return list; });
       const [a, b] = lines; for (const [m, n_] of e.walk ? [[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]] : [[0, 1], [6, 7], [8, 9]]) pave.quad(a[m], a[n_], b[n_], b[m]);
     });
     for (const o of nodes) if (!open(o.id)) add(o.x, o.z, () => crossing(o, true));

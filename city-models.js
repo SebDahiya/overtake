@@ -14,7 +14,7 @@ import * as THREE from './vendor/three.min.js';
 import { SURFACE as S } from './textures.js';
 import { addLight } from './light.js';
 import { FOUNDATION } from './world.js';
-
+import { FUEL_STEPS, fuelLabel } from './places.js';
 export const FLOOR = 3.2; // height of one floor above the ground floor
 const { PI, sin, cos, min, max, round, floor, hypot, abs, ceil } = Math, TAU = PI * 2;
 export const seeded = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -80,6 +80,12 @@ const TASKS = [];
     g.fillStyle = '#f4f5ef'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = '700 66px Arial, sans-serif'; g.fillText(t, 36, 64, 340); g.font = '600 42px Arial, sans-serif'; g.fillText(l, 38, 126, 330);
     g.save(); g.translate(436, 92); if (way === 'right') g.rotate(PI / 4); g.fillRect(-9, -18, 18, 64); g.beginPath(); g.moveTo(-36, -10); g.lineTo(0, -58); g.lineTo(36, -10); g.fill(); g.restore();
   }));
+  // For the signs to the next petrol station: a pump, and the distances
+  put('fuelmark', 128, 128, (g, w, h) => {
+    g.fillStyle = '#ffffff'; g.fillRect(26, 14, 52, 96); g.fillRect(18, 106, 68, 10); g.fillStyle = '#1f55a4'; g.fillRect(35, 25, 34, 26);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 8; g.lineJoin = 'round'; g.beginPath(); g.moveTo(78, 62); g.lineTo(92, 62); g.lineTo(92, 92); g.quadraticCurveTo(100, 104, 107, 92); g.lineTo(107, 44); g.lineTo(90, 26); g.stroke();
+  });
+  for (const m of FUEL_STEPS) put('far ' + fuelLabel(m), 192, 64, (g, w, h) => text(g, fuelLabel(m), w, h, '#ffffff', 58, 0.55, 800, 'Arial, sans-serif'));
   put('poster0', 192, 192, (g, w, h) => { g.scale(0.75, 0.75); w = h = 256; g.fillStyle = '#f3e7cd'; g.fillRect(0, 0, w, h); g.fillStyle = '#e0563b'; g.beginPath(); g.arc(128, 116, 66, 0, TAU); g.fill(); g.fillStyle = '#1d4a5e'; for (let k = 0; k < 4; k++) g.fillRect(0, 130 + k * 18, w, 8); text(g, 'COAST ROAD', w, h, '#1d4a5e', 32, 0.89); });
   put('poster1', 192, 192, (g, w, h) => { g.scale(0.75, 0.75); w = h = 256; g.fillStyle = '#16202c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#49c5c9'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(24, 142); g.quadraticCurveTo(52, 112, 92, 108); g.quadraticCurveTo(122, 72, 168, 84); g.quadraticCurveTo(202, 104, 234, 116); g.lineTo(236, 142); g.lineTo(24, 142); g.stroke(); for (const x of [74, 190]) { g.beginPath(); g.arc(x, 144, 20, 0, TAU); g.stroke(); } text(g, 'DRIVE MORE', w, h, '#f6efe0', 32, 0.85); });
   // Every picture goes to the lowest free place, the widest first
@@ -788,14 +794,25 @@ export const front = (x = 0, z = 0, back = false) => (back ? { x, z, ux: -1, uz:
 // The lamps have the attribute lamp: 1 red, 2 yellow, 3 green. With cityMaterial the instanced attribute state picks the one that is on.
 export function trafficLight(arm = 6, level = 0) {
   const b = new Shape(level), D = '#2f373b', n = b.near ? 10 : 5; b.on(S.metal).tube(0, -0.5, 0, 0.16, 1.3, n, D); b.tube(0, 0.8, 0, 0.1, 6, n, D, { r1: 0.08 }); b.bar([0, 6.2, 0], [-arm, 6.55, 0], 0.13, D, true); if (b.near) { b.bar([0, 5.4, 0], [-1.1, 6.24, 0], 0.07, D); b.box(0, 1.1, 0.12, 0.16, 0.3, 0.1, '#d9b23a', 'flrtb'); }
-  const head = (x, y, z) => {
-    const W = front(x, z); b.lamp = 0; b.on(S.paint).box(x, y, z - 0.14, 0.42, 1.18, 0.24, '#23292c', b.near ? 'fklrtb' : 'fkt'); b.on(S.plain).flat(W, -0.32, 0.32, y - 0.1, y + 1.28, -0.16, '#1a1f21'); if (b.near) for (const [p, q, r, s] of [[-0.34, 0.34, -0.12, -0.1], [-0.34, 0.34, 1.28, 1.3], [-0.34, -0.32, -0.1, 1.28], [0.32, 0.34, -0.1, 1.28]]) b.flat(W, p, q, y + r, y + s, -0.155, '#e9e4d2');
+  // Lamps to +z, or with back to -z, for those who wait on the other side of the crossing: their road has the same phase
+  const head = (x, y, z, back = false) => {
+    const W = front(x, z, back), way = back ? -1 : 1; b.lamp = 0; b.on(S.paint).box(x, y - 0.04, z - 0.14 * way, 0.52, 1.36, 0.24, '#23292c', b.near ? 'fklrtb' : 'fkt'); b.on(S.plain).flat(W, -0.38, 0.38, y - 0.14, y + 1.42, -0.16, '#1a1f21'); if (b.near) for (const [p, q, r, s] of [[-0.41, 0.41, -0.17, -0.14], [-0.41, 0.41, 1.42, 1.45], [-0.41, -0.38, -0.14, 1.42], [0.38, 0.41, -0.14, 1.42]]) b.flat(W, p, q, y + r, y + s, -0.155, '#e9e4d2');
     [['#33d06a', 3], ['#ffb92e', 2], ['#ff3524', 1]].forEach(([c, lamp], k) => {
-      const cy = y + 0.22 + k * 0.37; b.on(S.plain, 0, lamp).disc(W, 0, cy, 0.145, 0.01, c, b.near ? 14 : 6); b.on(S.metal);
-      if (b.near) for (let j = 0; j < 7; j++) { const a = -0.25 + (j / 7) * (PI + 0.5), a2 = -0.25 + ((j + 1) / 7) * (PI + 0.5), P = (t, o, r) => b.on3(W, cos(t) * r, cy + sin(t) * r, o); b.quad(P(a, 0, 0.17), P(a, 0.24, 0.17), P(a2, 0.24, 0.17), P(a2, 0, 0.17), '#1c2123'); b.quad(P(a2, 0, 0.165), P(a2, 0.24, 0.165), P(a, 0.24, 0.165), P(a, 0, 0.165), '#101315'); }
+      const cy = y + 0.21 + k * 0.43; b.on(S.plain, 0, lamp).disc(W, 0, cy, 0.19, 0.01, c, b.near ? 14 : 8); b.on(S.metal);
+      if (b.near) for (let j = 0; j < 7; j++) { const a = -0.25 + (j / 7) * (PI + 0.5), a2 = -0.25 + ((j + 1) / 7) * (PI + 0.5), P = (t, o, r) => b.on3(W, cos(t) * r, cy + sin(t) * r, o); b.quad(P(a, 0, 0.215), P(a, 0.24, 0.215), P(a2, 0.24, 0.215), P(a2, 0, 0.215), '#1c2123'); b.quad(P(a2, 0, 0.21), P(a2, 0.24, 0.21), P(a, 0.24, 0.21), P(a, 0, 0.21), '#101315'); }
     });
   };
-  head(-arm + 0.35, 5.35, 0.12); if (b.level < 2) { if (arm > 4) head(-arm * 0.45, 5.18, 0.12); head(0.02, 2.7, 0.24); }
+  head(-arm + 0.35, 5.35, 0.12); if (b.level < 2) { if (arm > 4) head(-arm * 0.45, 5.18, 0.12); head(0.02, 2.7, 0.24); head(-arm + 0.35, 5.35, -0.36, true); head(0.02, 2.7, -0.24, true); }
+  return b.done();
+}
+// The way to the next petrol station: a blue board with a pump, an arrow (up, left or right) and the distance. Front to +z, at the right edge of the road
+export function fuelSign(label, way = 'up', big = false, level = 0) {
+  const b = new Shape(level), k = big ? 1.55 : 1, w = 2.1 * k, h = 1.75 * k, x = w / 2 - 0.65, y = big ? 2.4 : 2.15, W = front(x, 0.1), G = '#8d979b'; b.on(S.metal);
+  for (const s of [-0.3, 0.3]) b.bar([x + s * w, -0.6, -0.03], [x + s * w, y + h * 0.9, -0.03], 0.09 * k, G);
+  b.on(S.paint).box(x, y, 0.04, w, h, 0.08, '#f1eee6', 'fklrtb'); b.on(S.plain, 0.18).flat(W, -w / 2 + 0.05 * k, w / 2 - 0.05 * k, y + 0.05 * k, y + h - 0.05 * k, -0.012, '#1f55a4');
+  b.sign(W, 'fuelmark', -0.98 * k, -0.02 * k, y + 0.72 * k, y + 1.68 * k, 0.004, { glow: 0.5 }); b.sign(W, 'far ' + label, -0.9 * k, 0.9 * k, y + 0.1 * k, y + 0.7 * k, 0.004, { glow: 0.5 });
+  const a = { up: 0, left: PI / 2, right: -PI / 2 }[way], c = cos(a), s = sin(a), put = (u, v) => b.on3(W, (0.5 + u * c - v * s) * k, y + (1.2 + u * s + v * c) * k, 0.006); b.on(S.plain, 0.4);
+  b.fan([put(-0.08, -0.38), put(0.08, -0.38), put(0.08, 0.08), put(-0.08, 0.08)], '#f6f4ec'); b.fan([put(-0.28, 0.04), put(0.28, 0.04), put(0, 0.4)], '#f6f4ec');
   return b.done();
 }
 // A large board on two legs, front to +z. w and h are the size of the board. look: one of BILLBOARDS texts
