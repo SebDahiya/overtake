@@ -415,8 +415,8 @@ export function createWorld(seed = 5) {
       const p = along(e, s), d = Math.hypot(p.x - HOME.x, p.z - HOME.z); if (d > best || false) continue;
       const q = plot(e, s, hand, 15, 13); if (q && fromSea(q.x, q.z) < fromSea(p.x, p.z)) { best = d; at = q; e0 = e; }
     }
-    const g = spot(at, 6, -4.6), st = spot(at, 6, 6.6), h = spot(at, -4.7, -5);
-    home = { ...at, house: { ...h, hw: 6.6, hd: 5.5 }, garage: { ...g, h: at.turn, hw: 3.2, hd: 3.6 }, parking: [-3, -6.6, -10.2].map((u) => ({ ...spot(at, u, 7.2), h: at.turn })), start: { ...st, h: Math.atan2(Math.sin(at.turn + Math.PI), Math.cos(at.turn + Math.PI)) } };
+    const g = spot(at, 7.4, -5), st = spot(at, 7.4, 6.5), h = spot(at, -2.08, -5.94); // the same places as in home.js
+    home = { ...at, house: { ...h, hw: 5.5, hd: 3.74 }, garage: { ...g, h: at.turn, hw: 3.7, hd: 4.4 }, parking: [0.6, -2.8].map((u) => ({ ...spot(at, u, 4.6), h: at.turn })), start: { ...st, h: Math.atan2(Math.sin(at.turn + Math.PI), Math.cos(at.turn + Math.PI)) } };
     pads.push(home); enter(e0, at.side, at.s - 13, at.s + 13);
   }
   { // Stations: as few as it takes so that a driver on any lane finds one within reach, without turning round
@@ -593,7 +593,7 @@ export function createWorld(seed = 5) {
 
   // The home: walls round the garage, open to the driveway
   box({ ...home.house, turn: home.turn }, home.y - 1, home.y + 7, { home: true });
-  { const g = home.garage, t = 0.15; for (const [u, v, hw, hd] of [[-g.hw - t, 0, t, g.hd + t], [g.hw + t, 0, t, g.hd + t], [0, -g.hd - t, g.hw, t]]) box({ ...spot({ x: g.x, z: g.z, turn: home.turn }, u, v), turn: home.turn, hw, hd }, home.y - 1, home.y + 3.4, { home: true }); }
+  { const g = home.garage, t = 0.14; for (const [u, v, hw, hd] of [[-g.hw - t, 0, t, g.hd + t], [g.hw + t, 0, t, g.hd + t], [0, -g.hd - t, g.hw, t]]) box({ ...spot({ x: g.x, z: g.z, turn: home.turn }, u, v), turn: home.turn, hw, hd }, home.y - 1, home.y + 3.4, { home: true }); }
   for (const s of stations) {
     box({ ...s.shop, turn: s.turn }, s.y - 1, s.y + 4.5);
     for (const p of s.pumps) box({ ...p, turn: s.turn, hw: s.way === 'z' ? 0.62 : 1.9, hd: s.way === 'z' ? 1.9 : 0.62 }, s.y - 1, s.y + 2);
