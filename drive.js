@@ -275,10 +275,15 @@ export function createDrive(world, rand = Math.random) {
     let u = s.vx * fx + s.vz * fz, v = s.vx * -fz + s.vz * fx, R = -s.yaw; // ahead, to the right, turning right
     const speed = Math.hypot(u, v), fast = Math.abs(u), ue = Math.max(fast, 3), beta = Math.atan2(v, ue), w4 = s.wheels;
 
-    // A key is all or nothing, so the wheel moves at a limited pace: quick to straighten, calmer at speed
+    // A key is all or nothing, so the wheel moves at a limited pace: quick to straighten, calmer at speed.
+    // At speed it starts gently and builds up while the key is held: a tap is a small correction, not a change of lane.
     const aim = free ? clamp(input.steer || 0, -1, 1) : 0;
     if (input.analog) s.steer += (aim - s.steer) * (1 - Math.exp(-30 * dt));
-    else s.steer = toward(s.steer, aim, (Math.abs(aim) < Math.abs(s.steer) || aim * s.steer < 0 ? 9 : 2.4 + 4.6 / (1 + fast / 28)) * s.sensitivity * dt);
+    else {
+      const gentle = hand || s.sliding > 0 ? 0 : smooth(10, 34, fast), quick = 2.4 + 4.6 / (1 + fast / 28);
+      const pace = aim * s.steer < 0 ? 9 : Math.abs(aim) < Math.abs(s.steer) ? 9 - 3 * gentle : quick + (1.9 + 2.2 * Math.abs(s.steer) - quick) * gentle;
+      s.steer = toward(s.steer, aim, pace * s.sensitivity * dt);
+    }
     const st = s.steer;
 
     // Grip under each axle. Speeding up moves weight to the back, braking to the front, a crest takes it away.
@@ -333,7 +338,7 @@ export function createDrive(world, rand = Math.random) {
     const ax = xf * cd - yf * sd + xr - DRAG * u * fast - Math.sign(u) * slow - hill, ay = yf * cd + yr + xf * sd;
     let turn = (FRONT * (yf * cd + xf * sd) - REAR * yr) / INERTIA;
     if (help.stability && dr < 0.05 && u > 0) { // brakes single wheels to follow the steering
-      const most = (muF * G) / ue, plan = clamp((u * Math.tan(st * lim)) / BASE, -most, most), side = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.08);
+      const most = (muF * G) / ue, plan = st * Math.min((u * Math.tan(lim)) / BASE, most), side = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.08);
       const over = Math.max(0, Math.abs(R) - Math.abs(plan) * 1.05) * Math.sign(R); // swinging in too fast: catch it early
       turn += w * touch * clamp((plan - R) * (6 + fast * 0.15) - over * fast * 0.45 + 20 * side, -25, 25);
     }

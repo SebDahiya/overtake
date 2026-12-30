@@ -121,7 +121,7 @@ test('100 to 0 takes 26 to 34 m, longer when wet, and 0 to 100 takes 2.5 to 4 s'
   console.log({ brakeDry: +dry.toFixed(1), brakeWet: +wet.toFixed(1), to100: +to100.toFixed(2), topKmh: Math.round(top * 3.6) });
   assert.ok(dry > 26 && dry < 34 && wet > dry * 1.15 && wet < 50); assert.ok(to100 > 2.5 && to100 < 4 && top > 66 && top < TOP);
 });
-test('turning is quick at every speed, swings in at most 1.35 times too far, and stops without wobble', () => {
+test('turning is quick in town and builds up gently at speed, swings in at most 1.35 times too far, and stops without wobble', () => {
   for (const kmh of [30, 50, 80, 120, 160, 220]) {
     const v = kmh / 3.6, s = rolling(v), yaw = []; let most = 0; const keep = (q) => (q.speed < v ? 1 : 0);
     run(s, 3, (t, q) => ({ steer: 1, gas: keep(q) }), (q) => { yaw.push(-q.yaw); most = Math.max(most, Math.abs(deg(q))); });
@@ -129,7 +129,10 @@ test('turning is quick at every speed, swings in at most 1.35 times too far, and
     let back = 0; run(s, 1.2, (t, q) => ({ gas: keep(q) }), (q, t) => { if (t > 0.35) back = Math.max(back, Math.abs(q.yaw)); });
     const tap = rolling(v); run(tap, 1.5, (t, q) => ({ steer: t < 0.1 ? 1 : 0, gas: keep(q) })); const nudge = (-tap.h * 180) / Math.PI;
     console.log(JSON.stringify({ kmh, radius: +(s.speed / end).toFixed(1), g: +pull.toFixed(2), t90: +t90.toFixed(2), overshoot: +over.toFixed(2), slide: +most.toFixed(1), tapDegrees: +nudge.toFixed(1) }));
-    assert.ok(over <= 1.35 && t90 < 0.3 && pull > 1.1 && pull < 1.7 && most < 12); assert.ok(back < 0.1 * end); assert.ok(nudge > 0.7 && nudge < 8);
+    assert.ok(over <= 1.35 && pull > 1.1 && pull < 1.7 && most < 12); assert.ok(back < 0.1 * end);
+    // A player found the old response above 80 km/h too sharp: a tap moved the car 2 m sideways. Now a tap is a small correction there.
+    const aside = Math.sin((nudge * Math.PI) / 180) * v * 1.4;
+    if (kmh <= 50) assert.ok(t90 < 0.3 && nudge > 2 && nudge < 8); else assert.ok(t90 > 0.2 && t90 < 0.36 && aside > 0.2 && aside < 1.3, `${kmh} km/h: ${t90} s, ${aside} m`);
   }
 });
 test('a parked car never creeps or turns, and reversing steers the right way', () => {
