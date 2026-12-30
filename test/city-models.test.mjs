@@ -25,7 +25,7 @@ function whole(m, name) {
   sound(m.geometry, name); for (const n of m.neon) { sound(n.geometry, name + ' neon'); assert.equal(typeof n.colour, 'string'); }
   if (m.signs) sound(m.signs, name + ' signs', { position: 3, normal: 3, color: 3, glow: 1, uv: 2 });
 }
-const SIZES = { house: [[10, 10, 1], [13, 11, 2]], shop: [[9, 10, 1], [14, 12, 3]], block: [[18, 14, 4], [26, 16, 7]], hotel: [[20, 16, 5], [28, 18, 7]], office: [[24, 18, 6], [34, 24, 11]], tower: [[24, 24, 20], [30, 28, 34]], warehouse: [[24, 18, 1], [44, 26, 2]], tank: [[14, 14, 3], [22, 22, 4]], crane: [[14, 18, 9]], barn: [[14, 12, 1], [10, 10, 1]] };
+const SIZES = { house: [[10, 10, 1], [13, 11, 2]], shop: [[9, 10, 1], [14, 12, 3]], block: [[18, 14, 4], [26, 16, 7]], hotel: [[20, 16, 5], [28, 18, 7]], office: [[24, 18, 6], [34, 24, 11]], tower: [[24, 24, 20], [30, 28, 34]], warehouse: [[24, 18, 1], [44, 26, 2]], tank: [[14, 14, 3], [22, 22, 4]], crane: [[14, 18, 9]], barn: [[14, 12, 1], [10, 10, 1]], lighthouse: [[8, 8, 8]], watertower: [[8, 8, 8]], mast: [[6, 6, 19]], wheel: [[24, 8, 7]] };
 
 for (const kind in LOOKS) test(`${kind}: every look, size and level`, () => {
   for (let look = 0; look < LOOKS[kind]; look++) for (const [w, d, floors] of SIZES[kind]) for (const level of [0, 1, 2]) {

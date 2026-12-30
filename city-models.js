@@ -773,6 +773,37 @@ function barn(b, w, d, floors, look) {
   if (silo) { const r = 1.75, X = -w / 2 + r + 0.1, h = H + a * 0.8 + 1.4; b.on(S.metal).tube(X, -1, -D * 0.2, r, h + 1, near ? 16 : far ? 6 : 10, '#c6cbca', { cap: false }); b.tube(X, h, -D * 0.2, r + 0.08, 1.3, near ? 16 : far ? 6 : 10, '#9aa2a3', { r1: 0.15 }); if (near) for (let y = 1; y < h; y += 1.5) b.tube(X, y, -D * 0.2, r + 0.03, 0.08, 16, '#9aa2a3', { cap: false }); }
 }
 
+/* ---------- Landmarks: seen from far away, so their simple level keeps the outline ---------- */
+function lighthouse(b, w, d, floors, look) {
+  const { near, far } = b, H = floors * 2.6, r = w / 2 - 1.1, n = near ? 18 : far ? 6 : 10, red = look % 2 ? '#2f6f9e' : '#c8402f', at = (y) => r + (r * 0.62 - r) * (y / H), bands = far ? 2 : 5;
+  b.on(S.stone).box(0, -FOUNDATION, 0, w - 0.4, FOUNDATION + 0.5, d - 0.4, '#a79d8c', far ? 'fklr' : 'fklrt'); b.on(S.plaster); for (let i = 0; i < bands; i++) { const y = 0.4 + (H * i) / bands; b.tube(0, y, 0, at(y), H / bands, n, i % 2 ? red : '#f4f1e8', { r1: at(y + H / bands), cap: i === bands - 1, caps: '#e6e0d2' }); }
+  const T = H + 0.4; b.on(S.plain, 1).tube(0, T + 0.2, 0, 1, 1.9, far ? 4 : 8, '#fff2cc', { cap: false }); b.on(S.metal).tube(0, T + 2.1, 0, 1.6, 1.2, far ? 4 : 10, red, { r1: 0.1, cap: false }); if (far) return;
+  b.tube(0, T - 0.1, 0, 2.6, 0.25, n, '#39434a'); for (let i = 0; i < (near ? 14 : 7); i++) { const m = near ? 14 : 7, a = (i / m) * TAU, c = ((i + 1) / m) * TAU, P = (t, y) => [sin(t) * 2.5, y, cos(t) * 2.5]; b.bar(P(a, T), P(a, T + 1.1), 0.06, '#39434a'); b.bar(P(a, T + 1.1), P(c, T + 1.1), 0.06, '#39434a'); }
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; b.bar([sin(a) * 1.05, T, cos(a) * 1.05], [sin(a) * 1.05, T + 2.2, cos(a) * 1.05], 0.1, '#39434a'); } if (!near) return;
+  for (let i = 0; i < 4; i++) { const y = 3 + (i * H) / 5; b.on(S.glass, 0.5).box(0, y, at(y + 0.5) - 0.1, 0.6, 1, 0.24, '#4b6876', 'flrt'); } b.on(S.bark).box(0, 0.5, at(1.5) - 0.05, 1.1, 2.1, 0.3, red, 'flrt');
+}
+function watertower(b, w, d, floors, look) {
+  const { near, far } = b, H = floors * 2.5, R = 3.7, n = near ? 20 : far ? 6 : 12, tone = ['#eef0ea', '#a9d6d0'][look % 2], stripe = ['#3d93a6', '#e27d63'][look % 2], L = w / 2 - 0.35;
+  b.on(S.metal); for (const x of [-L, L]) for (const z of [-L, L]) { if (!far || x === z) b.bar([x, -1, z], [x * 0.72, H, z * 0.72], far ? 0.5 : 0.36, '#c4cac8'); if (!far) { b.on(S.stone).box(x, -1, z, 0.7, 1.2, 0.7, '#9c968a'); b.on(S.metal); } }
+  if (!far) { for (const f of [0.34, 0.67]) { const k = L * (1 - 0.28 * f), y = H * f, q = [[-k, -k], [k, -k], [k, k], [-k, k]]; q.forEach((a, i) => { const c = q[(i + 1) % 4]; b.bar([a[0], y, a[1]], [c[0], y, c[1]], 0.18, '#b4bab8'); if (near) b.bar([a[0], y, a[1]], [c[0] * 0.94, y + H * 0.31, c[1] * 0.94], 0.08, '#b4bab8'); }); } b.tube(0, -0.5, 0, 0.4, H, near ? 10 : 6, '#c4cac8', { cap: false }); }
+  b.on(S.paint).tube(0, H - 1.2, 0, 1, 1.4, n, shade(tone, 0.82), { r1: R, cap: false }); if (far) b.tube(0, H + 0.2, 0, R, 4.1, n, tone, { cap: false }); else { b.tube(0, H + 0.2, 0, R, 1.6, n, tone, { cap: false }); b.tube(0, H + 1.8, 0, R + 0.02, 1.3, n, stripe, { cap: false }); b.tube(0, H + 3.1, 0, R, 1.2, n, tone, { cap: false }); } b.tube(0, H + 4.3, 0, R + 0.15, 1.5, n, shade(tone, 0.92), { r1: 0.2, cap: false });
+  if (far) return; b.on(S.metal).tube(0, H, 0, R + 0.7, 0.12, n, '#8f9896'); if (near) { for (let i = 0; i < 20; i++) { const a = (i / 20) * TAU, c = ((i + 1) / 20) * TAU, P = (t, y) => [sin(t) * (R + 0.65), H + y, cos(t) * (R + 0.65)]; b.bar(P(a, 0.1), P(a, 1.1), 0.05, '#8f9896'); b.bar(P(a, 1.1), P(c, 1.1), 0.05, '#8f9896'); } for (const x of [-0.25, 0.25]) b.bar([x, 0, L], [x, H, L * 0.72 + 0.3], 0.06, '#8f9896'); } b.on(S.plain, 1).box(0, H + 5.8, 0, 0.3, 0.3, 0.3, '#ff4a3a', 'fklrt');
+}
+function mast(b, w, d, floors) {
+  const { near, far } = b, H = floors * FLOOR, L = w / 2 - 0.6, n = far ? 2 : near ? 12 : 6, k = (y) => L * (1 - 0.88 * (y / H)), Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; b.on(S.stone).box(0, -FOUNDATION, 0, w - 0.2, FOUNDATION + 0.3, d - 0.2, '#a39b8d', far ? 'fr' : 'fklrt');
+  for (let i = 0; i < n; i++) { const y0 = (H * i) / n, y1 = (H * (i + 1)) / n, c = i % 2 ? '#f2f0ea' : '#d2452f'; b.on(S.metal); for (const [x, z] of far ? [[-1, -1], [1, 1]] : Q) b.bar([x * k(y0), y0, z * k(y0)], [x * k(y1), y1, z * k(y1)], far ? 0.55 : 0.3, c); if (far) continue; Q.forEach((a, j) => { const e = Q[(j + 1) % 4]; b.bar([a[0] * k(y0), y0, a[1] * k(y0)], [e[0] * k(y1), y1, e[1] * k(y1)], 0.14, c); if (near) b.bar([a[0] * k(y1), y1, a[1] * k(y1)], [e[0] * k(y1), y1, e[1] * k(y1)], 0.12, c); }); }
+  b.bar([0, H, 0], [0, H + 5, 0], far ? 0.4 : 0.16, '#f2f0ea'); if (!far) for (const [y, a] of [[0.8, 0.5], [0.86, 2.6], [0.72, 4.4]]) { b.on(S.paint).at(sin(a) * 1.1, H * y, cos(a) * 1.1, a); b.tube(0, 0, 0, 0.1, 0.1, 5, '#e8e6de'); b.disc(front(), 0, 0, 0.95, 0.35, '#eceae2', near ? 12 : 7); b.disc(front(0, 0, true), 0, 0, 0.95, -0.3, '#c9c7bf', near ? 12 : 7); b.at(); }
+  b.on(S.plain, 1); for (const y of far ? [H + 5] : [H * 0.5, H, H + 5]) b.box(0, y, 0, 0.55, 0.55, 0.55, '#ff4a3a', 'fklrt');
+}
+function wheel(b, w, d, floors, look) { // a big wheel with coloured lights
+  const { near, far } = b, R = w / 2 - 0.9, C = R + 2.6, n = far ? 8 : 16, P = (r, i, z) => [cos((i / n) * TAU) * r, C + sin((i / n) * TAU) * r, z], TONES = ['#e8564a', '#f2b63d', '#3fa7a0', '#6f7fd0', '#ef8fa8', '#f6efe0'];
+  if (far) { b.on(S.paint, 0.5); for (let i = 0; i < n; i++) for (const s of [0, 1]) b.quad(P(R - 0.35, i + s, 0), P(R + 0.35, i + s, 0), P(R + 0.35, i + 1 - s, 0), P(R - 0.35, i + 1 - s, 0), '#f6dcc0'); }
+  b.on(S.paint); if (!far) for (const z of [-1, 1]) for (let i = 0; i < n; i++) { b.on(S.paint).bar(P(R, i, z), P(R, i + 1, z), 0.2, '#f6efe0'); b.on(S.metal).bar([0, C, z], P(R, i, z), 0.1, '#f6efe0'); if (near) b.bar(P(R * 0.6, i, z), P(R * 0.6, i + 1, z), 0.08, '#8fd0c8'); b.on(S.plain, 1).box(...P(R, i, z * 1.12), 0.24, 0.24, 0.24, TONES[i % 6], z > 0 ? 'flrt' : 'klrt'); }
+  if (!far) for (let i = 0; i < n; i++) { const [x, y] = P(R, i, 0), c = TONES[i % 5]; b.on(S.metal).bar([x, y, -1], [x, y, 1], 0.12, '#f6efe0'); b.on(S.paint).box(x, y - 1.9, 0, 1.5, 0.95, 1.5, c, 'fklrtb', '#6f5f50'); b.box(x, y - 0.4, 0, 1.7, 0.14, 1.7, '#f6efe0', 'fklrtb'); if (near) for (const s of [-1, 1]) for (const z of [-0.68, 0.68]) b.box(x + s * 0.68, y - 0.95, z, 0.08, 0.6, 0.08, '#f6efe0', 'fklr'); }
+  b.on(S.paint); for (const z of far ? [2] : [-2.6, 2.6]) for (const s of [-1, 1]) b.bar([s * (w / 2 - 3), -1, z * 1.2], [0, C, z * 0.6], far ? 0.7 : 0.45, '#4fa9ad'); if (far) return; b.on(S.metal).bar([0, C, -1.8], [0, C, 1.8], 0.7, '#e8564a', true);
+  b.on(S.stone).box(0, -FOUNDATION, 0, w - 0.6, FOUNDATION + 0.25, d - 0.5, '#b9a98e'); b.on(S.paint).box(w / 2 - 2.4, 0.25, d / 2 - 1.6, 2.2, 2.3, 1.8, '#ef8fa8', 'fklr'); b.box(w / 2 - 2.4, 2.55, d / 2 - 1.6, 2.6, 0.25, 2.3, '#f6efe0'); b.on(S.plain, 0.8).box(w / 2 - 2.4, 1.2, d / 2 - 0.69, 1.5, 0.9, 0.02, '#ffe3b0', 'f');
+}
+
 /* ---------- Houses ---------- */
 const HOUSES = [
   { wall: '#f6ecd0', trim: '#ffffff', roof: '#8d8380', door: '#b8604f', boards: true, shutters: '#86a9ab' }, { wall: '#f3efe4', trim: '#ffffff', roof: '#b5745a', door: '#5a8a8f', shutters: '#7ba0a4' },
@@ -806,9 +837,9 @@ function house(b, w, d, floors, look) {
 }
 
 const WASH = { hotel: [0.3, 9], shop: [0.16, 6], block: [0.14, 7], office: [0.18, 9], tower: [0.24, 16], warehouse: [0.12, 6] };
-const MAKE = { house, shop, block, hotel, office, tower, warehouse, tank, crane, barn };
+const MAKE = { house, shop, block, hotel, office, tower, warehouse, tank, crane, barn, lighthouse, watertower, mast, wheel };
 // How many different looks each kind has. look is taken modulo this number.
-export const LOOKS = { house: HOUSES.length, shop: SHOPS.length, block: BLOCKS.length, hotel: HOTELS.length, office: OFFICES.length, tower: TOWERS.length, warehouse: 4, tank: 3, crane: 3, barn: 3 };
+export const LOOKS = { house: HOUSES.length, shop: SHOPS.length, block: BLOCKS.length, hotel: HOTELS.length, office: OFFICES.length, tower: TOWERS.length, warehouse: 4, tank: 3, crane: 3, barn: 3, lighthouse: 2, watertower: 2, mast: 1, wheel: 1 };
 // spec: an entry of world.buildings, or { kind, w, d, floors, look }. level: 0 near, 1 middle, 2 far.
 // The walls stay inside w by d. Awnings, eyebrows and roofs may stand out up to 1.3 m, above head height; only the arm of the crane goes further.
 // Two specs with the same buildingKey() get the same model, so build it once and draw it many times.

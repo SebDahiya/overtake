@@ -7,7 +7,7 @@ const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.54
 const slow = (e) => e.kind !== 'highway' && e.kind !== 'ramp';
 
 /* ---------- More buildings ---------- */
-const MOST = 1490; // all buildings together
+const MOST = 1476; // all buildings together
 export function infill(k) {
   const { edges, nodes, beside, toRoad, build, buildings, SIZES, area, uptown, home, rand, park, land, entrance } = k;
   const whole = (a, b) => floor(a + rand() * (b + 1 - a));
@@ -34,23 +34,26 @@ export function infill(k) {
 
 /* ---------- Tools for plots ---------- */
 // o: a plot { x, z, turn, hw, hd }. gap: room to solid things. flat: how far the land may leave its middle plane
-function fits(k, o, { gap = 0.9, side = 1.4, flat = 0.35, own = null, zone = null, cars = false } = {}) {
-  const nu = max(2, ceil(o.hw / 2.4)), nv = max(2, ceil(o.hd / 2.4)), c = Math.cos(o.turn), q = Math.sin(o.turn), p = { x: 0, z: 0 }, check = (i, j) => {
-    const u = (i / nu - 0.5) * 2 * o.hw, v = (j / nv - 0.5) * 2 * o.hd; p.x = o.x + u * c + v * q; p.z = o.z - u * q + v * c;
-    if (k.clear(p.x, p.z) < 14) { const r = k.road(p.x, p.z, 1); if (r && r.d < r.edge.walk + (slow(r.edge) ? (r.edge.id === own ? -0.4 : side) : 5)) return false; }
-    if (zone && k.area(p.x, p.z) !== zone) return false;
-    if (k.fromSea(p.x, p.z) < 16 || (p.x > 560 && p.x < 860 && p.z > 600 && k.water(p.x, p.z) < 17.5) || k.onPad(p.x, p.z, 1)) return false;
-    return cars ? true : k.room(p.x, p.z) >= gap;
-  };
-  for (const [i, j] of [[nu >> 1, nv >> 1], [0, 0], [nu, 0], [0, nv], [nu, nv]]) if (!check(i, j)) return false;
-  const h = (u, v) => k.land(o.x + u * c + v * q, o.z - u * q + v * c), y0 = h(0, 0), a = (h(o.hw, 0) - h(-o.hw, 0)) / 2, b = (h(0, o.hd) - h(0, -o.hd)) / 2;
-  if (abs(a) / o.hw > 0.09 || abs(b) / o.hd > 0.09) return false;
-  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { if (!check(i, j)) return false; const u = (i / nu - 0.5) * 2, v = (j / nv - 0.5) * 2; if (abs(h(u * o.hw, v * o.hd) - y0 - a * u - b * v) > flat) return false; }
+// Functions of their own, not closures: they are asked many thousand times
+function free(k, x, z, gap, side, own, zone, cars) {
+  if (k.clear(x, z) < 14) { const r = k.road(x, z, 1); if (r && r.d < r.edge.walk + (slow(r.edge) ? (r.edge.id === own ? -0.4 : side) : 5)) return false; }
+  if ((!cars && k.room(x, z) < gap) || k.onPad(x, z, 1)) return false; // what fails most often comes first
+  if (k.fromSea(x, z) < 16 || (x > 560 && x < 860 && z > 600 && k.water(x, z) < 17.5)) return false;
+  return !zone || k.area(x, z) === zone;
+}
+export function fits(k, o, { gap = 0.9, side = 1.4, flat = 0.35, own = null, zone = null, cars = false, steep = 0.09 } = {}) {
+  if (!cars && k.room(o.x, o.z) < min(o.hw, o.hd) * 0.7) return false; // something stands in the middle
+  const { hw, hd } = o, nu = max(2, ceil(hw / 2.4)), nv = max(2, ceil(hd / 2.4)), c = Math.cos(o.turn), q = Math.sin(o.turn), uc = hw * c, uq = hw * q, vq = hd * q, vc = hd * c;
+  if (!free(k, o.x, o.z, gap, side, own, zone, cars)) return false;
+  for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) if (!free(k, o.x + i * uc + j * vq, o.z - i * uq + j * vc, gap, side, own, zone, cars)) return false;
+  const y0 = k.land(o.x, o.z), a = (k.land(o.x + uc, o.z - uq) - k.land(o.x - uc, o.z + uq)) / 2, b = (k.land(o.x + vq, o.z + vc) - k.land(o.x - vq, o.z - vc)) / 2;
+  if (abs(a) / hw > steep || abs(b) / hd > steep) return false;
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu - 0.5) * 2, v = (j / nv - 0.5) * 2, x = o.x + u * uc + v * vq, z = o.z - u * uq + v * vc; if (abs(k.land(x, z) - y0 - a * u - b * v) > flat || !free(k, x, z, gap, side, own, zone, cars)) return false; }
   return true;
 }
 const handOf = (k, e, s, x, z) => { const c = k.along(e, s); return (x - c.x) * -c.tz + (z - c.z) * c.tx > 0 ? 1 : -1; };
 // A strip from the pavement to v0 of a plot, with a low kerb. Returns null when something is in the way
-function strip(k, o, u, v0, wide, look, reach = 16) {
+export function strip(k, o, u, v0, wide, look, reach = 16) {
   const p = k.spot(o, u, v0), r = k.road(p.x, p.z, 2); if (!r || !slow(r.edge)) return null;
   const e = r.edge, s = r.s, hand = handOf(k, e, s, p.x, p.z), c = k.along(e, s), long = r.d - e.walk; if (long > reach || long < 0.5) return null;
   if (s < k.nodes[e.a].r + 7 + wide || s > e.len - k.nodes[e.b].r - 7 - wide || k.entrance(e, s, hand, wide + 2) || e.bridge.some(([a, b]) => s > a - 5 && s < b + 5)) return null;
@@ -61,14 +64,18 @@ function strip(k, o, u, v0, wide, look, reach = 16) {
   const m = k.spot(o, u, v0 + long + e.walk); for (const t of k.solids(m.x, m.z)) if (!t.box && !t.wall && hypot(t.x - m.x, t.z - m.z) < wide + 4 && abs((t.x - m.x) * c.tx + (t.z - m.z) * c.tz) < wide + 1) return null; // a lamp or a light
   return q;
 }
-function open(k, q, more = 0.5) { k.slabs.push(q); k.claim(q); k.edges[q.edge].gaps.push({ side: q.side, from: q.s - q.hw - more, to: q.s + q.hw + more }); return q; }
+export function open(k, q, more = 0.5) { k.slabs.push(q); k.claim(q); k.edges[q.edge].gaps.push({ side: q.side, from: q.s - q.hw - more, to: q.s + q.hw + more }); return q; }
+function clearOf(k, x, z, free) {
+  if ((x - k.gone.x) ** 2 + (z - k.gone.z) ** 2 < 729) return false; const r = k.clear(x, z) < 14 ? k.road(x, z, 1) : null;
+  return !(r && r.d < r.edge.walk + 0.35) && k.room(x, z) > free && !k.taken(x, z, 0.35) && !k.onPad(x, z, 1.2) && k.fromSea(x, z) > 20;
+}
 // A low border along a straight line in the plot, in pieces, left out where there is no room
-function border(k, o, kind, [u0, v0], [u1, v1], { high = 1.1, thick = 0.25, holes = [], free = 0.5 } = {}) {
+export function border(k, o, kind, [u0, v0], [u1, v1], { high = 1.1, thick = 0.25, holes = [], free = 0.5 } = {}) {
   const l = hypot(u1 - u0, v1 - v0), n = max(1, round(l / 4)); let list = [];
   const close = () => { if (list.length > 1) { k.borders.push({ kind, points: list, tint: hash(o.x, o.z) }); for (let i = 0; i < list.length - 1; i += 2) { const a = list[i], b = list[min(i + 2, list.length - 1)]; k.wall([a[0], a[2]], [b[0], b[2]], thick, min(a[1], b[1]) - 1, max(a[1], b[1]) + high).border = true; } } list = []; }; // short walls, so that each cell knows only its own
   for (let i = 0; i <= n; i++) {
     const u = mix(u0, u1, i / n), v = mix(v0, v1, i / n), p = k.spot(o, u, v), last = list.at(-1), y = k.land(p.x, p.z);
-    const good = (x, z) => { if (hypot(x - k.gone.x, z - k.gone.z) < 27) return false; const r = k.clear(x, z) < 14 ? k.road(x, z, 1) : null; return !(r && r.d < r.edge.walk + 0.35) && !k.taken(x, z, 0.35) && !k.onPad(x, z, 1.2) && k.fromSea(x, z) > 20 && k.room(x, z) > free; };
+    const good = (x, z) => clearOf(k, x, z, free);
     const inHole = (t) => { const x = mix(u0, u1, t), y = mix(v0, v1, t); return holes.some(([a, b, r]) => hypot(a - x, b - y) < r); };
     if (!good(p.x, p.z) || inHole(i / n)) { close(); continue; }
     if (last && (!good((last[0] + p.x) / 2, (last[2] + p.z) / 2) || inHole((i - 0.5) / n))) close();
@@ -163,7 +170,7 @@ export function yards(k) {
     for (const [hw, hd] of sizes) { const p = k.beside(e, s, (e.half + e.walk + (town ? 1.4 : 5) + hd) * hand), o = { x: p.x, z: p.z, turn: k.toRoad(p, hand), hw, hd }; if (use(o, town ? (type < 0.55 ? carPark : type < 0.8 ? green : square) : hd > 10 && type < 0.5 ? stacks : lorries, { zone: e.area })) { n++; s += 2 * hw - 6; break; } }
   }
   for (const [zone, x0, x1, z0, z1, step] of [['downtown', -640, 480, 250, 1240, 11], ['harbour', 770, 1650, 650, 1660, 13]]) for (let z = z0; z < z1; z += step) for (let x = x0; x < x1; x += step) {
-    if (k.clear(x, z) < 9 || k.room(x, z) < 5 || k.area(x, z) !== zone || k.taken(x, z, 1)) continue;
+    if (k.clear(x, z) < 9 || k.room(x, z) < (zone === 'harbour' ? 8 : 5) || k.area(x, z) !== zone || k.taken(x, z, 1)) continue;
     const town = zone === 'downtown', r = k.road(x, z, 3), c = r ? k.along(r.edge, r.s) : { tx: 0.9917, tz: 0.1288 }, turn = Math.atan2(-c.tz, c.tx), type = hash(x, z);
     if (!town && type > 0.62) continue; // open ground for turning
     for (const [hw, hd] of town ? (type < 0.35 ? LOTS : SPOTS) : HARD) if (use({ x, z, turn, hw, hd }, town ? (type < 0.35 ? carPark : type < 0.8 ? green : square) : type < 0.45 ? stacks : lorries, { zone })) break;

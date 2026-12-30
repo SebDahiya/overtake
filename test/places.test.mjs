@@ -63,3 +63,50 @@ test('the shapes are whole, and the places are the same on every start', () => {
   for (const s of w.slabs) slab(pen, s, w.ground); for (const b of w.borders.slice(0, 300)) border(pen, b.kind, b.points[0], b.points[1], b.tint); for (const o of w.props) PROPS[o.kind](pen, o); for (const q of w.quays) quay(pen, q); parapet(pen, [0, 0, 1], [10, 0, 2]);
   const v = createWorld(); for (const name of ['slabs', 'borders', 'props', 'fuelSigns', 'containers', 'parked', 'lamps', 'quays']) assert.deepEqual(v[name], w[name], name);
 });
+
+/* ---------- outskirts.js: what lies around the downtown ---------- */
+// Metres from a place to a solid thing at this height, a car's half width not taken off
+const gap = (x, z, y) => {
+  let least = 99; for (const o of w.solids(x, z)) {
+    if ((o.y0 ?? -99) > y + 1.4 || (o.y1 ?? 99) < y + 0.1) continue; let d;
+    if (o.wall) { const dx = o.x1 - o.x0, dz = o.z1 - o.z0, t = Math.min(1, Math.max(0, ((x - o.x0) * dx + (z - o.z0) * dz) / (dx * dx + dz * dz))); d = Math.hypot(x - o.x0 - dx * t, z - o.z0 - dz * t) - o.r; }
+    else if (o.box) { const c = Math.cos(o.turn), q = Math.sin(o.turn), dx = x - o.x, dz = z - o.z; d = Math.hypot(Math.max(0, Math.abs(dx * c - dz * q) - o.hw), Math.max(0, Math.abs(dx * q + dz * c) - o.hd)); } else d = Math.hypot(x - o.x, z - o.z) - o.r;
+    least = Math.min(least, d);
+  } return least;
+};
+const kinds = w.props.reduce((all, o) => ({ ...all, [o.kind]: (all[o.kind] ?? 0) + 1 }), {});
+
+test('there is something to look at: the coast, the country and the highway have their things', () => {
+  const least = { tower: 8, volley: 10, beds: 40, kiosk: 60, rack: 8, tiki: 4, terrace: 20, pier: 15, pierhead: 1, goal: 12, hoop: 8, fountain: 3, salon: 2, works: 6, vines: 25, wheat: 15, lavender: 10, bale: 40, crossing: 4, letterbox: 200, hydrant: 150 };
+  for (const [kind, n] of Object.entries(least)) assert.ok((kinds[kind] ?? 0) >= n, `${kind}: ${kinds[kind]}`);
+  for (const kind of ['lighthouse', 'watertower', 'mast', 'wheel']) assert.ok(w.buildings.some((b) => b.kind === kind), 'no ' + kind); assert.ok(w.views.length >= 6 && w.borders.some((b) => b.kind === 'noise'));
+  const h = w.home, close = (list, r) => list.filter((o) => Math.hypot(o.x - h.x, o.z - h.z) < r).length; assert.ok(close(w.views, 450) >= 1 && close(w.buildings.filter((b) => b.kind === 'lighthouse'), 300) === 1, 'near home');
+});
+test('fields, sports grounds and props keep off every road, over their whole size', () => {
+  for (const o of w.props) for (let u = -1; u <= 1; u += 0.25) for (let v = -1; v <= 1; v += 0.25) { const [x, z] = at(o, u * o.hw, v * o.hd), r = w.road(x, z, 2); assert.ok(!r || r.d > 0, `${o.kind} on a road at ${x}, ${z}`); }
+  for (const b of w.borders) if (b.kind === 'noise') for (const [x, , z] of b.points) { const r = w.road(x, z, 2); assert.ok(!r || r.d > 1.5, 'a noise wall too close'); }
+});
+test('foot bridges leave room for lorries', () => {
+  for (const o of w.props) if (o.kind === 'crossing' && o.span) for (let v = 0; v <= o.span; v += 2) { const [x, z] = at(o, 0, v), r = w.road(x, z, 1); if (r && r.d < 0) assert.ok(o.y + o.deck - 0.45 - r.y > 5.2, `${o.y + o.deck - r.y} m`); }
+});
+test('the pier can be driven from the road to its end, and one can walk under it', () => {
+  const j = w.pier, e = w.edges[j.edge], from = e.half + e.walk + 15 + 6; let y = null;
+  for (let t = -from + 6; t < j.long + 3; t += 0.5) for (const u of [0, 2, -2]) { const [x, z] = at(j, u, -t), g = w.ground(x, z, y ?? undefined); if (u) { assert.ok(gap(x, z, g) > 1.2, `something in the way ${t} m from the start: ${gap(x, z, g)}`); continue; } if (y !== null) assert.ok(Math.abs(g - y) < 0.2, `a step of ${g - y} at ${t}`); y = g; }
+  const [x, z] = at(j, 0, -j.long + 10); assert.ok(w.land(x, z) < -3 && w.ground(x, z) === j.deck && w.ground(x, z, 0) < -3); for (const s of [-1, 1]) { const [a, b] = at(j, s * 4.2, -j.long / 2); assert.ok(gap(a, b, j.deck) < 0.3, 'no railing'); }
+});
+test('viewpoints are flat and open to the road, and look at the sea', () => {
+  for (const o of w.views) {
+    const e = w.edges[o.edge]; for (let v = 0; v < o.hd + 4; v += 0.5) for (const u of [-7, 0, 7]) { const [x, z] = at(o, u, v); assert.ok(gap(x, z, o.y) > 1, 'the way in is blocked'); assert.ok(Math.abs(w.ground(x, z, o.y) - o.y) < 0.3); }
+    const [x, z] = at(o, 0, -90); assert.ok(e.kind === 'country' && w.land(x, z) < o.y - 1, 'no view');
+  }
+});
+test('nothing of this stands downtown, where the picture is full already', () => {
+  const NEW = new Set(['vines', 'wheat', 'lavender', 'bale', 'goal', 'hoop', 'fountain', 'salon', 'works', 'swing', 'slide', 'terrace', 'crossing', 'tiki', 'letterbox']);
+  for (const o of w.props) if (NEW.has(o.kind)) assert.notEqual(w.area(o.x, o.z), 'downtown', o.kind);
+});
+test('every shape is whole and light, and all is the same on every start', () => {
+  let n = 0; const good = (p) => p.every(Number.isFinite), pen = { n: 0, glow: [], at(c, s) { assert.ok(c?.isColor && s >= 0); }, v(...a) { assert.ok(good(a)); return this.n++; }, quad() { n += 2; }, face(...a) { for (const p of a.slice(0, 4)) assert.ok(good(p)); n += 2; this.n += 4; } };
+  for (const o of w.props) { n = 0; PROPS[o.kind](pen, o); assert.ok(n > 5 && n < 1100, `${o.kind}: ${n} triangles`); }
+  for (const kind of ['mesh', 'noise']) { n = 0; border(pen, kind, [0, 0, 0], [4, 0, 1], 0.4); assert.ok(n < 60); }
+  const v = createWorld(); for (const name of ['props', 'views', 'pier', 'rocks', 'billboards', 'umbrellas', 'borders', 'slabs', 'bushes']) assert.deepEqual(v[name], w[name], name);
+});
