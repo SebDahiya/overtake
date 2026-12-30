@@ -103,7 +103,7 @@ const PAINT = /* glsl */`
       else if ( id == 4 ) { yellow = bar( a, 0.13, 0.1, p.x ) * ( ahead ? 1.0 : u > 0.0 ? 1.0 : dash( s, 3.0, 9.0, p.y ) ); white = bar( a, 3.9, 0.12, p.x ); }
       else if ( id == 5 ) { yellow = bar( u, - 2.1, 0.14, p.x ); white = bar( u, 2.1, 0.14, p.x ); }
       white *= clear_; yellow *= clear_;
-      for ( int k = 0; k < 2; k ++ ) {
+      if ( at0 + at1 > 0.5 && min( vWay.z, vWay.w ) < 14.0 ) for ( int k = 0; k < 2; k ++ ) { // only close to a crossing
         float m = k == 0 ? at0 : at1, d = k == 0 ? vWay.z : vWay.w; if ( m < 0.5 || d > 14.0 || d < 0.0 || id == 6 ) continue;
         bool mine = k == 0 ? u < 0.0 : u > 0.0; float from = m > 1.5 ? 4.9 : 0.7;
         if ( m < 2.5 && mine && a > R.x - 0.1 && a < R.w - 0.4 ) white = max( white, bar( d, from, 0.42, p.y ) );
@@ -628,10 +628,14 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
   const around = (o, r) => { const list = []; for (let q = Math.max(0, o.q - r); q <= Math.min(P - 1, o.q + r); q++) for (let p = Math.max(0, o.p - r); p <= Math.min(P - 1, o.p + r); p++) list.push(spots[q * P + p]); return list; };
   const gap = (o, x, z) => Math.max(Math.abs((o.p + 0.5) * SIZE - HALF - x), Math.abs((o.q + 0.5) * SIZE - HALF - z));
   function show(o) {
-    if (middle) for (const s of around(middle, REACH)) for (const m of s.meshes ?? []) m.visible = false;
-    middle = o; for (const s of around(o, REACH)) for (const m of s.meshes) { m.visible = true; m.castShadow = !!m.userData.casts && Math.max(Math.abs(s.p - o.p), Math.abs(s.q - o.q)) < 2; }
+    if (middle) for (const s of around(middle, REACH)) for (const m of s.meshes ?? []) m.visible = m.userData.shown = false;
+    middle = o; for (const s of around(o, REACH)) for (const m of s.meshes) { m.visible = m.userData.shown = true; m.castShadow = !!m.userData.casts && Math.max(Math.abs(s.p - o.p), Math.abs(s.q - o.q)) < 2; }
     nearBox.value.set(Math.max(0, o.p - REACH) * SIZE - HALF, Math.max(0, o.q - REACH) * SIZE - HALF, Math.min(P, o.p + REACH + 1) * SIZE - HALF, Math.min(P, o.q + REACH + 1) * SIZE - HALF);
   }
+  // A finished piece goes to the graphics card one mesh a frame, drawn without any triangles, long before it is seen
+  const unsent = []; let sending = null;
+  function sent() { if (!sending) return; sending.geometry.setDrawRange(0, Infinity); sending.frustumCulled = true; sending.visible = !!sending.userData.shown; sending = null; }
+  function send_() { let m; do m = unsent.shift(); while (m && (m.userData.shown || !m.parent)); if (!m) return; sending = m; m.geometry.setDrawRange(0, 0); m.frustumCulled = false; m.visible = true; }
   let want = [], wanted = null;
   function pieces(now) {
     const o = spotOf(eye.x, eye.z);
@@ -639,7 +643,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
     const finish = () => { for (const s of around(o, REACH)) if (!s.meshes) return false; return true; }, urgent = now || !middle || gap(middle, eye.x, eye.z) > (REACH + 0.4) * SIZE, end = performance.now() + 2.2;
     while (urgent ? !finish() : performance.now() < end) {
       if (!job) { let s; do s = want.pop(); while (s && s.meshes); if (!s) break; job = { s, steps: build(s) }; }
-      if (job.steps.next().done) { built.push(job.s); job = null; }
+      if (job.steps.next().done) { built.push(job.s); unsent.push(...job.s.meshes); job = null; }
     }
     if (o !== middle && finish()) show(o);
     if (built.length > SPARE && !job) { // the farthest makes room
@@ -650,7 +654,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
   const scenery = {
     get ready() { const list = around(spotOf(world.start.x, world.start.z), REACH); return list.filter((s) => s.meshes).length / list.length; },
     update(camera, now = false) {
-      look(camera); pieces(now);
+      look(camera); sent(); pieces(now); send_();
       lawnU.middle.value.set(eye.x, eye.z); lawnU.facing.value.set(eye.fx, eye.fz);
       sea.position.set(eye.x, 0, eye.z); if (now || ++looks_ % 12 === 0) grass.visible = meadow(eye.x, eye.z);
       for (const [from, to] of variants) if (to.envMap !== from.envMap || to.envMapIntensity !== from.envMapIntensity) { to.envMap = from.envMap; to.envMapIntensity = from.envMapIntensity; to.needsUpdate = true; }
