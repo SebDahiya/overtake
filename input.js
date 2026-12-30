@@ -51,10 +51,11 @@ export function rumble(sim, events, out = {}) {
 
 /* ---------- Devices ---------- */
 const DRIVE = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'hand' };
-const ACTIONS = { KeyM: 'sound', KeyP: 'pause', Escape: 'pause', KeyT: 'time', KeyR: 'reset', KeyC: 'camera' };
-const RUNNING_ONLY = new Set(['reset', 'camera']);
+const ACTIONS = { KeyM: 'sound', KeyP: 'pause', Escape: 'pause', KeyT: 'time', KeyR: 'reset', KeyC: 'camera', KeyN: 'traffic', KeyH: 'display' };
+const RUNNING_ONLY = new Set(['reset', 'camera', 'traffic', 'display']);
 // Standard gamepad: A or right shoulder is the handbrake, in a menu A confirms
-const BUTTONS = { 2: 'reset', 3: 'camera', 8: 'time', 9: 'pause', 12: 'sound' };
+const BUTTONS = { 2: 'reset', 3: 'camera', 8: 'time', 9: 'pause', 12: 'sound', 13: 'display' };
+const MENU = { 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right' }; // the same buttons in a menu
 const A = 0, SHOULDER = 5, LT = 6, RT = 7, PAD_LEFT = 14, PAD_RIGHT = 15;
 
 export function createInput({ canvas, pedals = {}, coarse = false, settings = {}, win = globalThis } = {}) {
@@ -69,7 +70,7 @@ export function createInput({ canvas, pedals = {}, coarse = false, settings = {}
     if (e.ctrlKey || e.metaKey || e.altKey || /^(text|search|email|number)$/.test(e.target?.type ?? '')) return;
     const name = ACTIONS[e.code];
     if (name) { if (!e.repeat && (running || !RUNNING_ONLY.has(name))) { device = 'keyboard'; act(name); } return; }
-    if (!running) { if (e.code === 'Enter' && !e.repeat && (!doc || doc.activeElement === doc.body)) act('confirm'); return; }
+    if (!running) { if (e.code === 'Enter' && !e.repeat && (!doc || !doc.activeElement?.matches?.('button, a'))) act('confirm'); return; }
     const drive = DRIVE[e.code];
     if (!drive) return;
     e.preventDefault(); device = 'keyboard';
@@ -130,7 +131,7 @@ export function createInput({ canvas, pedals = {}, coarse = false, settings = {}
 
   /* Gamepad: read again every frame, also in menus, so its buttons work there too */
   const down = [], stale = [];
-  let pad = null, padSteer = 0, padDigital = 0, padGas = 0, padBrake = 0, padHand = false, looping = false;
+  let pad = null, padSteer = 0, padDigital = 0, padGas = 0, padBrake = 0, padHand = false, looping = false, stick = '', again = 0;
   function clearPad() { padSteer = padDigital = padGas = padBrake = 0; padHand = false; }
   function lostPad() {
     pad = null; clearPad(); down.length = stale.length = 0;
@@ -159,9 +160,13 @@ export function createInput({ canvas, pedals = {}, coarse = false, settings = {}
       if (!first) continue;
       device = 'gamepad';
       if (i === A && !running) { stale[A] = true; act('confirm'); } // and do not start with the handbrake on
+      else if (!running && MENU[i]) act(MENU[i]);
       else if (BUTTONS[i] && (running || !RUNNING_ONLY.has(BUTTONS[i]))) act(BUTTONS[i]);
     }
     if (used) device = 'gamepad';
+    // The left stick moves through menus: one step for each push, and more while it is held
+    const sx = pad.axes[0] || 0, sy = pad.axes[1] || 0, way = running || Math.max(Math.abs(sx), Math.abs(sy)) < 0.55 ? '' : Math.abs(sx) > Math.abs(sy) ? (sx < 0 ? 'left' : 'right') : sy < 0 ? 'up' : 'down';
+    if (way !== stick) { stick = way; again = now() + 420; if (way) act(way); } else if (way && now() > again) { again = now() + 140; act(way); }
     const live = (i) => on(i) && !stale[i];
     padSteer = stickSteer(pad.axes[0] || 0, settings.sensitivity);
     padDigital = (live(PAD_RIGHT) ? 1 : 0) - (live(PAD_LEFT) ? 1 : 0);
@@ -230,5 +235,6 @@ export function createInput({ canvas, pedals = {}, coarse = false, settings = {}
     onAction(fn) { listeners.push(fn); },
     get device() { return device; },
     get tilt() { return tilt; },
+    get lookX() { return pad?.axes[2] || 0; }, // right stick, turns the car in the garage
   };
 }

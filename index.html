@@ -4,97 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Overtake</title>
-<meta name="description" content="An open world driving game that runs in the browser. Drive one of eight cars anywhere on an island with a town, hills and a coast road.">
-<meta name="theme-color" content="#1c2a3a">
+<meta name="description" content="An open world driving game that runs in the browser. Drive one of eight cars through a sunny city by the sea.">
+<meta name="theme-color" content="#101a2b">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="vendor/saira.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="vendor/three.min.js">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-phase="ready">
-<canvas id="view" aria-label="Your car on an island road, seen from behind"></canvas>
+<body data-phase="ready" data-screen="menu">
+<canvas id="view" aria-label="Your car in the city, seen from behind"></canvas>
 
-<div class="hud top">
-  <div class="panel"><span class="label">Score</span><output id="score">000000</output></div>
-  <div class="panel slim"><p><output id="dist">0.0</output><small>km driven</small></p></div>
-</div>
-<div class="hud bottom">
-  <div class="panel" id="fuelPanel">
-    <div class="row"><span class="label fuel">Fuel</span><output id="fuel">100</output></div>
-    <i class="bar"><b id="bar"></b></i>
-    <div class="row next"><span>Next can</span><span><svg id="arrow" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1l5 13-5-3-5 3z" fill="currentColor"/></svg> <output id="canFar"></output></span></div>
+<div id="hud" aria-hidden="true">
+  <div id="count">
+    <b id="passed">0</b>
+    <p><span>Close passes</span></p>
+    <p><span>Score</span><output id="score">0</output></p>
+    <p class="wide"><span>Driven</span><output id="dist">0.0 km</output></p>
+    <div id="slide"><span>Slide</span><output id="drift"></output></div>
+  </div>
+  <div id="station" hidden><svg id="arrow" viewBox="0 0 24 24"><path d="M12 2l8 19-8-5-8 5z" fill="currentColor"/></svg><p><span>Nearest petrol station</span><output id="stationFar"></output></p></div>
+  <div id="dash">
+    <div class="side left">
+      <svg id="fuelDial" viewBox="0 0 64 44" hidden><path class="back" d="M8 38a24 24 0 0 1 48 0" pathLength="100"/><path id="fuelArc" d="M8 38a24 24 0 0 1 48 0" pathLength="100"/><text x="32" y="37" id="fuel">100</text></svg>
+      <svg id="tyres" viewBox="0 0 64 64"><path class="car" d="M24 8q8-4 16 0l2 12v26l-2 9q-8 3-16 0l-2-9V20z"/><path class="car" d="M24 24q8-4 16 0M25 44q7 3 14 0"/>
+        <rect class="slot" x="11" y="9" width="5" height="19"/><rect class="slot" x="48" y="9" width="5" height="19"/><rect class="slot" x="11" y="37" width="5" height="19"/><rect class="slot" x="48" y="37" width="5" height="19"/>
+        <rect class="load" x="11" y="9" width="5" height="19"/><rect class="load" x="48" y="9" width="5" height="19"/><rect class="load" x="11" y="37" width="5" height="19"/><rect class="load" x="48" y="37" width="5" height="19"/></svg>
+    </div>
+    <div id="cluster">
+      <svg id="revs" viewBox="0 0 420 46" preserveAspectRatio="none"><path class="back" d="M8 34Q210 6 412 34" pathLength="100"/><path class="red" d="M8 34Q210 6 412 34" pathLength="100"/><path id="rev" d="M8 34Q210 6 412 34" pathLength="100"/><path class="ticks" d="M8 34Q210 6 412 34" pathLength="100"/></svg>
+      <div class="read"><output id="speed">0</output><small>km/h</small><i></i><output id="gear">1</output></div>
+    </div>
+    <div class="side right">
+      <div class="pedal"><b id="gasBar"></b></div><div class="pedal stop"><b id="brakeBar"></b></div>
+      <div id="lamps"></div>
+    </div>
   </div>
 </div>
-<div class="hud speed"><output id="speed">0</output><small>km/h</small></div>
-<output id="drift"></output>
 <div id="pops" aria-hidden="true"></div>
 
-<main id="sheet">
-  <h1 id="title">Overtake</h1>
-  <p id="lead">Drive anywhere on the island. Pass cars closely, slide through corners and pick up green cans for fuel.</p>
+<main id="menu" class="screen">
+  <header><h1>Overtake</h1><p id="carLine"><strong id="carName"></strong><span id="carFacts"></span></p><p id="bestLine"><span id="bestLabel">Best score</span><strong id="best">0</strong></p></header>
   <dl id="results" hidden>
-    <div><dt>Score</dt><dd id="rScore"></dd></div>
-    <div><dt>Distance</dt><dd id="rDist"></dd></div>
-    <div><dt>Close passes</dt><dd id="rCars"></dd></div>
-    <div><dt>Best score</dt><dd id="rBest"></dd></div>
+    <div><dt>Score</dt><dd id="rScore"></dd></div><div><dt>Distance</dt><dd id="rDist"></dd></div><div><dt>Close passes</dt><dd id="rCars"></dd></div><div><dt>Best score</dt><dd id="rBest"></dd></div>
   </dl>
-  <div id="garage">
-    <button id="prevCar" aria-label="Previous car"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M10.5 2.5L5 8l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button>
-    <p aria-live="polite"><strong id="carName"></strong><span id="carFacts"></span></p>
-    <button id="nextCar" aria-label="Next car"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M5.5 2.5L11 8l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button>
+  <div id="tiles">
+    <button id="go" class="tile big"><em id="modeTag"></em><canvas id="shot" width="720" height="640"></canvas><strong id="goText">Drive</strong><span id="goNote"></span><i id="load"><b></b></i></button>
+    <button class="tile" data-open="garage"><strong>Garage</strong><span>Choose your car</span></button>
+    <button class="tile" data-act="mode"><strong>Mode</strong><span></span></button>
+    <button class="tile" data-open="time"><strong>Time and weather</strong><span></span></button>
+    <button class="tile" data-act="traffic"><strong>Traffic</strong><span></span></button>
+    <button class="tile" data-open="settings"><strong>Settings</strong><span>Picture and driving</span></button>
+    <button class="tile" data-open="controls"><strong>Controls</strong><span>Keys and buttons</span></button>
   </div>
-  <button id="go">Drive</button>
-  <fieldset id="times">
-    <legend>Time of day</legend>
-    <label><input type="radio" name="time" value="noon"><span>Noon</span></label>
-    <label><input type="radio" name="time" value="evening"><span>Evening</span></label>
-    <label><input type="radio" name="time" value="dusk"><span>Dusk</span></label>
-    <label><input type="radio" name="time" value="night"><span>Night</span></label>
-  </fieldset>
-  <label class="check"><input type="checkbox" id="rain"> It is raining.</label>
-  <label id="lens"><span>Field of view</span><output id="fovNow"></output><input id="fov" type="range" min="55" max="95" step="1"></label>
-  <details id="settings">
-    <summary>Settings</summary>
-    <label class="pick"><span>Graphics quality</span>
-      <select id="quality"><option value="auto">Automatic</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select>
-    </label>
-    <label class="pick"><span>Camera</span><select id="cameraView"></select></label>
-    <label class="slide"><span>Steering sensitivity</span><output id="sensitivityNow"></output><input id="sensitivity" type="range" min="0.5" max="1.5" step="0.05"></label>
-    <label class="slide"><span>Camera distance</span><output id="distanceNow"></output><input id="distance" type="range" min="0.8" max="1.6" step="0.05"></label>
-    <fieldset class="checks">
-      <legend>Driving help</legend>
-      <label><input type="checkbox" data-assist="abs"> The brakes do not lock the wheels.</label>
-      <label><input type="checkbox" data-assist="traction"> The rear wheels do not spin under power.</label>
-      <label><input type="checkbox" data-assist="stability"> The car catches itself before it spins.</label>
-      <label><input type="checkbox" data-assist="drift"> Slides are easier to hold.</label>
-    </fieldset>
-    <label class="check"><input type="checkbox" id="vibration"> The gamepad or phone vibrates.</label>
-    <div class="phone">
-      <fieldset class="checks">
-        <legend>Steering on a phone</legend>
-        <label><input type="radio" name="touchKind" value="drag"> Drag a finger to the left or right.</label>
-        <label><input type="radio" name="touchKind" value="sides"> Hold the left or right side of the screen.</label>
-      </fieldset>
-      <label class="check"><input type="checkbox" id="tilt"> Tilt the phone to steer.</label>
-      <p id="tiltNote" hidden>Tilt is not available. Steer with your finger.</p>
-    </div>
-  </details>
-  <ul id="keys">
-    <li><kbd>↑</kbd><kbd>↓</kbd> Gas, brake</li>
-    <li><kbd>←</kbd><kbd>→</kbd> Steer</li>
-    <li><kbd>Space</kbd> Handbrake</li>
-    <li><kbd>C</kbd> Camera</li>
-    <li><kbd>T</kbd> Time</li>
-    <li><kbd>R</kbd> Back to road</li>
-    <li><kbd>P</kbd> Pause</li>
-    <li><kbd>M</kbd> Sound</li>
-    <li>A gamepad works too. Steer with the left stick and use the triggers for gas and brake.</li>
-  </ul>
-  <p id="touch">Drag a finger left or right to steer. The car drives by itself, and the buttons brake or go faster. Press both buttons for the handbrake.</p>
-  <details id="credit"><summary>Car model credits</summary><ul id="credits"></ul></details>
+  <footer><p class="hint"></p><p id="credit"></p></footer>
 </main>
 
-<div id="pedals"><button id="brake">Brake</button><button id="gas">Faster</button></div>
+<section id="panel" class="screen" aria-labelledby="panelTitle">
+  <div class="sheet"><h2 id="panelTitle"></h2><div id="rows"></div><button id="back" class="plain">Back</button></div>
+  <footer><p class="hint"></p></footer>
+</section>
+
+<section id="garage" class="screen" aria-label="Garage">
+  <div id="parts"><h2>Garage</h2><div id="partTiles"></div><div id="about"><h3 id="aboutName"></h3><p id="aboutText"></p><button id="select">Select</button></div></div>
+  <div id="chart"><svg viewBox="0 0 260 232"></svg><p><i></i>Now<i class="new"></i>After the change</p></div>
+  <div id="strip"><button class="end" data-roll="-1" aria-label="Previous"></button><div id="options"></div><button class="end" data-roll="1" aria-label="Next"></button></div>
+  <footer><p class="hint"></p><button id="leave" class="plain">Leave the garage</button></footer>
+</section>
+
+<div id="pedals"><button id="brake">Brake</button><button id="stop" aria-label="Pause"><svg viewBox="0 0 16 16" width="20" height="20"><path d="M5 2v12M11 2v12" stroke="currentColor" stroke-width="3"/></svg></button><button id="gas">Faster</button></div>
 <script type="module" src="main.js"></script>
 </body>
 </html>
