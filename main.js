@@ -38,16 +38,20 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.info.autoReset = false;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 1, 0.4, 5000);
-const world = createWorld(), sim = createDrive(world);
-const sky = createSky(renderer, scene), post = createPost(renderer, sky, { light: weak });
+// Between the big steps the browser gets a moment to draw the bar
+const step = (part) => { $('load').hidden = false; $('load').firstChild.style.transform = `scaleX(${part})`; return new Promise((done) => setTimeout(done, 20)); };
+await step(0.05); const world = createWorld(), sim = createDrive(world);
+await step(0.15); const sky = createSky(renderer, scene), post = createPost(renderer, sky, { light: weak });
+await step(0.2);
 const maps = loadSurfaceTexture(renderer, weak ? 256 : 512);
 sky.set(store.get('time', 'evening') in TIMES ? store.get('time', 'evening') : 'evening');
 const seen = { sky: sky.uniforms }; // glass and wet ground show the sky
 const material = surfaceMaterial(maps.texture, { ...seen }), paint = surfaceMaterial(maps.texture, { ...seen, envMap: sky.env, envMapIntensity: 0.6 });
 const roadMaterial = surfaceMaterial(maps.texture, { ...seen }, 'road'), landMaterial = surfaceMaterial(maps.texture, { ...seen }, 'land');
-const scenery = createScenery(world, { scene, material, road: roadMaterial, land: landMaterial, sky, weak });
-const city = createCity(world, { scene, material, sky, weak });
+await step(0.25); const scenery = createScenery(world, { scene, material, road: roadMaterial, land: landMaterial, sky, weak });
+await step(0.35); const city = createCity(world, { scene, material, sky, weak });
 lightCity(world, city.parts.glowing); // the light of all lamps, shops and neon on the ground
+await step(0.45);
 const geo = vehicleGeometries();
 const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
 
@@ -77,7 +81,7 @@ function splitWheels(pair) {
 }
 // Loaded cars are kept, so going back to one is instant
 const garage = {}, ids = Object.keys(CARS);
-let picked = 0;
+let picked = 0, atHome = null; // atHome: resolves when the cars in front of the house are there
 function loadCar(id) {
   return garage[id] ??= new THREE.GLTFLoader().loadAsync(CARS[id].file).then(({ scene: model }) => {
     if (id !== 'porsche') { const other = { model, ...finishModel(model, sky.env, CARS[id]) }; for (const m of other.materials) (m.defines ??= {}).UNDER_LAMPS = ''; return other; }
@@ -104,14 +108,21 @@ function wear(car, spec, choice) {
   }
   raise = tuned(spec, choice).raise; stance();
 }
+// Builds the shaders of a car in the background, for the road and for the hall, so that nothing stands still meanwhile
+async function prepare(model) {
+  if (manual || model.userData.prepared) return; model.userData.prepared = true;
+  const was = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); renderer.compile(model, camera, scene); renderer.compile(model, hall.camera, hall.scene); renderer.compile(hall.scene, hall.camera); renderer.setRenderTarget(was);
+  await post.warm();
+}
 async function pick(id) {
   const turn = ++picked, spec = CARS[id];
   try {
     const car = await loadCar(id);
     if (turn !== picked) return; // another car was chosen in the meantime
+    await prepare(car.model); if (turn !== picked) return;
     hall.leave(); shell.clear(); shell.add(car.model); current = car;
     ({ wheels, front, tail, headLamps } = car); look.car = id; store.set('car', id); dress();
-    const recent = [id, ...store.get('recent', []).filter((c) => c !== id && c in CARS)].slice(0, 4); store.set('recent', recent); driveway.show(id, recent, tunes);
+    const recent = [id, ...store.get('recent', []).filter((c) => c !== id && c in CARS)].slice(0, 4); store.set('recent', recent); atHome = driveway.show(id, recent, tunes);
   } catch (e) {
     console.warn('Car model did not load', e);
     if (turn !== picked) return;
@@ -140,7 +151,7 @@ const underGeo = new THREE.PlaneGeometry(2.7, 5.5).rotateX(-Math.PI / 2), under 
 under.frustumCulled = false; under.renderOrder = 6; scene.add(under);
 
 /* ---------- Traffic, and shadows under cars ---------- */
-const traffic = createTraffic(scene, { envMap: sky.env }), dummy = new THREE.Object3D(); traffic.setParked?.(world.parked ?? []);
+await step(0.5); const traffic = createTraffic(scene, { envMap: sky.env }), dummy = new THREE.Object3D(); traffic.setParked?.(world.parked ?? []);
 function drawSmall() {
   let n = 0;
   const patch = (x, y, z, h, p, r, l, lift) => { dummy.position.set(x, y + 0.02, z); dummy.rotation.set(p, h, r, 'YXZ'); dummy.scale.set(1 + lift * 0.4, 1, (l / 4.6) * (1 + lift * 0.3)); dummy.updateMatrix(); under.setMatrixAt(n++, dummy.matrix); };
@@ -318,15 +329,16 @@ function aim(dt) {
 
 /* ---------- Loop ---------- */
 const heard = {}, asked = new URLSearchParams(location.search).get('quality');
-let sharp = 1; // size of the drawn picture against the screen
+let sharp = 1, whole = 1, canvasWas = ''; // size of the drawn picture against the screen, and of the canvas
 function resize() {
-  const ratio = Math.min(devicePixelRatio || 1, weak ? 1.25 : 1.5) * sharp;
-  renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
+  const most = Math.min(devicePixelRatio || 1, weak ? 1.7 : 1.5) /* phones use low, which draws 0.6 of this */, ratio = most * sharp, now = [innerWidth, innerHeight, most * whole].join();
+  // A new size of the canvas stops everything for about 60 ms. So while driving only the picture behind it gets smaller
+  if (now !== canvasWas) { canvasWas = now; renderer.setDrawingBufferSize(innerWidth, innerHeight, most * whole); }
   post.size(Math.round(innerWidth * ratio), Math.round(innerHeight * ratio), ratio); camera.aspect = innerWidth / innerHeight;
 }
 const quality = createQuality(renderer.getContext(), {
   choice: asked ?? store.get('quality', 'auto'), last: store.get('autoQuality', weak ? 'low' : 'medium'), save: (tier) => store.set('autoQuality', tier),
-  apply(q, scale, all) { sharp = scale; if (all) for (const part of [sky, post, scenery, city, traffic, particles]) part.setQuality?.(q); resize(); },
+  apply(q, scale, all) { sharp = scale; whole = q.scale; if (all) for (const part of [sky, post, scenery, city, traffic, particles]) part.setQuality?.(q); resize(); },
 });
 addEventListener('resize', resize); quality.start();
 if (store.get('rain', false)) sky.setWeather(1, true);
@@ -391,7 +403,7 @@ function frame(now) {
   quality.before(); draw(dt); quality.after(gap, sim.phase === 'playing' && !paused);
   requestAnimationFrame(frame);
 }
-let loadedParts = 0; const loadSteps = 3, loadedOne = () => ui.loading(++loadedParts / loadSteps);
+let loadedParts = 0; const loadSteps = 3, loadedOne = () => ui.loading(0.5 + (0.5 * ++loadedParts) / loadSteps);
 // Lamps above the car: the roof of a petrol station, the garage, and street lamps at night
 const lampsNear = [];
 let lampsAt = 0;
@@ -406,14 +418,15 @@ function overhead(dt) {
   }
   light.roofLight.value.r += (r - light.roofLight.value.r) * ease(12, dt); light.roofLight.value.g += (g - light.roofLight.value.g) * ease(12, dt); light.roofLight.value.b += (b - light.roofLight.value.b) * ease(12, dt);
 }
-ui.loading(0.1); tiles(); ui.go('menu');
+ui.loading(0.5); tiles(); ui.go('menu');
 const carReady = pick(look.want = store.get('car', 'porsche') in CARS ? store.get('car', 'porsche') : 'porsche').then(() => { snapshot(); loadedOne(); });
 const mapsReady = maps.ready;
 // Build every shader before the first drive, also those of smoke and sparks
 // The graphics card does this in the background, so the menu and its progress bar stay alive.
-const shadersReady = manual ? Promise.resolve() : (() => { aim(0.016); const was = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); const jobs = [renderer.compileAsync(scene, camera), renderer.compileAsync(particles.clouds, camera)]; renderer.setRenderTarget(was); return Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 9000))]); })();
+function build() { const was = renderer.getRenderTarget(); post.sort(scene); renderer.setRenderTarget(post.main); renderer.compile(scene, camera); renderer.compile(particles.clouds, camera); renderer.setRenderTarget(was); return post.warm(); }
+const shadersReady = manual ? Promise.resolve() : (aim(0.016), build());
 mapsReady.then(loadedOne);
-if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016)); else Promise.all([shadersReady, carReady]).then(() => { loadedOne(); requestAnimationFrame(frame); });
+if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016)); else Promise.all([shadersReady, carReady]).then(() => Promise.race([atHome, new Promise((r) => setTimeout(r, 4000))])).then(build).then(() => { loadedOne(); requestAnimationFrame(frame); });
 
 // Handles for the browser tests
 window.__game = { THREE, scene, camera, renderer, post, sky, scenery, city, traffic, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, particles, cam, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, model: () => current.model };

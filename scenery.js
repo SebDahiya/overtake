@@ -203,7 +203,7 @@ export function createScenery(world, { scene, material, road, land, sky, weak = 
       if (this.n === this.room) { this.room = Math.max(4096, this.room * 2); for (const k in this.lists) { const a = new Float32Array(this.room * this.lists[k]); a.set(this[k]); this[k] = a; } }
       const i = this.n * 3, p = this.position, n = this.normal, q = this.color;
       p[i] = x; p[i + 1] = y; p[i + 2] = z; n[i] = nx; n[i + 1] = ny; n[i + 2] = nz; q[i] = this.r * dark; q[i + 1] = this.g * dark; q[i + 2] = this.b * dark; this.surface[this.n] = this.s;
-      if (this.road) { const w = this.way, j = this.n * 4; w[j] = u; w[j + 1] = s; w[j + 2] = d0; w[j + 3] = d1; this.kind[this.n] = this.k; }
+      if (this.road) { const w = this.way, j = this.n * 4; w[j] = u; w[j + 1] = s; w[j + 2] = d0; w[j + 3] = d1; this.kind[this.n] = this.k; } else this.glow[this.n] = 0; // the lists are used again, and lamps leave their light in them
       return this.n++;
     }
     quad(a, b, c_, d) { this.ix.push(a, b, c_, a, c_, d); }

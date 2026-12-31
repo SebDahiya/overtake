@@ -48,3 +48,5 @@ Real driving downtown on automatic quality in a 1000x562 window: 63 frames a sec
 - 05:12 merged: pier, big wheel, hotel rows, viewpoints, fields, cliffs, sports grounds, foot bridges.
 - 05:13 one measuring run ended with a crashed page while the computer had little free memory. Two more runs and 98 jumps over the map showed no crash and no growing memory.
 - The test for the time to build the world now takes the better of two builds, with the same limit of 1.5 s, because the test files run at the same time.
+- 05:32 merged: no freezes (worst frame while driving at night in rain 28 ms, before 70), first visit ready in 3.9 s (before 7.9), low quality costs 60 percent of medium. Real driving on automatic quality in a 1920x912 window: 60 to 69 frames a second in downtown, highway and coast, by day and at night in rain.
+- 05:36 second live stage.

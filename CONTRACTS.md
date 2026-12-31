@@ -121,3 +121,6 @@ Pieces of 240 m around the player are built ahead of time, at most 3 ms a frame,
 
 ## Budgets on medium, GPU ms, on top of today
 City drawing 1.5, stations and home 0.3, traffic 0.4, sky and light 0.4, blur and particles 1.2, interface 0.2. Find savings when you are over.
+- `hidden.js` finds what stands behind houses, so that city.js does not draw it. It works out the solid heights from the building models by itself.
+- `post.sort(scene)` puts solid things in a cheap order. `post.warm()` uses every shader once at the start, so that none stops the game while driving. main.js calls both in `build()`.
+- While driving, only the picture inside post.js changes its size. The canvas changes with the window or the quality step, because that takes about 60 ms.
