@@ -1,8 +1,8 @@
 # Turns a downloaded car into two game models.
 # blender -b --python tools/build-car.py -- <name> <source.glb> <assets/cars folder>
-#   <name>.glb   what the player drives: body and four wheels, about 40,000 faces
-#   <name>.far   light version for traffic: one mesh with colours, about 5,000 faces
-import bpy, bmesh, sys, re, math, struct, json, time, numpy as np
+#   <name>.glb   what the player drives: body and four wheels, up to 90,000 faces, shaded like the source
+#   <name>.far   light version for traffic: one mesh with colours, about 8,000 faces. Only for looking at from a distance
+import bpy, bmesh, sys, os, re, math, struct, json, time, numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 name, src, out = sys.argv[sys.argv.index('--') + 1:][:3]
@@ -18,9 +18,9 @@ CARS = {
     'xuv700': dict(length=4.70, tyres=2, front=1, wheel=r'wheel_\d', lensBelow=0.62, color={'paint': (0.5, 0.51, 0.52)}, kinds=[(r'^material_0$', 'paint'), (r'^Material_4$', 'lamp'), (r'^Material_39$', 'glass'), (r'^Material_47', 'rubber'), (r'^Material_4[56]$', 'rim'), (r'^Material_(38|40|41|6|7|18|19|20|21|24|37|9)$', 'drop')], tint={'Material_29': (.02, .02, .022)}),
     'scorpio': dict(length=4.66, keep=220000, faces=40000, front=1, wheel=r'wheel_rf(\.\d+)?_dummy', lensBelow=0.62, color={'paint': (0.018, 0.062, 0.035), 'tail': (0.5, 0.01, 0.01), 'lens': (0.5, 0.5, 0.5)},
         kinds=[(r'^primary', 'paint'), (r'_int_|movsteer|^glass\.00[124]', 'drop'), (r'^glass\.003|^breaklight', 'tail'), (r'^glass', 'glass'), (r'^(right|indicator|foglight_[rl]|revlight)', 'lamp')]),
-    'fortuner': dict(length=4.80, keep=240000, faces=42000, tyres=2, front=-1, wheel=r'Group00[5678]\b', lensBelow=0.66, color={'paint': (0.46, 0.46, 0.45), 'tail': (0.5, 0.01, 0.01), 'lens': (0.5, 0.5, 0.5)},
+    'fortuner': dict(length=4.80, keep=450000, faces=78000, far=5000, tyres=2, front=-1, wheel=r'Group00[5678]\b', lensBelow=0.66, color={'paint': (0.46, 0.46, 0.45), 'tail': (0.5, 0.01, 0.01), 'lens': (0.5, 0.5, 0.5)},
         kinds=[(r'^carpaint', 'paint'), (r'_int$|^leather|^seat|_egg$|^stitch|^decal_int|^glass_decal|^Material_(28|25|166|167)$', 'drop'), (r'^r_tailight|^r_glass', 'tail'), (r'^windows_glass|^Material_8$', 'glass'), (r'^ind', 'lamp'), (r'^chrome', 'chrome'), (r'^material$', 'rim'), (r'^tire', 'rubber')]),
-    'sf26': dict(length=5.45, front=-1, wheel=None, wheelMat=r'^tyre|wheel_hub|^discs', faces=60000, big=1024, kinds=[(r'^tyre', 'rubber'), (r'wheel_hub|^discs', 'part'), (r'paints', 'paint'), (r'decals|^numbers', 'decal'), (r'rear_light', 'lamp'), (r'CLEARLED|CLARED|plastic_int|kers|lcd|black_s|_sw|chrome_ao', 'drop'), (r'mirrorl$', 'chrome'), (r'^glass$', 'drop')]),
+    'sf26': dict(length=5.45, front=-1, wheel=None, wheelMat=r'^tyre|wheel_hub|^discs', big=1024, kinds=[(r'^tyre', 'rubber'), (r'wheel_hub|^discs', 'part'), (r'paints', 'paint'), (r'decals|^numbers', 'decal'), (r'rear_light', 'lamp'), (r'CLEARLED|CLARED|plastic_int|kers|lcd|black_s|_sw|chrome_ao', 'drop'), (r'mirrorl$', 'chrome'), (r'^glass$', 'drop')]),
 }
 car = CARS[name]
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -85,6 +85,33 @@ for o in objs:
     wheel = bool((car.get('wheel') and re.search(car['wheel'], tags[o])) or (car.get('wheelMat') and re.search(car['wheelMat'], mat)))
     if wheel and car.get('caliper') and re.search(car['caliper'], tags[o] + mat): wheel = False
     groups.setdefault((mat, wheel), []).append(o)
+# Fewer faces give wrong shading: panels look dented. So each corner takes its normal from the same spot on the source.
+def source_shape(me):
+    me.calc_loop_triangles(); n = len(me.loop_triangles); f = np.empty(n * 3, np.int32); l = np.empty(n * 3, np.int32); nor = np.empty(len(me.loops) * 3, np.float32)
+    me.loop_triangles.foreach_get('vertices', f); me.loop_triangles.foreach_get('loops', l); me.corner_normals.foreach_get('vector', nor)
+    c, f = co(me), f.reshape(-1, 3); return BVHTree.FromPolygons(c.tolist(), f.tolist(), epsilon=0), c[f], nor.reshape(-1, 3)[l.reshape(-1, 3)]
+def shade_like(me, shape, angle):
+    me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(angle))
+    tree, tri, nor = shape; own = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get('vector', own); own = own.reshape(-1, 3); out = own.copy(); kept = 0
+    c = [Vector(v) for v in co(me).tolist()]; reach = 12 / len(tri) ** 0.5 / 10 # a dense source needs only a short look around
+    for p in me.polygons:
+        mid, fn = p.center, p.normal
+        for l, v in zip(p.loop_indices, p.vertices):
+            at = c[v].lerp(mid, 0.04); best, score = None, 0.5 # a normal more than 60 degrees off belongs to another face
+            hit = tree.find_nearest(at)
+            near = [hit] if hit[0] is not None and Vector(nor[hit[2]].mean(0).tolist()).normalized().dot(fn) > 0.8 else [hit] + sorted(tree.find_nearest_range(at, max(0.004, min(0.012, reach))), key=lambda h: h[3])[:16]
+            for spot, _, i, d in near:
+                if spot is None: continue
+                a, b, e = tri[i]; q = np.array(spot, np.float32); ab, ae, aq = b - a, e - a, q - a; d00, d01, d11, d20, d21 = ab @ ab, ab @ ae, ae @ ae, aq @ ab, aq @ ae; den = d00 * d11 - d01 * d01
+                if den < 1e-18: continue
+                y = (d11 * d20 - d01 * d21) / den; z = (d00 * d21 - d01 * d20) / den; m = nor[i][0] * (1 - y - z) + nor[i][1] * y + nor[i][2] * z; k = float(np.linalg.norm(m))
+                if k < 1e-6: continue
+                m = m / k; s = float(m @ np.array(fn)) - d * 20
+                if s > score: best, score = m, s
+            if best is None: kept += 1
+            else: out[l] = best
+    me.normals_split_custom_set(out.tolist()); return kept / max(1, len(out))
+
 parts = []
 for (mat, wheel), obs in groups.items():
     bpy.ops.object.select_all(action='DESELECT')
@@ -92,9 +119,10 @@ for (mat, wheel), obs in groups.items():
     bpy.context.view_layer.objects.active = obs[0]
     if len(obs) > 1: bpy.ops.object.join()
     o = obs[0]; me = o.data
+    shape = source_shape(me)
     if me.has_custom_normals: bpy.ops.mesh.customdata_custom_splitnormals_clear()
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0003); bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS'); bm.to_mesh(me); bm.free()
-    parts.append(dict(o=o, mat=mat, wheel=wheel, **info.get(mat, dict(kind='part', color=[.1, .1, .1], img=None, px=None, rough=.6, metal=0))))
+    parts.append(dict(o=o, mat=mat, wheel=wheel, shape=shape, **info.get(mat, dict(kind='part', color=[.1, .1, .1], img=None, px=None, rough=.6, metal=0))))
 
 def shrink(o, ratio):
     if ratio >= 0.98 or len(o.data.polygons) < 24: return
@@ -103,7 +131,7 @@ def shrink(o, ratio):
     bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS'); bm.to_mesh(o.data); bm.free() # tiny pieces shrink to loose points
 total = lambda ps: sum(len(p['o'].data.polygons) for p in ps)
 first = total(parts)
-for p in parts: shrink(p['o'], car.get('keep', 110000) / first)
+for p in parts: shrink(p['o'], car.get('keep', 1e9) / first)
 
 # Lamp covers share their material with the windows on some cars: low loose pieces are lamp covers.
 if car.get('lensBelow'):
@@ -143,7 +171,7 @@ for p in parts:
     bm = bmesh.new(); bm.from_mesh(p['o'].data); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(~keep)[0]], context='FACES'); bm.to_mesh(p['o'].data); bm.free()
 parts = [p for p in parts if len(p['o'].data.polygons)]
 culled = total(parts); W = {'paint': 1.5, 'lamp': 1.0, 'glass': 1.0, 'rubber': car.get('tyres', .7), 'rim': .9, 'decal': 1.3, 'part': .8}
-goal = car.get('faces', 34000); k = goal / sum(len(p['o'].data.polygons) * W.get(p['kind'], 1) for p in parts)
+goal = car.get('faces', 90000); k = goal / sum(len(p['o'].data.polygons) * W.get(p['kind'], 1) for p in parts)
 for p in parts: shrink(p['o'], min(1, k * W.get(p['kind'], 1)))
 print(name, 'faces', before, '->', first, '-> seen', culled, '->', total(parts), 'size', ((hi - lo) * S).round(2), f'{time.time() - T0:.0f}s')
 
@@ -174,11 +202,11 @@ def material(p):
 # Light version for traffic: one colour per face, all in one mesh
 SURF = {'paint': 8, 'glass': 10, 'lens': 10, 'rubber': 9, 'rim': 7, 'chrome': 7}
 fp, fn, fc, fs = [], [], [], []
-fk = car.get('far', 4200) / sum(len(p['o'].data.polygons) * W.get(p['kind'], 1) for p in parts if p['kind'] not in ('lens', 'badge', 'decal'))
+fk = car.get('far', 7000) / sum(len(p['o'].data.polygons) * W.get(p['kind'], 1) for p in parts if p['kind'] not in ('lens', 'badge', 'decal'))
 for p in parts:
     if p['kind'] in ('lens', 'badge', 'decal'): continue
     q = p['o'].copy(); q.data = p['o'].data.copy(); bpy.context.scene.collection.objects.link(q)
-    shrink(q, min(1, fk * W.get(p['kind'], 1))); me = q.data; me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(40))
+    shrink(q, min(1, fk * W.get(p['kind'], 1))); me = q.data; shade_like(me, p['shape'], 40)
     nor = me.corner_normals; uv = me.uv_layers.active
     for f in me.polygons:
         col = p['color']
@@ -204,7 +232,8 @@ print('far', len(ix) // 3, 'faces', len(U), 'points')
 
 # Body and four wheels, each wheel around its own middle
 for p in parts:
-    me = p['o'].data; m = material(p); me.materials.clear(); me.materials.append(m); me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(35))
+    me = p['o'].data; m = material(p); me.materials.clear(); me.materials.append(m); off = shade_like(me, p['shape'], 35)
+    if off > 0.05: print('own shading', p['kind'], p['mat'], f'{off:.0%}')
     keep = me.uv_layers.active.name if p['img'] and me.uv_layers.active else None
     for n in [u.name for u in me.uv_layers if u.name != keep]: me.uv_layers.remove(me.uv_layers[n])
     if keep: me.uv_layers[0].name = 'UVMap'
@@ -232,4 +261,5 @@ for o in list(bpy.data.objects):
 print(json.dumps(facts))
 print('materials', {m.name: [round(c, 2) for c in m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value[:3]] + ([next(n.image.name for n in m.node_tree.nodes if n.type == 'TEX_IMAGE')] if any(n.type == 'TEX_IMAGE' for n in m.node_tree.nodes) else []) for m in mats.values()})
 bpy.ops.export_scene.gltf(filepath=f'{out}/{name}.glb', export_format='GLB', export_image_format='WEBP', export_image_quality=82, export_tangents=False, export_animations=False, export_yup=True)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from slim_glb import slim; print('bytes', slim(f'{out}/{name}.glb'))
 print(f'done {time.time() - T0:.0f}s')

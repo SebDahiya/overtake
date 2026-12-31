@@ -84,14 +84,25 @@ const garage = {}, ids = Object.keys(CARS);
 let picked = 0, atHome = null; // atHome: resolves when the cars in front of the house are there
 function loadCar(id) {
   return garage[id] ??= new THREE.GLTFLoader().loadAsync(CARS[id].file).then(({ scene: model }) => {
-    if (id !== 'porsche') { const other = { model, ...finishModel(model, sky.env, CARS[id]) }; for (const m of other.materials) (m.defines ??= {}).UNDER_LAMPS = ''; return other; }
+    if (id !== 'porsche') return { model, ...finishModel(model, sky.env, CARS[id]) };
     const done = finishCar(model, sky.env), all = { model, wheels: [], front: [], tail: done.tail ? [done.tail] : [], headLamps: done.headLamps ? [done.headLamps] : [], materials: done.materials };
     for (const w of done.wheels) if (w.name.includes('front')) { all.front = splitWheels(w); all.wheels.push(...all.front.map((f) => f.spin)); } else all.wheels.push(w);
-    for (const m of all.materials) (m.defines ??= {}).UNDER_LAMPS = '';
     return all;
   }).catch((e) => { delete garage[id]; throw e; });
 }
-const driveway = createDriveway(scene, world, surfaceMaterial(maps.texture, { ...seen, envMap: sky.env, envMapIntensity: 0.6, side: THREE.DoubleSide }));
+// The lamps above the player (overhead below) light only the car that is being driven
+function underLamps(car, on) { for (const m of car.materials) if (on !== 'UNDER_LAMPS' in (m.defines ??= {})) { if (on) m.defines.UNDER_LAMPS = ''; else delete m.defines.UNDER_LAMPS; m.needsUpdate = true; } }
+const driveway = createDriveway(scene, world, surfaceMaterial(maps.texture, { ...seen, envMap: sky.env, envMapIntensity: 0.6, side: THREE.DoubleSide }), weak ? null : parkedCar);
+// A car as it stands in front of the house: in its own colours, wheels straight, lamps off
+async function parkedCar(id) {
+  const car = await loadCar(id); if (look.car === id) return null;
+  const up = tuned(CARS[id], tunes[id]).raise; paintCar(car, CARS[id], tunes[id]); underLamps(car, false);
+  for (const w of car.wheels) if (!car.front.some((f) => f.spin === w)) w.position.y = (w.userData.y ??= w.position.y) - up;
+  for (const f of car.front) { f.hub.position.y = (f.y ??= f.hub.position.y) - up; f.hub.rotation.y = 0; }
+  for (const m of car.tail) m.emissiveIntensity = 0.15; for (const m of car.headLamps) m.emissiveIntensity = 0;
+  if (!manual) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); renderer.compile(car.model, camera, scene); renderer.setRenderTarget(was); await post.warm(); }
+  return { model: car.model, up };
+}
 const tunes = store.get('tunes', {}), hall = createHall(renderer);
 const colours = (car, names) => car.materials.filter((m) => names.includes(m.name.split('~')[0]));
 const has = (car) => ({ rim: colours(car, ['rim', 'silver wheel']).length > 0, glass: colours(car, ['glass', 'window']).length > 0 });
@@ -99,14 +110,14 @@ let raise = 0, current = null;
 // Lets the wheels stay on the ground when the body stands higher or lower
 function stance() { for (const w of wheels) if (!front.some((f) => f.spin === w)) w.position.y = (w.userData.y ??= w.position.y) - raise; for (const f of front) f.hub.position.y = (f.y ??= f.hub.position.y) - raise; }
 // Puts the chosen parts on a loaded car. choice may be something that is only being looked at.
-function wear(car, spec, choice) {
+function wear(car, spec, choice) { paintCar(car, spec, choice); raise = tuned(spec, choice).raise; stance(); }
+function paintCar(car, spec, choice) {
   const can = partsOf(spec, has(car));
   for (const [part, names] of [['paint', ['paint']], ['wheels', ['rim', 'silver wheel']], ['tint', ['glass', 'window']]]) {
     const id = can.includes(part) ? choiceOf(choice, part) : 'own';
     if (part === 'tint') names.push(...(spec.id === 'porsche' ? [] : []));
     for (const m of colours(car, names)) { if (spec.id === 'porsche' && m.name === 'glass') continue; m.userData.own ??= m.color.clone(); id === 'own' ? m.color.copy(m.userData.own) : m.color.set(id); }
   }
-  raise = tuned(spec, choice).raise; stance();
 }
 // Builds the shaders of a car in the background, for the road and for the hall, so that nothing stands still meanwhile
 async function prepare(model) {
@@ -119,6 +130,7 @@ async function pick(id) {
   try {
     const car = await loadCar(id);
     if (turn !== picked) return; // another car was chosen in the meantime
+    underLamps(car, true);
     await prepare(car.model); if (turn !== picked) return;
     hall.leave(); shell.clear(); shell.add(car.model); current = car;
     ({ wheels, front, tail, headLamps } = car); look.car = id; store.set('car', id); dress();
@@ -142,7 +154,7 @@ function setTime(key) {
   sky.set(key); store.set('time', key); ui.refresh(); tiles();
 }
 
-// A soft dark patch under each car, so nothing seems to float
+// A soft dark patch under each car, so nothing seems to float. It lies above the paving at home, which is 4 cm high
 const underGeo = new THREE.PlaneGeometry(2.7, 5.5).rotateX(-Math.PI / 2), under = new THREE.InstancedMesh(underGeo, new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4( position, 1.0 ); }',
@@ -154,9 +166,10 @@ under.frustumCulled = false; under.renderOrder = 6; scene.add(under);
 await step(0.5); const traffic = createTraffic(scene, { envMap: sky.env }), dummy = new THREE.Object3D(); traffic.setParked?.(world.parked ?? []);
 function drawSmall() {
   let n = 0;
-  const patch = (x, y, z, h, p, r, l, lift) => { dummy.position.set(x, y + 0.02, z); dummy.rotation.set(p, h, r, 'YXZ'); dummy.scale.set(1 + lift * 0.4, 1, (l / 4.6) * (1 + lift * 0.3)); dummy.updateMatrix(); under.setMatrixAt(n++, dummy.matrix); };
+  const patch = (x, y, z, h, p, r, l, lift) => { dummy.position.set(x, y + 0.055, z); dummy.rotation.set(p, h, r, 'YXZ'); dummy.scale.set(1 + lift * 0.4, 1, (l / 4.6) * (1 + lift * 0.3)); dummy.updateMatrix(); under.setMatrixAt(n++, dummy.matrix); };
   if (sim.air < 0.5) patch(sim.x, world.ground(sim.x, sim.z, sim.y), sim.z, sim.h, sim.pitch, sim.roll, sim.car.length, sim.air * 2);
   for (const c of sim.cars) if (n < 64) patch(c.x, c.y, c.z, c.h, c.pitch, 0, c.l, 0);
+  for (const s of driveway.stand) if (s && n < 64) { const { x, y, z } = s.group.position; patch(x, y - 0.03, z, s.group.rotation.y, 0, 0, CARS[s.id].length, 0); }
   under.count = n; under.instanceMatrix.needsUpdate = true; dummy.rotation.order = 'XYZ';
 }
 
@@ -383,7 +396,7 @@ function draw(dt) {
   front.forEach((f, i) => { if (!paused) f.spin.rotation.x -= (sim.wheels[i].spin * dt * RADIUS) / (f.spin.userData.radius ?? RADIUS); f.hub.rotation.y = -sim.wheelAngle; f.hub.position.y = (f.y ??= f.hub.position.y) + sim.wheels[i].travel - raise; });
   for (const m of tail) m.emissiveIntensity = sim.brake || sim.hand ? 5 : 0.9;
   overhead(dt); drawSmall(); aim(dt); if (ui.screen === 'drive') hud(); traffic.update(sim.cars, camera, dt);
-  sky.update(dt, camera); // also in the menu, so that rain can start there
+  driveway.update(camera.position); sky.update(dt, camera); // also in the menu, so that rain can start there
   sky.headlights(sim.x, sim.y, sim.z, sim.h, sim.pitch, sky.time.night > 0.3 || light.rainfall.value > 0.3 ? 1 : 0);
   for (const m of headLamps) m.emissiveIntensity = light.headOn.value * 5;
   const ahead = 34 * Math.min(1, camera.aspect); sky.follow(sim.x - Math.sin(look.h) * ahead, sim.y, sim.z - Math.cos(look.h) * ahead);
@@ -432,4 +445,4 @@ if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016));
 const ready = manual ? Promise.all([carReady, mapsReady]) : Promise.all([shadersReady, carReady]).then(() => Promise.race([atHome, new Promise((r) => setTimeout(r, 4000))])).then(build).catch((e) => console.warn('Could not prepare everything', e)).then(() => { loaded = true; ui.loading(1); requestAnimationFrame(frame); $('goNote').textContent = ''; if (eager && ui.screen === 'menu') begin(); });
 
 // Handles for the browser tests
-window.__game = { THREE, scene, camera, renderer, post, sky, scenery, city, traffic, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, ready, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, particles, cam, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, model: () => current.model };
+window.__game = { THREE, scene, camera, renderer, post, sky, scenery, city, traffic, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, ready, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, particles, cam, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, driveway, model: () => current.model };

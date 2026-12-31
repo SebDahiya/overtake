@@ -23,6 +23,7 @@ There is no build step. Serve the folder with any static server, for example `np
 - `npm install` once, for the tests. The game itself needs nothing installed.
 - `npm test` checks the city, the traffic, the driving, the menus and the surface maps
 - `node test/shots.mjs` opens the game in Chrome, drives it and saves pictures in `shots/`. Add an address to test the live site, or `views`, `cars`, `traffic`, `tall` or `live` to run one part. `only=fortuner` limits `cars` to one car. It uses your own Chrome and asks for the integrated graphics; set `GPU=high` for the separate card. The result names the graphics card that was used.
+- `node test/parked.mjs` photographs the cars that stand at home from close by. Two car names pick which ones.
 - `node test/cost.mjs` measures what one frame costs in five places, and what each part of the picture adds. It stops when the times are not steady.
 
 ## Publish

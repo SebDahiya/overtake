@@ -14,6 +14,10 @@ for (const [id, c] of Object.entries(CARS)) test(`${c.name}: model, size and cre
   assert.ok(c.by && c.from.startsWith('https://sketchfab.com/3d-models/') && c.license.length === 2);
   assert.ok(file('assets/LICENSE.txt').toString().includes(c.from), 'no credit in the licence file');
   if (id === 'porsche') return;
+  if (id !== 'scorpio') { // built before the converter kept the shading of the source
+    const parts = g.meshes.flatMap((m) => m.primitives), faces = parts.reduce((n, p) => n + g.accessors[p.indices].count / 3, 0);
+    assert.ok(faces > 45000 && faces < 100000, 'faces ' + faces); assert.ok(parts.every((p) => !Object.keys(p.attributes).some((k) => k.startsWith('COLOR'))), 'unused colours in the file');
+  }
   for (const [n, side, end] of [['front_left', -1, -1], ['front_right', 1, -1], ['rear_left', -1, 1], ['rear_right', 1, 1]]) {
     const o = g.nodes[names.indexOf('wheel_' + n)]; assert.ok(o, 'no wheel ' + n);
     const at = o.translation, m = g.meshes[o.mesh].primitives.map((p) => g.accessors[p.attributes.POSITION]);
