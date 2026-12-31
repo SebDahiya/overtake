@@ -15,7 +15,7 @@ function numbers(c) {
   return { fast, pull: strong, power, drag: power / fast ** 3, brake: (12 + c.turn * 0.7) / (12 + p.turn * 0.7), road: c.turn / p.turn, off: c.offTurn / p.offTurn, thick: p.offTop / c.offTop };
 }
 const G = 9.81, FRONT = 1.3, REAR = 1.15, BASE = FRONT + REAR, TRACK = 0.8; // centre of mass to each axle, and to each side
-const WING = 0.55; // how much grip the air adds at high speed
+const WING = 0.41, TIGHT = 108; // how much grip the air adds at high speed. From 160 km/h up every car can turn in about 100 m, a little is gained by slowing down
 const TALL = 0.5, INERTIA = 1.6; // height of the mass, and how hard the car is to turn
 const STIFF = 11, SHAPE = 1.4, PEAK = Math.tan(Math.PI / 2 / SHAPE) / STIFF; // tyre curve, and the slip angle with the most grip
 const PULL = 10.5, POWER = 300, BRAKE = 21, BIAS = 0.62, DRAG = 0.00085;
@@ -249,7 +249,7 @@ export function createDrive(world, rand = Math.random) {
     if (input.analog) s.steer += (aim - s.steer) * (1 - Math.exp(-30 * dt));
     else {
       const gentle = hand || s.sliding > 0 ? 0 : smooth(10, 34, fast), quick = 5 + 3 / (1 + fast / 28);
-      const pace = aim * s.steer < 0 ? 9 : Math.abs(aim) < Math.abs(s.steer) ? 9 - 3 * gentle : quick + (2.4 + 13 * Math.abs(s.steer) - quick) * gentle;
+      const pace = aim * s.steer < 0 ? 9 : Math.abs(aim) < Math.abs(s.steer) ? 9 - 3 * gentle : quick + (2.4 - 0.9 * smooth(44, 62, fast) + 13 * Math.abs(s.steer) - quick) * gentle;
       s.steer = toward(s.steer, aim, pace * s.sensitivity * dt);
     }
     const st = s.steer;
@@ -257,7 +257,7 @@ export function createDrive(world, rand = Math.random) {
     // Grip under each axle. Speeding up moves weight to the back, braking to the front, a crest takes it away.
     const damp = clamp(s.grip, 0.2, 1), hold = (i) => GROUND[w4[i].surface].grip * (w4[i].surface === 'road' ? own.road : own.off) * (w4[i].surface === 'road' ? damp : 0.5 + 0.5 * damp);
     const bite = 1 + 0.25 * brake * smooth(3, 12, u); // braking presses the tyres into the road
-    const wing = 1 + WING * smooth(20, 45, u) * (1 - s.sliding); // the air presses the car down, so it still turns tightly at 120 km/h and more
+    const need = (u * u) / (TIGHT * G * 0.93 * GROUND.road.grip * own.road) - 1, wing = 1 + Math.max(WING * smooth(20, 40, u), need * smooth(33, 44, u)) * (1 - s.sliding); // the air presses the car down, so it still turns tightly at 120 km/h and more
     const muF = ((hold(0) + hold(1)) / 2) * bite * wing, muR = ((hold(2) + hold(3)) / 2) * 1.065 * bite * wing, touch = Math.min(1, s.press * 1.4);
     const moved = help.stability ? Math.max(s.ax, -4) : s.ax; // with help the rear wheels keep enough weight to stay in line under hard braking
     const capF = muF * Math.max(0.5, (G * REAR - TALL * moved) / BASE) * s.press + 1e-3, dr = help.drift ? s.sliding : 0;
@@ -281,8 +281,10 @@ export function createDrive(world, rand = Math.random) {
     s.waited = brake && u < 0.6 ? s.waited + dt : 0;
     const back = brake && (s.waited > 0.25 || u < -0.6) && u > -10; // stand still for a moment, then reverse
     let pull = gas ? (u < -0.6 ? BRAKE * 0.8 : Math.min(PULL * own.pull, (POWER * own.power) / Math.max(u, 1)) * (1 - 0.25 * dr) * (s.shift ? 0.35 : 1)) * gas : 0;
+    const bend = Math.abs(st) * smooth(30, 44, u) * (1 - dr); // in a fast bend the engine gives way, so that full gas does not push the car wide
+    if (pull > 0) pull *= 1 - 0.3 * bend;
     if (back) pull -= 7 * brake * Math.max(0, 1 + u / 9);
-    const split = dr > 0.3 || !help.traction ? 0.1 : 0.35, stop = brake && !back ? brake * BRAKE * own.brake * Math.sign(u) * Math.min(1, fast / 0.5) : 0, calm = help.stability ? 1 - 0.9 * smooth(0.05, 0.15, Math.abs(beta)) : 1;
+    const split = dr > 0.3 || !help.traction ? 0.1 : 0.35 - 0.3 * bend, stop = brake && !back ? brake * BRAKE * own.brake * Math.sign(u) * Math.min(1, fast / 0.5) : 0, calm = help.stability ? 1 - 0.9 * smooth(0.05, 0.15, Math.abs(beta)) : 1;
     let xf = pull * split - stop * BIAS, xr = pull * (1 - split) - stop * (1 - BIAS) * calm, lockF = 0, lockR = 0;
     const turned = Math.min(1, Math.abs(d) / Math.max(0.02, lim)); // turning needs part of the grip
     let grab = false; absFor -= dt; tcFor -= dt; // the lights in the display stay on for a moment
@@ -315,7 +317,7 @@ export function createDrive(world, rand = Math.random) {
       const most = (muF * G) / ue, plan = st * Math.min((u * Math.tan(lim)) / BASE, most), side = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.08);
       const over = Math.max(0, Math.abs(R) - Math.abs(plan) * 1.05) * Math.sign(R); // swinging in too fast: catch it early
       if (w * touch * (Math.abs(over) * fast * 0.45 + 20 * Math.abs(side)) > 1) tcFor = 0.15;
-      turn += w * touch * clamp((plan - R) * (6 + fast * 0.15) - over * fast * 0.45 + 20 * side, -25, 25);
+      turn += w * touch * clamp((plan - R) * (6 + fast * 0.15) * wing - over * fast * 0.45 * wing + 20 * side, -25, 25);
     }
     if (help.stability && u < 0 && speed > 9 && !hand) turn += touch * w * 5 * (Math.sign(v || 1) * 1.6 - R); // helps the nose round after a spin
     if (dr > 0) { // holds the angle of the slide
