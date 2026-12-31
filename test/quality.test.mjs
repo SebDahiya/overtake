@@ -23,3 +23,11 @@ test('a hard place makes the picture smaller for a while, and it grows back with
   hard = false; r.run(5, true); assert.equal(r.q.trim, small, 'grows back too soon'); r.run(40, true); assert.equal(r.q.trim, 1); r.q.settle(); assert.equal(r.q.tier, 'medium');
   const n = r.changes.length; r.run(60, true); assert.equal(r.changes.length, n, 'goes back and forth');
 });
+// A real screen shows a frame late when the graphics card needs more than about 10.5 ms, because Windows and our own code need time too
+const screen = (r, ms, seconds) => { let n = 0; for (let t = 0; t < seconds; ) { const late = ms() > 10.5 && n++ % 2, gap = late ? 0.0208 : 0.0139; r.q.before(); r.q.after(gap, true); t += gap; } };
+test('late frames make the picture smaller even when the card alone looks quick enough', () => {
+  let base = 12.6; const ms = (s, scale) => base * (scale / TIERS.medium.scale) ** 2, r = rig(ms), now = () => ms(null, r.scale);
+  screen(r, now, 12); assert.ok(now() <= 10.5, `still late at ${now()} ms`); assert.ok(r.q.trim > 0.8, 'smaller than needed');
+  const n = r.changes.length; screen(r, now, 60); assert.equal(r.changes.length, n, 'goes back and forth'); base = 7; screen(r, now, 60); assert.equal(r.q.trim, 1, 'does not grow back');
+});
+test('late frames that the graphics card did not cause leave the picture alone', () => { const r = rig(() => 6); screen(r, () => 20, 20); assert.equal(r.q.trim, 1); });

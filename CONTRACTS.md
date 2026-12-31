@@ -27,6 +27,8 @@ Units: metres, seconds, radians, m/s. y is up. Heading `h` 0 looks along -z, for
 
 Medium is what integrated graphics should get.
 
+On automatic the picture also gets smaller while driving, never below 0.72 of its width, when the graphics card needs more than 13.5 ms, or more than 9.5 ms while over 15 % of the frames come late.
+
 ## Frame time
 Graphics card time on Intel UHD at 1920x912, measured by test/cost.mjs before this work: coast 13.2, town 14.2, hills 12.7 ms at scale 1. Scale 0.85 saves about 2.7. Medium must end at 14.5 ms or less everywhere, with rain at night too. What each part may ADD on medium:
 
