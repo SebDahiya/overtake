@@ -18,6 +18,9 @@ import { light } from './light.js';
 import { createQuality } from './quality.js';
 import { createCamera } from './camera.js';
 import { createParticles } from './particles.js';
+import { createPeople, createWalker } from './people.js';
+import { createPeopleView } from './people-models.js';
+import { createDoor } from './doors.js';
 import { createUI } from './ui.js';
 import { createHall } from './garage.js';
 import { PARTS, partsOf, choiceOf, tuned, chart } from './tune.js';
@@ -43,6 +46,7 @@ const step = (part) => { $('load').hidden = false; $('load').firstChild.style.tr
 await step(0.05); const world = createWorld(), sim = createDrive(world);
 await step(0.15); const sky = createSky(renderer, scene), post = createPost(renderer, sky, { light: weak });
 await step(0.2);
+const people = createPeople(world), walker = sim.walker = createWalker(world); if (weak) people.most = 12;
 const maps = loadSurfaceTexture(renderer, weak ? 256 : 512);
 sky.set(store.get('time', 'evening') in TIMES ? store.get('time', 'evening') : 'evening');
 const seen = { sky: sky.uniforms }; // glass and wet ground show the sky
@@ -55,6 +59,7 @@ await step(0.45);
 const geo = vehicleGeometries();
 const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
 
+const crowd = createPeopleView(scene, { sky }); people.fill(sim); // also behind the menu
 const player = new THREE.Group(), body = new THREE.Group();
 player.rotation.order = 'YXZ'; player.add(body); scene.add(player); sky.nearOnly.push(player);
 const cockpit = createCockpit(light), shell = new THREE.Group(); body.add(shell, cockpit.group); // the car from outside, and from the driver's seat
@@ -142,6 +147,7 @@ async function pick(id) {
     const car = await loadCar(id);
     if (turn !== picked) return; // another car was chosen in the meantime
     underLamps(car, true);
+    if (car.door === undefined) car.door = createDoor(car.model, id); // before the shaders, so that the first opening does not wait for them
     await prepare(car.model); if (turn !== picked) return;
     hall.leave(); shell.clear(); shell.add(car.model); current = car;
     ({ wheels, front, tail, headLamps } = car); look.car = id; store.set('car', id); dress();
@@ -197,7 +203,7 @@ function tyreMarks(on) {
   const fx = -Math.sin(sim.h), fz = -Math.cos(sim.h), v = sim.speed || 1, wx = (-sim.vz / v) * 0.13, wz = (sim.vx / v) * 0.13;
   [-1, 1].forEach((side, i) => {
     if (!on) { markAt[i] = null; return; }
-    const x = sim.x - fx * 1.3 - fz * 0.8 * side, z = sim.z - fz * 1.3 + fx * 0.8 * side, y = world.ground(x, z, sim.y) + 0.015, now = [x + wx, y, z + wz, x - wx, y, z - wz], was = markAt[i];
+    const x = sim.x - fx * 1.3 - fz * 0.8 * side, z = sim.z - fz * 1.3 + fx * 0.8 * side, y = world.ground(x, z, sim.y) + 0.015, ox = sim.pivot ? (x - sim.x) * 0.085 : wx, oz = sim.pivot ? (z - sim.z) * 0.085 : wz, now = [x + ox, y, z + oz, x - ox, y, z - oz], was = markAt[i];
     if (was && Math.hypot(was[0] - now[0], was[2] - now[2]) < 0.35) return;
     if (was) { markPos.set(was, markNext * 12); markPos.set(now, markNext * 12 + 6); markNext = (markNext + 1) % MARKS; markGeo.attributes.position.needsUpdate = true; }
     markAt[i] = now;
@@ -205,7 +211,7 @@ function tyreMarks(on) {
 }
 function tyres(dt) {
   const ground = !sim.air && sim.wet <= 0, launch = sim.gas && sim.ahead < 9 && sim.ahead > 0.2, lock = (sim.hand || sim.brake > 0.5) && sim.speed > 8;
-  particles.trail(sim, dt); tyreMarks(ground && sim.onRoad && (sim.slip > 0.12 || launch || lock));
+  particles.trail(sim, dt); tyreMarks(ground && sim.onRoad && (sim.slip > 0.12 || launch || lock || Math.abs(sim.pivot) > 0.3));
 }
 
 /* ---------- Screen text ---------- */
@@ -231,7 +237,7 @@ sim.mode = store.get('mode', 'infinite') === 'fuel' ? 'fuel' : 'infinite'; sim.t
 const TIME_NAMES = { noon: 'Noon', evening: 'Evening', dusk: 'Dusk', night: 'Night' };
 function tiles() {
   const spec = CARS[look.car ?? look.want ?? 'porsche'];
-  ui.menu({ car: spec.name, facts: look.failed ? `The ${look.failed} did not load. Please try again.` : `Top speed ${Math.round(spec.top * 3.6)} km/h`,
+  ui.menu({ car: spec.name, facts: look.failed ? `The ${look.failed} did not load. Please try again.` : `Top speed ${Math.round(spec.top * 3.6)} km/h${spec.pivot ? ', can spin on the spot' : ''}`,
     credit: `<a href="${spec.from}" target="_blank" rel="noopener">${spec.name}</a> by ${spec.by}, modified, <a href="${spec.license[1]}" target="_blank" rel="noopener">${spec.license[0]}</a>. <button>All credits</button>`,
     mode: sim.mode, traffic: sim.traffic, time: TIME_NAMES[sky.key] + (store.get('rain', false) ? ', rain' : ', dry'), best: best().toLocaleString('en'), phase: document.body.dataset.phase, results });
 }
@@ -244,7 +250,7 @@ function onRoad() {
 function begin() {
   audio.wake(); quality.settle(); results = null;
   if (controls.tilt && input.tilt !== 'on') tilting(); else input.calibrate();
-  if (paused) paused = false; else { $('pops').replaceChildren(); sim.start(); if (weak) onRoad(); }
+  if (paused) paused = false; else { $('pops').replaceChildren(); walker.enter(); sim.start(); if (weak) onRoad(); people.fill(sim); }
   look.snap = true; phase('playing'); ui.go('drive');
 }
 function pause() {
@@ -252,6 +258,7 @@ function pause() {
   paused = true; keepBest(); release(); audio.quiet(); phase('paused'); tiles(); ui.go('menu');
 }
 function finish() {
+  walker.enter();
   keepBest(); results = [sim.score.toLocaleString('en'), (sim.distance / 1000).toFixed(1) + ' km', String(sim.passed), best().toLocaleString('en')];
   release(); phase('over'); tiles(); ui.go('menu');
 }
@@ -297,12 +304,31 @@ function act(a) {
   if (a === 'pause') paused ? begin() : pause();
   else if (a === 'sound') audio.toggle();
   else if (a === 'time') { const k = Object.keys(TIMES); setTime(k[(k.indexOf(sky.key) + 1) % k.length]); }
-  else if (a === 'reset') { sim.reset(); look.snap = true; }
+  else if (a === 'reset') { if (walker.on) walker.leave(sim); else { sim.reset(); people.fill(sim); } look.snap = true; }
+  else if (a === 'door') door();
   else if (a === 'camera') setView((look.view + 1) % NAMES.length);
   else if (a === 'traffic') setTraffic();
   else if (a === 'display') { bare = !bare; ui.bare(bare); }
 }
 input.onAction(act);
+// Out of the car and in again
+const REACH = 1.7; let stood = 0; // metres from the side of the car, and how long it has been standing
+function door() {
+  if (!driving() || walker.trip) return;
+  if (walker.on) { if (walker.gap(sim) < REACH) { if (!walker.board(sim)) { walker.enter(); audio.thud(0.2); look.snap = true; } } else pop('Walk to your car to get in.', walker.x, walker.y, walker.z); }
+  else if (sim.speed > 1.5 || sim.air || sim.wet > 0) pop('Stop the car to get out.', sim.x, sim.y, sim.z);
+  else if (walker.leave(sim, true)) { if (!walker.trip) audio.thud(0.2); look.snap = true; stood = 0; } else pop('There is no room to get out here.', sim.x, sim.y, sim.z);
+}
+$('door').addEventListener('click', () => { $('door').blur(); door(); });
+function doorSign(dt) {
+  stood = sim.speed < 1 ? stood + dt : 0; const text = walker.trip ? '' : walker.on ? (walker.gap(sim) < REACH ? 'Get in' : '') : stood > 1.2 && !sim.pivot ? 'Get out' : '';
+  if ($('door').dataset.text !== text) { $('door').dataset.text = text; $('door').hidden = !text; $('door').lastChild.textContent = text; }
+  document.body.classList.toggle('walking', walker.on);
+}
+let turning = null; // on foot the mouse turns the view while a button is held
+canvas.addEventListener('pointerdown', (e) => { if (walker.on && e.pointerType === 'mouse') turning = e.clientX; });
+addEventListener('pointermove', (e) => { if (turning === null) return; walker.turn((turning - e.clientX) * 0.006); turning = e.clientX; });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { turning = null; });
 $('stop').addEventListener('click', pause);
 addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => document.hidden && pause());
@@ -328,9 +354,10 @@ const lists = {
     { head: 'Camera' }, pickOne('View', NAMES, () => String(look.view), (v) => setView(+v)), amount('Field of view', () => look.base, (v) => { look.base = v; store.set('fov', v); }, 55, 95, 1, (v) => v + '°'), dial('Distance', 'distance', 0.8, 1.6),
     { head: 'Driving' }, dial('Steering sensitivity', 'sensitivity', 0.5, 1.5), help('Brakes do not lock', 'abs'), help('Wheels do not spin under power', 'traction'), help('Car catches itself', 'stability'), help('Slides are easier to hold', 'drift'), yes('Vibration', () => controls.vibration, (v) => { controls.vibration = v; keep(); }),
     ...(weak ? [{ head: 'Phone' }, pickOne('Steering', { drag: 'Drag', sides: 'Left or right side' }, () => controls.touch, (v) => { controls.touch = v; keep(); }), yes(look.noTilt ? 'Tilt is not available' : 'Tilt to steer', () => controls.tilt, (v) => { if (v) tilting(); else { controls.tilt = false; keep(); } })] : [])] }),
-  controls: () => ({ title: 'Controls', rows: weak ? [{ html: 'Drag a finger left or right to steer.' }, { html: 'The car drives by itself. The buttons brake or go faster. Press both for the handbrake.' }] : [
-    { head: 'Keyboard' }, key('↑ ↓', 'Gas and brake'), key('← →', 'Steer'), key('Space', 'Handbrake'), key('C', 'Change the camera'), key('R', 'Back to the road'), key('N', 'Traffic on or off'), key('T', 'Time of day'), key('H', 'Hide or show the display'), key('M', 'Sound on or off'), key('Esc', 'Menu'),
-    { head: 'Gamepad' }, key('RT LT', 'Gas and brake'), key('LS', 'Steer'), key('A', 'Handbrake'), key('Y', 'Change the camera'), key('X', 'Back to the road'), key('Start', 'Menu')] }),
+  controls: () => ({ title: 'Controls', rows: weak ? [{ html: 'Drag a finger left or right to steer.' }, { html: 'The car drives by itself. The buttons brake or go faster. Press both for the handbrake.' }, { html: 'G-Turn in the Fortuner: stop, press both buttons and steer. The car spins on the spot.' }] : [
+    { head: 'Keyboard' }, key('↑ ↓', 'Gas and brake'), key('← →', 'Steer'), key('Space', 'Handbrake'), key('Space + ← →', 'G-Turn: spin on the spot, standing still in the Fortuner'), key('C', 'Change the camera'), key('R', 'Back to the road'), key('F', 'Get out of the car, and in again'), key('N', 'Traffic on or off'), key('T', 'Time of day'), key('H', 'Hide or show the display'), key('M', 'Sound on or off'), key('Esc', 'Menu'),
+    { head: 'On foot' }, key('↑ ↓ ← →', 'Walk'), key('Shift', 'Run'), key('Space', 'Jump'), { html: 'Hold a mouse button and move the mouse to look around.' },
+    { head: 'Gamepad' }, key('RT LT', 'Gas and brake'), key('LS', 'Steer'), key('A', 'Handbrake'), key('A + LS', 'G-Turn: spin on the spot, standing still in the Fortuner'), key('Y', 'Change the camera'), key('X', 'Back to the road'), key('B', 'Get out of the car, and in again'), key('RT + A', 'On foot: run and jump'), key('RS', 'On foot: look around'), key('Start', 'Menu')] }),
   credits: () => ({ title: 'Credits', rows: [{ head: 'Cars' }, ...Object.values(CARS).map((c) => ({ html: `<a href="${c.from}" target="_blank" rel="noopener">${c.name}</a> by ${c.by}, modified, <a href="${c.license[1]}" target="_blank" rel="noopener">${c.license[0]}</a>` })), { head: 'Type' }, { html: 'Saira by Omnibus-Type, SIL Open Font License 1.1' }, { head: '3D engine' }, { html: 'Three.js, MIT License' }] }),
 };
 const ui = createUI({ device: () => input.device, lists, sound: audio, on: {
@@ -345,10 +372,12 @@ const NAMES = ['Behind the car', 'Far behind the car', 'On the bonnet', 'Inside 
 const look = { h: sim.h, view: store.get('view', 0) % NAMES.length, snap: true, base: clamp(store.get('fov', 70), 55, 95), get shake() { return cam.kick; }, set shake(v) { cam.kick = v; } };
 const cam = createCamera({ camera, world, calm, settings: { get fov() { return look.base; }, get distance() { return controls.distance; } }, seat: { group: cockpit.group, body } });
 let time = 0;
+// The player on foot as the camera sees them: it looks where the player turned the view, not where the body points
+const afoot = Object.create(walker, { h: { get: () => walker.view }, car: { get: () => walker.car } }), here = () => (walker.on ? walker : sim);
 const driving = () => sim.phase === 'playing' && !paused;
 function aim(dt) {
   if (look.snap) { cam.cut(); look.snap = false; }
-  cam.update(sim, dt, look.view, driving() ? 'playing' : 'ready'); look.h = cam.h;
+  cam.update(walker.on && driving() ? afoot : sim, dt, look.view, driving() ? 'playing' : 'ready'); look.h = cam.h;
   if (cam.fresh) { look.fresh = true; cam.fresh = false; }
 }
 
@@ -363,15 +392,24 @@ function resize() {
 }
 const quality = createQuality(renderer.getContext(), {
   choice: asked ?? store.get('quality', 'auto'), last: store.get('autoQuality', weak ? 'low' : 'medium'), save: (tier) => store.set('autoQuality', tier),
-  apply(q, scale, all) { sharp = scale; whole = q.scale; if (all) for (const part of [sky, post, scenery, city, traffic, particles]) part.setQuality?.(q); resize(); },
+  apply(q, scale, all) { sharp = scale; whole = q.scale; if (all) { for (const part of [sky, post, scenery, city, traffic, particles]) part.setQuality?.(q); people.most = weak ? 12 : Math.round(16 + 24 * clamp(q.detail ?? 0.75, 0, 1)); } resize(); },
 });
 addEventListener('resize', resize); quality.start();
 if (store.get('rain', false)) sky.setWeather(1, true);
+const STANDING = { steer: 0, gas: 0, brake: 0, hand: true }; // the car while nobody sits in it
 function advance(dt) {
   time += dt;
   sim.grip = 1 - 0.3 * light.wetness.value;
   sim.night = light.night.value; // fewer cars at night
-  sim.step(dt, input.read(sim)); input.vibrate(sim, sim.events);
+  const wish = input.read(sim, walker.on);
+  if (walker.on) {
+    if (input.lookX) walker.turn(-input.lookX * dt * 2.6);
+    const steps = walker.steps, open = walker.door; sim.step(dt, STANDING); walker.step(dt, wish, sim, people.list);
+    if (walker.steps !== steps) audio.step(walker.v / 6); if (walker.landed) { walker.landed = false; audio.step(1); }
+    if (!open && walker.door) audio.step(1); else if (open && !walker.door) audio.thud(0.25); // the door
+    if (walker.seatedNow) { walker.seatedNow = false; look.snap = true; }
+  } else { sim.step(dt, wish); input.vibrate(sim, sim.events); }
+  people.night = light.night.value; people.rain = light.rainfall.value; people.step(dt, walker.on ? afoot : sim, sim, walker.on ? walker : null);
   for (const e of sim.events.splice(0)) {
     if (e.type === 'crash') {
       audio.crash(e.force); look.shake = clamp(e.force / 22, 0.5, 1.1);
@@ -399,26 +437,27 @@ function draw(dt) {
   sky.uniforms.clock.value = time;
   player.position.set(sim.x, sim.y, sim.z); player.rotation.set(sim.pitch, sim.h, sim.roll);
   body.rotation.set(sim.leanPitch, 0, sim.leanRoll); body.position.y = 0.012 + sim.heave + raise;
-  const seat = driving() && look.view === 3; document.body.classList.toggle('seat', seat);
-  player.visible = !driving() || look.view !== 2; shell.visible = !seat; cockpit.group.visible = seat; sky.roof(seat && !sim.car.open);
+  const foot = walker.on && driving(), seat = driving() && look.view === 3 && !foot; document.body.classList.toggle('seat', seat);
+  player.visible = !driving() || look.view !== 2 || foot; shell.visible = !seat; cockpit.group.visible = seat; sky.roof(seat && !sim.car.open);
   if (seat) cockpit.update(sim);
+  current?.door?.swing(walker.on ? walker.door : 0);
   // The two rear wheels are one part of the model, the front ones are cut apart
-  for (const w of wheels) if (!front.some((f) => f.spin === w)) { if (!paused) w.rotation.x -= (sim.wheels[2].spin * dt * RADIUS) / (w.userData.radius ?? RADIUS); w.position.y = (w.userData.y ??= w.position.y) + (sim.wheels[2].travel + sim.wheels[3].travel) / 2 - raise; }
+  for (const w of wheels) if (!front.some((f) => f.spin === w)) { if (!paused) w.rotation.x -= (sim.wheels[w.name === 'wheel_rear_right' ? 3 : 2].spin * dt * RADIUS) / (w.userData.radius ?? RADIUS); w.position.y = (w.userData.y ??= w.position.y) + (sim.wheels[2].travel + sim.wheels[3].travel) / 2 - raise; }
   front.forEach((f, i) => { if (!paused) f.spin.rotation.x -= (sim.wheels[i].spin * dt * RADIUS) / (f.spin.userData.radius ?? RADIUS); f.hub.rotation.y = -sim.wheelAngle; f.hub.position.y = (f.y ??= f.hub.position.y) + sim.wheels[i].travel - raise; });
-  for (const m of tail) m.emissiveIntensity = sim.brake || sim.hand ? 5 : 0.9;
-  overhead(dt); drawSmall(); aim(dt); if (ui.screen === 'drive') hud(); traffic.update(sim.cars, camera, dt);
+  for (const m of tail) m.emissiveIntensity = (sim.brake || sim.hand) && !walker.on ? 5 : 0.9;
+  overhead(dt); drawSmall(); aim(dt); if (ui.screen === 'drive') hud(); doorSign(dt); crowd.update(people.list, walker.on && !(foot && look.view > 1) ? walker : null, camera); traffic.update(sim.cars, camera, dt);
   driveway.update(camera.position); sky.update(dt, camera); // also in the menu, so that rain can start there
   sky.headlights(sim.x, sim.y, sim.z, sim.h, sim.pitch, sky.time.night > 0.3 || light.rainfall.value > 0.3 ? 1 : 0);
   for (const m of headLamps) m.emissiveIntensity = light.headOn.value * 5;
-  const ahead = 34 * Math.min(1, camera.aspect); sky.follow(sim.x - Math.sin(look.h) * ahead, sim.y, sim.z - Math.cos(look.h) * ahead);
+  const ahead = 34 * Math.min(1, camera.aspect); sky.follow(here().x - Math.sin(look.h) * ahead, here().y, here().z - Math.cos(look.h) * ahead);
   city.showStation(sim.station && sim.station.far < 120 ? sim.station.station : null, sim.filling || 0); city.update(camera, dt, sim.clock, manual || !!look.fresh);
   scenery.update(camera, manual || !!look.fresh); look.fresh = false;
-  Object.assign(heard, { car: sim.car.engine, rush: cam.rush, inside: driving() ? (look.view === 3 ? 1 : look.view === 2 ? 0.25 : 0) : 0, rpm: sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: sim.speed, slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
+  Object.assign(heard, { car: sim.car.engine, rush: cam.rush, inside: driving() && !foot ? (look.view === 3 ? 1 : look.view === 2 ? 0.25 : 0) : 0, rpm: foot ? 0 : sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: Math.max(sim.speed, Math.abs(sim.pivot) * 6), slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
   audio.frame(heard, dt);
-  if (heard.on) { audio.traffic(sim.cars, sim, dt); if (!sim.filling) audio.pump(false); }
+  if (heard.on) { audio.traffic(sim.cars, foot ? afoot : sim, dt); if (!sim.filling) audio.pump(false); }
   renderer.info.reset();
   const blur = calm.matches || weak || !driving() ? 0 : controls.blur * (look.view >= 2 ? 0.6 : 1);
-  post.render(scene, camera, { blur, wet: sim.wet > 0 ? 0.6 : 0, dt, rush: cam.rush, car: driving() ? sim : null, particles });
+  post.render(scene, camera, { blur, wet: sim.wet > 0 ? 0.6 : 0, dt, rush: cam.rush, car: driving() && !foot ? sim : null, particles });
 }
 let before = performance.now();
 function frame(now) {
@@ -456,4 +495,4 @@ if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016));
 const ready = manual ? Promise.all([carReady, mapsReady]) : Promise.all([shadersReady, carReady]).then(() => Promise.race([atHome, new Promise((r) => setTimeout(r, 4000))])).then(build).catch((e) => console.warn('Could not prepare everything', e)).then(() => { loaded = true; ui.loading(1); requestAnimationFrame(frame); $('goNote').textContent = ''; if (eager && ui.screen === 'menu') begin(); });
 
 // Handles for the browser tests
-window.__game = { THREE, scene, camera, renderer, post, sky, scenery, city, traffic, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, ready, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, particles, cam, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, driveway, model: () => current.model };
+window.__game = { people, walker, crowd, door, THREE, scene, camera, renderer, post, sky, scenery, city, traffic, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, ready, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, particles, cam, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, driveway, model: () => current.model };

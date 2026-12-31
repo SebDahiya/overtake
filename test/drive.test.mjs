@@ -133,12 +133,33 @@ test('turning is quick at every speed, tight above 120 km/h, a tap stays small, 
     let back = 0; run(s, 1.2, (t, q) => ({ gas: keep(q) }), (q, t) => { if (t > 0.35) back = Math.max(back, Math.abs(q.yaw)); });
     const tap = rolling(v); run(tap, 1.5, (t, q) => ({ steer: t < 0.1 ? 1 : 0, gas: keep(q) })); const nudge = (-tap.h * 180) / Math.PI;
     console.log(JSON.stringify({ kmh, radius: +(s.speed / end).toFixed(1), g: +pull.toFixed(2), t90: +t90.toFixed(2), overshoot: +over.toFixed(2), slide: +most.toFixed(1), tapDegrees: +nudge.toFixed(1) }));
-    assert.ok(over <= 1.35 && pull > (kmh >= 160 ? 2 : kmh >= 120 ? 1.7 : 1.1) && pull < (kmh >= 120 ? 2.5 : 1.7) && most < 12); assert.ok(back < 0.1 * end);
+    assert.ok(over <= 1.35 && pull > (kmh >= 160 ? 2 : kmh >= 120 ? 1.7 : 1.1) && pull < (kmh >= 200 ? 3.9 : kmh >= 120 ? 2.5 : 1.7) && most < 12); assert.ok(back < 0.1 * end);
     // A player found the old response above 80 km/h too sharp: a tap moved the car 2 m sideways. Now a tap is a small correction there.
     // Later the player found a held key too slow at 120 and 160 km/h, so holding it has to turn the car at once.
     const aside = Math.sin((nudge * Math.PI) / 180) * v * 1.4;
     if (kmh <= 50) assert.ok(t90 < 0.3 && nudge > 2 && nudge < 8); else assert.ok(t90 > 0.1 && t90 < 0.2 && aside > 0.3 && aside < 1.5, `${kmh} km/h: ${t90} s, ${aside} m`);
   }
+});
+test('from 160 km/h up every car turns in about 100 m with full gas, and gets through a bend of 50 degrees', () => {
+  for (const c of Object.values(CARS)) for (const kmh of [160, 200, 250, 300]) {
+    if (kmh / 3.6 > c.top) continue;
+    const s = rolling(kmh / 3.6), r = []; s.car = c; let done = 0, most = 0;
+    run(s, 2.6, { steer: 1, gas: 1 }, (q, t) => { if (t > 0.6 && t < 1.2) r.push(q.speed / -q.yaw); if (!done && -q.h > (50 * Math.PI) / 180) done = t; most = Math.max(most, Math.abs(deg(q))); });
+    const radius = r.reduce((a, b) => a + b) / r.length;
+    assert.ok(radius > 80 && radius < 120 && done > 0 && done < 2.3 && most < 12, `${c.name} at ${kmh} km/h: ${radius.toFixed(0)} m, 50 degrees after ${done.toFixed(2)} s, ${most.toFixed(1)} degrees sideways`);
+  }
+});
+test('G-Turn: the Fortuner spins on the spot with the handbrake and steering, other cars and a moving car do not', () => {
+  for (const way of [1, -1]) {
+    const s = rolling(0); s.car = CARS.fortuner; run(s, 0.5, {}); let far = 0, turned = 0, last = s.h;
+    run(s, 4, { hand: true, steer: way, gas: 1 }, (q) => { far = Math.max(far, Math.hypot(q.x, q.z)); turned -= wrap(q.h - last); last = q.h; });
+    assert.ok(turned * way > 2 * Math.PI && far < 0.3, `turned ${turned}, moved ${far}`);
+    assert.ok(s.wheels[0].spin * way > 3 && s.wheels[2].spin * way > 3 && s.wheels[1].spin * way < -3 && s.wheels[3].spin * way < -3, 'the two sides must turn against each other');
+    run(s, 0.5, {}); assert.ok(Math.abs(s.yaw) < 0.01 && s.pivot === 0 && s.speed < 0.05); run(s, 1, { gas: 1 }); assert.ok(s.speed > 3, 'does not drive off afterwards');
+  }
+  const other = rolling(0); run(other, 3, { hand: true, steer: 1 }); assert.ok(Math.abs(other.h) < 0.01);
+  const quick = rolling(20); quick.car = CARS.fortuner; run(quick, 0.6, { hand: true, steer: 1 }); assert.equal(quick.pivot, 0);
+  const still = rolling(0); still.car = CARS.fortuner; run(still, 2, { hand: true }); run(still, 1, { steer: 1 }); assert.ok(Math.abs(still.h) < 0.01);
 });
 test('a parked car never creeps or turns, and reversing steers the right way', () => {
   const s = run(rolling(0), 3, { steer: 1 }); assert.ok(s.speed < 1e-6 && Math.abs(s.yaw) < 1e-6 && s.gear === 0);

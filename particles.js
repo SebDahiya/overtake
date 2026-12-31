@@ -153,10 +153,10 @@ export function createParticles(scene, { light = shared, quality = null, sky = n
     trail(sim, dt) {
       const wet = light.wetness.value, fx = -Math.sin(sim.h), fz = -Math.cos(sim.h), v = sim.speed, down = !sim.air && !(sim.wet > 0), w = sim.wheels;
       due.tail = sim.brake > 0 || sim.hand ? 1 : 0.3;
-      const start = sim.gas > 0.5 && sim.ahead < 9 && sim.ahead > 0.2 ? 0.7 : 0, lock = (sim.hand || sim.brake > 0.5) && v > 8 ? 0.3 : 0, k = down ? Math.max(sim.slip, start, lock) : 0;
-      if (sim.onRoad) due.puffs += dt * (k > 0.1 ? k * 95 * (1 - 0.75 * wet) : 0); else if (down) due.dusty += dt * Math.min(46, v * 1.9);
-      while (due.puffs > 1) { due.puffs--; at(sim, soft, CLOUDS.smoke, rand() < 0.5 ? -0.8 : 0.8, -1.35, 0.22, 0.42, 1.2, 0.8 + 0.45 * k, rand() * dt); }
-      while (due.dusty > 1) { due.dusty--; const g = w?.[2].surface === 'grass' && rand() < 0.35; at(sim, soft, CLOUDS.dust, rand() < 0.5 ? -0.8 : 0.8, -1.4, 0.2, 0.4, 1, (g ? 0.6 : 0.8) + v * 0.012, rand() * dt); }
+      const start = sim.gas > 0.5 && sim.ahead < 9 && sim.ahead > 0.2 ? 0.7 : 0, lock = (sim.hand || sim.brake > 0.5) && v > 8 ? 0.3 : 0, turning = Math.abs(sim.pivot || 0), k = down ? Math.max(sim.slip, start, lock, turning * 0.45) : 0, axle = () => (turning && rand() < 0.5 ? 1.3 : -1.35);
+      if (sim.onRoad) due.puffs += dt * (k > 0.1 ? k * 95 * (1 - 0.75 * wet) : 0); else if (down) due.dusty += dt * Math.min(46, Math.max(v, turning * 14) * 1.9);
+      while (due.puffs > 1) { due.puffs--; at(sim, soft, CLOUDS.smoke, rand() < 0.5 ? -0.8 : 0.8, axle(), 0.22, 0.42, 1.2, 0.8 + 0.45 * k, rand() * dt); }
+      while (due.dusty > 1) { due.dusty--; const g = w?.[2].surface === 'grass' && rand() < 0.35; at(sim, soft, CLOUDS.dust, rand() < 0.5 ? -0.8 : 0.8, axle(), 0.2, 0.4, 1, (g ? 0.6 : 0.8) + v * 0.012, rand() * dt); }
       if (wet > 0.12 && down && sim.onRoad && v > 7) due.drops += dt * wet * Math.min(80, (v - 5) * 2.1);
       while (due.drops > 1) { due.drops--; at(sim, soft, CLOUDS.spray, (rand() < 0.5 ? -0.82 : 0.82) + some() * 0.3, rand() < 0.75 ? -1.5 : 1.2, 0.18, 0.55, 0, 0.8 + v * 0.014, rand() * dt); }
       if (wet > 0.12) { // the cars around throw up water too

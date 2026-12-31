@@ -50,17 +50,17 @@ export function rumble(sim, events, out = {}) {
 }
 
 /* ---------- Devices ---------- */
-const DRIVE = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'hand' };
-const ACTIONS = { KeyM: 'sound', KeyP: 'pause', Escape: 'pause', KeyT: 'time', KeyR: 'reset', KeyC: 'camera', KeyN: 'traffic', KeyH: 'display' };
-const RUNNING_ONLY = new Set(['reset', 'camera', 'traffic', 'display']);
+const DRIVE = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'hand', ShiftLeft: 'run', ShiftRight: 'run' };
+const ACTIONS = { KeyM: 'sound', KeyP: 'pause', Escape: 'pause', KeyT: 'time', KeyR: 'reset', KeyC: 'camera', KeyN: 'traffic', KeyH: 'display', KeyF: 'door', KeyE: 'door' };
+const RUNNING_ONLY = new Set(['reset', 'camera', 'traffic', 'display', 'door']);
 // Standard gamepad: A or right shoulder is the handbrake, in a menu A confirms
-const BUTTONS = { 2: 'reset', 3: 'camera', 8: 'time', 9: 'pause', 12: 'sound', 13: 'display' };
+const BUTTONS = { 1: 'door', 2: 'reset', 3: 'camera', 8: 'time', 9: 'pause', 12: 'sound', 13: 'display' };
 const MENU = { 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right' }; // the same buttons in a menu
 const A = 0, SHOULDER = 5, LT = 6, RT = 7, PAD_LEFT = 14, PAD_RIGHT = 15;
 
 export function createInput({ canvas, pedals = {}, coarse = false, settings = {}, win = globalThis } = {}) {
   const doc = win.document, nav = win.navigator ?? {}, keys = new Set(), held = new Map(), listeners = [];
-  const out = { steer: 0, gas: 0, brake: 0, hand: false, analog: false }, buzz = { strong: 0, weak: 0, ms: 0 };
+  const out = { steer: 0, gas: 0, brake: 0, hand: false, analog: false }, feet = { x: 0, y: 0, run: false, jump: false }, buzz = { strong: 0, weak: 0, ms: 0 };
   const base = coarse ? 'touch' : 'keyboard', touches = new Map(), foot = { gas: false, brake: false };
   let device = base, running = false; // running: the car is being driven, so keys must not press buttons on the page
   const act = (name) => { for (const fn of listeners) fn(name); };
@@ -198,7 +198,8 @@ export function createInput({ canvas, pedals = {}, coarse = false, settings = {}
     }
     return 0;
   }
-  function read(sim) {
+  // walking: the player is on foot. Then the answer is { x, y, run, jump }, and x and y say where to go, seen from the camera
+  function read(sim, walking = false) {
     running = !sim || sim.phase === 'playing'; // first, because poll may pause the game and release() ends the run of the keys
     poll();
     if (sim && settings.sensitivity) sim.sensitivity = clamp(settings.sensitivity, 0.5, 1.5);
@@ -214,7 +215,12 @@ export function createInput({ canvas, pedals = {}, coarse = false, settings = {}
     out.hand = keys.has('hand') || padHand || both;
     out.brake = Math.max(keys.has('brake') || (foot.brake && !both) ? 1 : 0, padBrake);
     out.gas = Math.max(keys.has('gas') || foot.gas ? 1 : 0, padGas);
-    if ((device === 'touch' || device === 'tilt') && coarse && !out.brake && (sim?.speed ?? 0) < 24) out.gas = 1; // phones cruise by themselves
+    if ((device === 'touch' || device === 'tilt') && coarse && !out.brake && (sim?.speed ?? 0) < 24 && !walking) out.gas = 1; // phones cruise by themselves
+    if (walking) {
+      const up = -curve(clamp(pad?.axes[1] || 0, -1, 1), 0.15, 1.3);
+      feet.x = out.steer; feet.y = clamp((keys.has('gas') || foot.gas ? 1 : 0) - (keys.has('brake') || foot.brake ? 1 : 0) + up, -1, 1);
+      feet.run = keys.has('run') || padGas > 0.4 || (foot.gas && Math.abs(finger) < 0.6); feet.jump = keys.has('hand') || padHand; return feet;
+    }
     return out;
   }
   let quietUntil = 0;

@@ -84,7 +84,7 @@ export function createCamera({ camera, world, settings = {}, calm = false, seat 
     update(sim, dt, view = 0, phase = sim.phase) {
       dt = clamp(dt, 1e-4, 0.1); time += dt;
       const still = calm === true || !!calm?.matches, base = settings.fov ?? 70, narrow = camera.aspect < 0.8;
-      let fov = 48; const ready = phase === 'ready', seated = !ready && view === 3 && !!seat;
+      let fov = 48; const ready = phase === 'ready', seated = !ready && view === 3 && !!seat && !sim.on; // sim.on: the player on foot, who has no seat
       if (ready) { show(sim); cam.h = Math.atan2(camera.position.x - sim.x, camera.position.z - sim.z); cam.rush = 0; snap = true; }
       else {
         if (snap) { cam.fresh = true; room = 1; for (const s of all) s.v = 0; }
@@ -103,7 +103,8 @@ export function createCamera({ camera, world, settings = {}, calm = false, seat 
         go(wide, fast * 6 + rush * 16 + (still ? 0 : clamp(ax, 0, 14) * 0.42 + (sim.gas || 0) * 2 * fast - clamp(-ax, 0, 20) * 0.16), 4.5, 0.85, dt);
 
         // Heading. In a slide it goes with the way of the car, so its side shows.
-        const want = sim.h + (chase ? clamp(away, -1, 1) * 0.72 : 0), goal = turn.to + wrap(want - turn.to);
+        // During a G-Turn the outside cameras stay where they are, so the car is seen turning
+        const want = chase && sim.pivot ? turn.x : sim.h + (chase ? clamp(away, -1, 1) * 0.72 : 0), goal = turn.to + wrap(want - turn.to);
         if (snap) settle(turn, want); else if (Math.abs(goal - turn.x) > 2.6) settle(turn, goal); else follow(turn, goal, chase ? 10.5 + 5 * fast : 60, 0.92, dt);
         go(high, sim.y, chase ? (sim.air > 0.1 ? 9 : 22) : 60, 0.92, dt);
         if (high.x < sim.y - 1.1 || high.x > sim.y + 1.6) high.x = clamp(high.x, sim.y - 1.1, sim.y + 1.6);

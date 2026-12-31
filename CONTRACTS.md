@@ -27,6 +27,8 @@ Units: metres, seconds, radians, m/s. y is up. Heading `h` 0 looks along -z, for
 
 Medium is what integrated graphics should get.
 
+On automatic the picture also gets smaller while driving, never below 0.72 of its width, when the graphics card needs more than 13.5 ms, or more than 9.5 ms while over 15 % of the frames come late.
+
 ## Frame time
 Graphics card time on Intel UHD at 1920x912, measured by test/cost.mjs before this work: coast 13.2, town 14.2, hills 12.7 ms at scale 1. Scale 0.85 saves about 2.7. Medium must end at 14.5 ms or less everywhere, with rain at night too. What each part may ADD on medium:
 
@@ -123,3 +125,7 @@ City drawing 1.5, stations and home 0.3, traffic 0.4, sky and light 0.4, blur an
 - `hidden.js` finds what stands behind houses, so that city.js does not draw it. It works out the solid heights from the building models by itself.
 - `post.sort(scene)` puts solid things in a cheap order. `post.warm()` uses every shader once at the start, so that none stops the game while driving. main.js calls both in `build()`.
 - While driving, only the picture inside post.js changes its size. The canvas changes with the window or the quality step, because that takes about 60 ms.
+- people.js has no drawing. `createPeople(world)`: `list`, `most`, `fill(eye)`, `step(dt, eye, car, walker)`. Everybody stays on their pavement, never crosses a road, appears out of view and jumps away from cars, so nobody is ever hit. `createWalker(world)` is the player on foot, also `sim.walker`: `leave(sim)`, `enter()`, `gap(sim)`, `step(dt, { x, y, run, jump }, sim, people)`. While `walker.on` the traffic goes by the walker instead of the car, and the car left behind is `walker.left`.
+- Getting in and out: `walker.leave(car, true)` starts it from the driver's seat and `walker.board(car)` walks to the driver's door and gets in, false when there is no room there. `walker.trip` is set until it is over, `walker.door` is 0 shut to 1 open, `walker.sit` is 1 in the seat. The car stands with its hand brake on meanwhile.
+- doors.js cuts the driver's door out of the model along the outline in `DOORS` (cars.js). `createDoor(model, id)` gives `swing(k)`, or null for an open car. While the door is shut the untouched model is drawn. A new car needs an entry in `DOORS`.
+- people-models.js draws them all in one batch.
