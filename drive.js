@@ -30,6 +30,7 @@ const TOPS = [17, 29, 41, 53, 64, 78]; // speed at the red line in each gear
 export const IDLE = 900, REDLINE = 7500;
 const UP = 0.98; // with full gas the next gear comes at this part of the red line
 const SHIFT = 0.14;
+const PIVOT = 2.7, CHURN = 1.7; // G-Turn: how fast the car turns on the spot (radians in a second), and how much faster than that its wheels turn
 const tyre = (a) => Math.sin(SHAPE * Math.atan(STIFF * a));
 
 export function createDrive(world, rand = Math.random) {
@@ -55,6 +56,7 @@ export function createDrive(world, rand = Math.random) {
   const rest = { // everything the car carries from one moment to the next
     vx: 0, vz: 0, vy: 0, yaw: 0, steer: 0, ahead: 0, side: 0, speed: 0, air: 0, wet: 0, drift: 0, still: 0, slip: 0, gas: 0, brake: 0, hand: false,
     gear: 0, rpm: IDLE, shift: 0, load: 0, eager: 0, ax: 0, ay: 0, beta: 0, heave: 0, leanPitch: 0, leanRoll: 0, wheelAngle: 0, slipF: 0, slipR: 0, abs: false, tc: false, rough: 0, surface: 'road',
+    pivot: 0, halted: 0, // pivot: -1 to 1, how fully the car is turning on the spot, to the right is positive
     sliding: 0, slideWay: 0, press: 1, waited: 0, tipPitch: 0, tipRoll: 0, kerbWait: 0,
   };
   function put(x, z, h, y) {
@@ -219,7 +221,7 @@ export function createDrive(world, rand = Math.random) {
   function engine(dt, gas, brake, u, spinning) {
     s.shift = Math.max(0, s.shift - dt);
     if (u < -0.6) s.gear = -1;
-    else if (s.speed < 0.6) { s.gear = s.waited > 0.25 ? -1 : gas ? 1 : 0; s.shift = 0; }
+    else if (s.speed < 0.6 || s.pivot) { s.gear = s.waited > 0.25 ? -1 : gas || s.pivot ? 1 : 0; s.shift = 0; }
     else if (s.gear < 1) s.gear = 1;
     s.eager += (gas - s.eager) * (1 - Math.exp(-1.2 * dt)); // the last seconds of gas decide when to change up, so tapping it does not hunt
     if (s.gear > 0 && !s.shift && !s.air && s.sliding < 0.3 && !s.hand) {
@@ -228,15 +230,20 @@ export function createDrive(world, rand = Math.random) {
       else if (down < (brake ? 0.6 : up - 0.2)) { s.gear--; s.shift = SHIFT; }
     }
     const turns = s.gear === 0 ? 0 : Math.abs(u) / (s.gear < 0 ? 14 : TOPS[s.gear - 1] * own.fast), free = s.air > 0.06 || spinning;
-    const want = clamp(Math.max(IDLE + (s.gear === 1 || s.gear < 0 ? 2300 * Math.max(gas, s.gear < 0 ? s.brake : 0) * Math.max(0, 1 - turns * 2.2) : 0), turns * REDLINE + (free ? 1800 * gas : 0)), IDLE, REDLINE + 150);
+    const want = clamp(Math.max(IDLE + (s.gear === 1 || s.gear < 0 ? 2300 * Math.max(gas, s.gear < 0 ? s.brake : 0) * Math.max(0, 1 - turns * 2.2) : 0), turns * REDLINE + (free ? 1800 * gas : 0), Math.abs(s.pivot) * 4300), IDLE, REDLINE + 150);
     s.rpm += (want - s.rpm) * (1 - Math.exp(-(s.shift ? 18 : 14) * dt));
-    s.load += ((s.shift ? 0.15 : s.gear < 0 ? s.brake : gas) - s.load) * (1 - Math.exp(-16 * dt));
+    s.load += ((s.shift ? 0.15 : s.gear < 0 ? s.brake : Math.max(gas, Math.abs(s.pivot) * 0.75)) - s.load) * (1 - Math.exp(-16 * dt));
   }
 
   /* ---------- The car ---------- */
   function car(dt, input) {
     const dry = s.fuel <= 0, free = s.wet <= 0 && s.phase === 'playing', help = s.assists;
-    const gas = free && !dry ? clamp(input.gas || 0, 0, 1) : 0, brake = free ? clamp(input.brake || 0, 0, 1) : 0, hand = free && !!input.hand;
+    const hand = free && !!input.hand, aim = free ? clamp(input.steer || 0, -1, 1) : 0;
+    // G-Turn: standing still with the handbrake on, steering turns the wheels of one side forward and of the other side back
+    s.halted = s.speed < 0.8 ? s.halted + dt : Math.abs(s.pivot) > 0.05 && s.speed < 4 ? s.halted : 0;
+    const spot = s.car.pivot && hand && !dry && !s.air && s.halted > 0.2 && Math.abs(aim) > 0.25 ? aim : 0;
+    s.pivot = toward(s.pivot, spot, (spot ? 2.6 : 5) * dt);
+    const gas = free && !dry && !s.pivot ? clamp(input.gas || 0, 0, 1) : 0, brake = free && !s.pivot ? clamp(input.brake || 0, 0, 1) : 0;
     s.gas = gas; s.brake = brake; s.hand = hand;
     let fx = -Math.sin(s.h), fz = -Math.cos(s.h);
     // Bumps change vx, vz and yaw directly, so the speeds of the body are worked out again every time
@@ -245,7 +252,6 @@ export function createDrive(world, rand = Math.random) {
 
     // A key is all or nothing, so the wheel moves at a limited pace: quick to straighten, calmer at speed.
     // At speed it starts a little gentler, so that a tap stays a correction, but a held key turns the car at once.
-    const aim = free ? clamp(input.steer || 0, -1, 1) : 0;
     if (input.analog) s.steer += (aim - s.steer) * (1 - Math.exp(-30 * dt));
     else {
       const gentle = hand || s.sliding > 0 ? 0 : smooth(10, 34, fast), quick = 5 + 3 / (1 + fast / 28);
@@ -272,7 +278,7 @@ export function createDrive(world, rand = Math.random) {
     // Front wheels: full lock is the angle with the most grip, so a held key never washes out
     const lim = Math.min(0.56, Math.atan((BASE * muF * G * 0.92) / (ue * ue)) + PEAK * (0.8 - 0.62 * smooth(8, 50, fast)));
     const flow = Math.atan2(v + FRONT * R, ue);
-    let want = st * lim;
+    let want = st * lim * (1 - Math.abs(s.pivot));
     if (dr > 0) want += (clamp(flow + st * 0.1, -0.62, 0.62) - want) * dr; // in a slide they follow the road by themselves
     s.wheelAngle += (want - s.wheelAngle) * (1 - Math.exp(-25 * dt));
     const d = s.wheelAngle, cd = Math.cos(d), sd = Math.sin(d);
@@ -328,6 +334,7 @@ export function createDrive(world, rand = Math.random) {
     if (s.press > 0) { const k = 1 - (1 - w) * touch; R = R * k + (1 - k) * ((u * Math.tan(d)) / BASE); v *= k + (1 - k) * Math.exp(-12 * dt); }
     if (s.air) R *= Math.exp(-0.6 * dt);
     u += ax * dt; v += ay * dt;
+    if (s.pivot) { const hold = Math.exp(-10 * dt); R = s.pivot * PIVOT; u *= hold; v *= hold; }
     s.yaw = -R; s.h -= R * dt;
     s.vx = fx * u - fz * v; s.vz = fz * u + fx * v;
     const k10 = 1 - Math.exp(-10 * dt); s.ax += (ax - s.ax) * k10; s.ay += (ay - s.ay) * k10;
@@ -343,6 +350,7 @@ export function createDrive(world, rand = Math.random) {
     const grip = (a) => clamp((Math.abs(a) / PEAK - 0.75) / 1.6, 0, 1) * w * touch, launch = gas > 0.6 && u > 0.2 && u < 8 ? 0.35 * (1 - u / 8) : 0;
     s.slipF = s.air ? 0 : Math.max(grip(af), lockF, grab ? 0.25 : 0); s.abs = absFor > 0; s.tc = tcFor > 0;
     s.slipR = s.air ? 0 : Math.max(grip(ar), lockR, spinning ? 0.8 : launch, hand && fast > 3 ? 0.6 : 0);
+    if (s.pivot) s.slipF = s.slipR = Math.abs(s.pivot) * 0.6;
     s.slip = s.air ? 0 : clamp((Math.abs(Math.atan2(s.side, Math.max(3, Math.abs(s.ahead)))) - 0.12) / 0.45, 0, 1) * clamp((s.speed - 3) / 7, 0, 1); // 7 to 33 degrees sideways
     s.rough = s.air ? 0 : rough * Math.min(1, s.speed / 18);
     const load = s.press * 0.5, lean = clamp(s.ay * 0.028, -0.5, 0.5);
@@ -350,6 +358,7 @@ export function createDrive(world, rand = Math.random) {
       const q = w4[i], front = i < 2;
       q.load = clamp((front ? (G * REAR - TALL * s.ax) / (G * REAR) : (G * FRONT + TALL * s.ax) / (G * FRONT)) * load * 2 * (1 + (i % 2 ? -lean : lean)), 0, 2);
       q.slip = front ? s.slipF : s.slipR;
+      if (s.pivot) { q.spin = ((i % 2 ? -1 : 1) * s.pivot * PIVOT * CHURN * Math.hypot(TRACK, FRONT)) / RADIUS; continue; }
       q.spin = ((front && lockF) || (!front && (lockR || (hand && fast > 0.5))) ? 0 : s.ahead / RADIUS) + (front ? 0 : ((spinning ? 0.6 : launch) * 22));
     }
 

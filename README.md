@@ -6,7 +6,7 @@ Live: https://overtake-smoky.vercel.app
 
 ## Play
 
-- Arrow keys or WASD to drive, Space for the handbrake
+- Arrow keys or WASD to drive, Space for the handbrake. The Fortuner can do a G-Turn: stand still, hold Space and steer, and it spins on the spot
 - C changes the camera (behind, far behind, on the bonnet, inside the car), T the time of day, R puts you back on a road, P pauses, M turns the sound off
 - N switches the other traffic on and off, H hides the display
 - A gamepad works too, also in the menus: left stick to steer, triggers for gas and brake, A or the right shoulder button for the handbrake

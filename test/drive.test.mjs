@@ -149,6 +149,18 @@ test('from 160 km/h up every car turns in about 100 m with full gas, and gets th
     assert.ok(radius > 80 && radius < 120 && done > 0 && done < 2.3 && most < 12, `${c.name} at ${kmh} km/h: ${radius.toFixed(0)} m, 50 degrees after ${done.toFixed(2)} s, ${most.toFixed(1)} degrees sideways`);
   }
 });
+test('G-Turn: the Fortuner spins on the spot with the handbrake and steering, other cars and a moving car do not', () => {
+  for (const way of [1, -1]) {
+    const s = rolling(0); s.car = CARS.fortuner; run(s, 0.5, {}); let far = 0, turned = 0, last = s.h;
+    run(s, 4, { hand: true, steer: way, gas: 1 }, (q) => { far = Math.max(far, Math.hypot(q.x, q.z)); turned -= wrap(q.h - last); last = q.h; });
+    assert.ok(turned * way > 2 * Math.PI && far < 0.3, `turned ${turned}, moved ${far}`);
+    assert.ok(s.wheels[0].spin * way > 3 && s.wheels[2].spin * way > 3 && s.wheels[1].spin * way < -3 && s.wheels[3].spin * way < -3, 'the two sides must turn against each other');
+    run(s, 0.5, {}); assert.ok(Math.abs(s.yaw) < 0.01 && s.pivot === 0 && s.speed < 0.05); run(s, 1, { gas: 1 }); assert.ok(s.speed > 3, 'does not drive off afterwards');
+  }
+  const other = rolling(0); run(other, 3, { hand: true, steer: 1 }); assert.ok(Math.abs(other.h) < 0.01);
+  const quick = rolling(20); quick.car = CARS.fortuner; run(quick, 0.6, { hand: true, steer: 1 }); assert.equal(quick.pivot, 0);
+  const still = rolling(0); still.car = CARS.fortuner; run(still, 2, { hand: true }); run(still, 1, { steer: 1 }); assert.ok(Math.abs(still.h) < 0.01);
+});
 test('a parked car never creeps or turns, and reversing steers the right way', () => {
   const s = run(rolling(0), 3, { steer: 1 }); assert.ok(s.speed < 1e-6 && Math.abs(s.yaw) < 1e-6 && s.gear === 0);
   const slope = rolling(0, { ground: (x, z) => -z * 0.15 }); run(slope, 4, {}); assert.ok(slope.speed < 0.01, 'rolls down a hill by itself');

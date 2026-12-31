@@ -186,7 +186,7 @@ function tyreMarks(on) {
   const fx = -Math.sin(sim.h), fz = -Math.cos(sim.h), v = sim.speed || 1, wx = (-sim.vz / v) * 0.13, wz = (sim.vx / v) * 0.13;
   [-1, 1].forEach((side, i) => {
     if (!on) { markAt[i] = null; return; }
-    const x = sim.x - fx * 1.3 - fz * 0.8 * side, z = sim.z - fz * 1.3 + fx * 0.8 * side, y = world.ground(x, z, sim.y) + 0.015, now = [x + wx, y, z + wz, x - wx, y, z - wz], was = markAt[i];
+    const x = sim.x - fx * 1.3 - fz * 0.8 * side, z = sim.z - fz * 1.3 + fx * 0.8 * side, y = world.ground(x, z, sim.y) + 0.015, ox = sim.pivot ? (x - sim.x) * 0.085 : wx, oz = sim.pivot ? (z - sim.z) * 0.085 : wz, now = [x + ox, y, z + oz, x - ox, y, z - oz], was = markAt[i];
     if (was && Math.hypot(was[0] - now[0], was[2] - now[2]) < 0.35) return;
     if (was) { markPos.set(was, markNext * 12); markPos.set(now, markNext * 12 + 6); markNext = (markNext + 1) % MARKS; markGeo.attributes.position.needsUpdate = true; }
     markAt[i] = now;
@@ -194,7 +194,7 @@ function tyreMarks(on) {
 }
 function tyres(dt) {
   const ground = !sim.air && sim.wet <= 0, launch = sim.gas && sim.ahead < 9 && sim.ahead > 0.2, lock = (sim.hand || sim.brake > 0.5) && sim.speed > 8;
-  particles.trail(sim, dt); tyreMarks(ground && sim.onRoad && (sim.slip > 0.12 || launch || lock));
+  particles.trail(sim, dt); tyreMarks(ground && sim.onRoad && (sim.slip > 0.12 || launch || lock || Math.abs(sim.pivot) > 0.3));
 }
 
 /* ---------- Screen text ---------- */
@@ -220,7 +220,7 @@ sim.mode = store.get('mode', 'infinite') === 'fuel' ? 'fuel' : 'infinite'; sim.t
 const TIME_NAMES = { noon: 'Noon', evening: 'Evening', dusk: 'Dusk', night: 'Night' };
 function tiles() {
   const spec = CARS[look.car ?? look.want ?? 'porsche'];
-  ui.menu({ car: spec.name, facts: look.failed ? `The ${look.failed} did not load. Please try again.` : `Top speed ${Math.round(spec.top * 3.6)} km/h`,
+  ui.menu({ car: spec.name, facts: look.failed ? `The ${look.failed} did not load. Please try again.` : `Top speed ${Math.round(spec.top * 3.6)} km/h${spec.pivot ? ', can spin on the spot' : ''}`,
     credit: `<a href="${spec.from}" target="_blank" rel="noopener">${spec.name}</a> by ${spec.by}, modified, <a href="${spec.license[1]}" target="_blank" rel="noopener">${spec.license[0]}</a>. <button>All credits</button>`,
     mode: sim.mode, traffic: sim.traffic, time: TIME_NAMES[sky.key] + (store.get('rain', false) ? ', rain' : ', dry'), best: best().toLocaleString('en'), phase: document.body.dataset.phase, results });
 }
@@ -317,9 +317,9 @@ const lists = {
     { head: 'Camera' }, pickOne('View', NAMES, () => String(look.view), (v) => setView(+v)), amount('Field of view', () => look.base, (v) => { look.base = v; store.set('fov', v); }, 55, 95, 1, (v) => v + '°'), dial('Distance', 'distance', 0.8, 1.6),
     { head: 'Driving' }, dial('Steering sensitivity', 'sensitivity', 0.5, 1.5), help('Brakes do not lock', 'abs'), help('Wheels do not spin under power', 'traction'), help('Car catches itself', 'stability'), help('Slides are easier to hold', 'drift'), yes('Vibration', () => controls.vibration, (v) => { controls.vibration = v; keep(); }),
     ...(weak ? [{ head: 'Phone' }, pickOne('Steering', { drag: 'Drag', sides: 'Left or right side' }, () => controls.touch, (v) => { controls.touch = v; keep(); }), yes(look.noTilt ? 'Tilt is not available' : 'Tilt to steer', () => controls.tilt, (v) => { if (v) tilting(); else { controls.tilt = false; keep(); } })] : [])] }),
-  controls: () => ({ title: 'Controls', rows: weak ? [{ html: 'Drag a finger left or right to steer.' }, { html: 'The car drives by itself. The buttons brake or go faster. Press both for the handbrake.' }] : [
-    { head: 'Keyboard' }, key('↑ ↓', 'Gas and brake'), key('← →', 'Steer'), key('Space', 'Handbrake'), key('C', 'Change the camera'), key('R', 'Back to the road'), key('N', 'Traffic on or off'), key('T', 'Time of day'), key('H', 'Hide or show the display'), key('M', 'Sound on or off'), key('Esc', 'Menu'),
-    { head: 'Gamepad' }, key('RT LT', 'Gas and brake'), key('LS', 'Steer'), key('A', 'Handbrake'), key('Y', 'Change the camera'), key('X', 'Back to the road'), key('Start', 'Menu')] }),
+  controls: () => ({ title: 'Controls', rows: weak ? [{ html: 'Drag a finger left or right to steer.' }, { html: 'The car drives by itself. The buttons brake or go faster. Press both for the handbrake.' }, { html: 'G-Turn in the Fortuner: stop, press both buttons and steer. The car spins on the spot.' }] : [
+    { head: 'Keyboard' }, key('↑ ↓', 'Gas and brake'), key('← →', 'Steer'), key('Space', 'Handbrake'), key('Space + ← →', 'G-Turn: spin on the spot, standing still in the Fortuner'), key('C', 'Change the camera'), key('R', 'Back to the road'), key('N', 'Traffic on or off'), key('T', 'Time of day'), key('H', 'Hide or show the display'), key('M', 'Sound on or off'), key('Esc', 'Menu'),
+    { head: 'Gamepad' }, key('RT LT', 'Gas and brake'), key('LS', 'Steer'), key('A', 'Handbrake'), key('A + LS', 'G-Turn: spin on the spot, standing still in the Fortuner'), key('Y', 'Change the camera'), key('X', 'Back to the road'), key('Start', 'Menu')] }),
   credits: () => ({ title: 'Credits', rows: [{ head: 'Cars' }, ...Object.values(CARS).map((c) => ({ html: `<a href="${c.from}" target="_blank" rel="noopener">${c.name}</a> by ${c.by}, modified, <a href="${c.license[1]}" target="_blank" rel="noopener">${c.license[0]}</a>` })), { head: 'Type' }, { html: 'Saira by Omnibus-Type, SIL Open Font License 1.1' }, { head: '3D engine' }, { html: 'Three.js, MIT License' }] }),
 };
 const ui = createUI({ device: () => input.device, lists, sound: audio, on: {
@@ -392,7 +392,7 @@ function draw(dt) {
   player.visible = !driving() || look.view !== 2; shell.visible = !seat; cockpit.group.visible = seat; sky.roof(seat && !sim.car.open);
   if (seat) cockpit.update(sim);
   // The two rear wheels are one part of the model, the front ones are cut apart
-  for (const w of wheels) if (!front.some((f) => f.spin === w)) { if (!paused) w.rotation.x -= (sim.wheels[2].spin * dt * RADIUS) / (w.userData.radius ?? RADIUS); w.position.y = (w.userData.y ??= w.position.y) + (sim.wheels[2].travel + sim.wheels[3].travel) / 2 - raise; }
+  for (const w of wheels) if (!front.some((f) => f.spin === w)) { if (!paused) w.rotation.x -= (sim.wheels[w.name === 'wheel_rear_right' ? 3 : 2].spin * dt * RADIUS) / (w.userData.radius ?? RADIUS); w.position.y = (w.userData.y ??= w.position.y) + (sim.wheels[2].travel + sim.wheels[3].travel) / 2 - raise; }
   front.forEach((f, i) => { if (!paused) f.spin.rotation.x -= (sim.wheels[i].spin * dt * RADIUS) / (f.spin.userData.radius ?? RADIUS); f.hub.rotation.y = -sim.wheelAngle; f.hub.position.y = (f.y ??= f.hub.position.y) + sim.wheels[i].travel - raise; });
   for (const m of tail) m.emissiveIntensity = sim.brake || sim.hand ? 5 : 0.9;
   overhead(dt); drawSmall(); aim(dt); if (ui.screen === 'drive') hud(); traffic.update(sim.cars, camera, dt);
@@ -402,7 +402,7 @@ function draw(dt) {
   const ahead = 34 * Math.min(1, camera.aspect); sky.follow(sim.x - Math.sin(look.h) * ahead, sim.y, sim.z - Math.cos(look.h) * ahead);
   city.showStation(sim.station && sim.station.far < 120 ? sim.station.station : null, sim.filling || 0); city.update(camera, dt, sim.clock, manual || !!look.fresh);
   scenery.update(camera, manual || !!look.fresh); look.fresh = false;
-  Object.assign(heard, { car: sim.car.id, rush: cam.rush, inside: driving() ? (look.view === 3 ? 1 : look.view === 2 ? 0.25 : 0) : 0, rpm: sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: sim.speed, slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
+  Object.assign(heard, { car: sim.car.id, rush: cam.rush, inside: driving() ? (look.view === 3 ? 1 : look.view === 2 ? 0.25 : 0) : 0, rpm: sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: Math.max(sim.speed, Math.abs(sim.pivot) * 6), slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
   audio.frame(heard, dt);
   if (heard.on) { audio.traffic(sim.cars, sim, dt); if (!sim.filling) audio.pump(false); }
   renderer.info.reset();
