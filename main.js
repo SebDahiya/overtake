@@ -269,7 +269,7 @@ function hallCar() { if (!current) return; looking = { ...tunes[look.car] }; wea
 function rack() {
   const spec = CARS[look.car], can = ['car', ...partsOf(spec, has(current))]; if (!can.includes(part)) part = 'car';
   const now = chart(tuned(spec, tunes[look.car])), then = chart(tuned(spec, looking)), saved = part === 'car' || choiceOf(looking, part) === choiceOf(tunes[look.car], part);
-  const cars = part === 'car', options = cars ? ids.map((id) => ({ id, name: CARS[id].name.replace(/^(Ferrari|Porsche|Toyota|Tata) /, ''), picture: thumb(id) })) : PARTS[part].options.map((o) => (o.id === 'own' && !o.colour ? { ...o, picture: thumb(look.car) } : o));
+  const cars = part === 'car', options = cars ? ids.map((id) => ({ id, name: CARS[id].name.replace(/^(Ferrari|Porsche|Toyota|Tata|Mahindra|Honda|Mazda|Datsun|Nissan|BMW|Lancia|Chevrolet|Ford|Dodge|Lamborghini|Aston Martin) /, ''), picture: thumb(id) })) : PARTS[part].options.map((o) => (o.id === 'own' && !o.colour ? { ...o, picture: thumb(look.car) } : o));
   const option = cars ? look.want : choiceOf(looking, part), chosen = options.find((o) => o.id === option);
   ui.garage({ parts: can.map((id) => ({ id, name: id === 'car' ? 'Car' : PARTS[id].name })), part, options, option, now, then,
     name: cars ? spec.name : chosen.name, text: cars ? `Top speed ${Math.round(spec.top * 3.6)} km/h. Model by ${spec.by}, ${spec.license[0]}.` : chosen.text,

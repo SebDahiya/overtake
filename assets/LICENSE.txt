@@ -35,4 +35,114 @@ https://sketchfab.com/3d-models/tata-punch-1a85da7678ba4f708cfbee0d9303c5d7
 by RahulD (https://sketchfab.com/rahuld)
 Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
 
+cars/nano is based on
+https://sketchfab.com/3d-models/tata-nano-b40695a12723449dbdc5976700c8f1b6
+by BumpkinCZ
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/thar is based on
+https://sketchfab.com/3d-models/thar-4x4-66ee970b18014c98a1750064b65657b0
+by MB_Mahesh
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/civic is based on
+https://sketchfab.com/3d-models/honda-civic-type-r-98-free-asset-b9604dd71c6546ec842702682019492a
+by tiedtke
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/ae86 is based on
+https://sketchfab.com/3d-models/toyota-ae86-sprinter-trueno-zenki-a5737bf3cc9b4179a6e5ebe173ff70d9
+by TinoD2
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/rx7 is based on
+https://sketchfab.com/3d-models/mazda-rx-7-45cb02e634ed477a9a04bb19813443f2
+by realwallon
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/datsun is based on
+https://sketchfab.com/3d-models/free-datsun-280z-0789ab2ece9442de94b3c41595e0ecbd
+by Martin Trafas and TinoD2
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/kenmeri is based on
+https://sketchfab.com/3d-models/nissan-skyline-gt-r-c110-kenmeri-73-1a950b81ee274a0eb8014bd84ba047f5
+by TinoD2
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/e30 is based on
+https://sketchfab.com/3d-models/free-bmw-m3-e30-ac3c7013434e403e8faff87948caf422
+by TinoD2
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/delta is based on
+https://sketchfab.com/3d-models/free-lancia-delta-hf-integrale-evo-2-85614131e0dc4613a948472aaa935fc7
+by begemot.988888
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/p930 is based on
+https://sketchfab.com/3d-models/free-1975-porsche-911-930-turbo-8568d9d14a994b9cae59499f0dbed21e
+by lionsharp
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/c7 is based on
+https://sketchfab.com/3d-models/chevrolet-corvette-c7-2b509d1bce104224b147c81757f6f43a
+by TinoD2
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/mach1 is based on
+https://sketchfab.com/3d-models/ford-mustang-mach-1-fd8d342bb5ad45a999c5908fa0311b58
+by BaldGuyMartin
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/challenger is based on
+https://sketchfab.com/3d-models/dodge-challenger-1970-915d29c2e6af4ef8a48a93337835f3c8
+by Artem P and temp0.crazy
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/gallardo is based on
+https://sketchfab.com/3d-models/lamborghini-gallardo-2010-ff0eb2242d0e42eb8b7034b4db639e56
+by temp0.crazy
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/countach is based on
+https://sketchfab.com/3d-models/lamborghini-countach-5000qv-2f02b54e01fc428e8b19759c5970f882
+by throwbackthursdaymodels
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/revuelto is based on
+https://sketchfab.com/3d-models/free-lamborghini-revuelto-cf52245eb68f48daa909c7ad2a8deaa3
+by ALIEEEN
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/db11 is based on
+https://sketchfab.com/3d-models/2017-aston-martin-db11-52l-twin-turbo-v12-936854ba7dde46f09a47d355d433808c
+by Haris3D
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/ranger is based on
+https://sketchfab.com/3d-models/ford-ranger-next-gen-2023-sport-e93ac097ee9a46a4a9decca9aceed03c
+by Asadawut.Kaewma
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/bokaroo is based on
+https://sketchfab.com/3d-models/bokaroo-67-low-poly-model-22015d1863d6455aa31cfd738b972c50
+by DanielZhabotinsky
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/lasley is based on
+https://sketchfab.com/3d-models/lasley-67-low-poly-model-1269720ec7b84c899eac77c1d325141e
+by DanielZhabotinsky
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/kansai is based on
+https://sketchfab.com/3d-models/kansai-spirit-30-tdi-4d56a0852c774b8881524906422237d1
+by dark_igorek
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+cars/howl is based on
+https://sketchfab.com/3d-models/iron-howl-v8-47a361137a3749858d21b2ce8bcbe21e
+by dark_igorek
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
 Typeface: Saira (vendor/saira.woff2) by The Saira Project Authors (Omnibus-Type), SIL Open Font License 1.1, see vendor/saira-OFL.txt

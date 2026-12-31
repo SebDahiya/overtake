@@ -71,6 +71,6 @@ The car models are by other people, modified. Names, links and licences are in `
 
 ## Adding a car
 
-1. Add its settings to `CARS` in `tools/build-car.py`: real length, which end is the front, which parts are wheels, and which materials are paint, glass and lamps. If the wheels are not separate parts, name the tyre material in `tyre` and they are found by position.
+1. Add its settings to `MORE` in `tools/cars_import.py` (the first cars are in `tools/build-car.py`): real length, which end is the front, which parts are wheels, and which materials are paint, glass and lamps. If the wheels are not separate parts, name the tyre material in `tyre` and they are found by position.
 2. Run `blender -b --python tools/build-car.py -- <id> <source.glb> assets/cars`. It writes `<id>.glb` for driving and `<id>.far` for traffic.
-3. Add it to `cars.js` and `assets/LICENSE.txt`, then run `npm test` and `node test/shots.mjs cars only=<id>`.
+3. Add it to `cars.js` and `assets/LICENSE.txt`, and to `GUESTS` in `driveway.js` so it can stand at home. Take its picture with `node tools/thumbs.mjs <id>`. Then run `npm test` and `node test/shots.mjs cars only=<id>`.
