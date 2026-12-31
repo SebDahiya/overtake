@@ -24,7 +24,7 @@ const open = async (size, query, extra = {}) => {
   await page.goto(base + query);
   await page.waitForFunction(() => window.__game, null, { timeout: 20000 }).catch(() => bad.push('the game did not start'));
   if (bad.length) { console.log(bad); await browser.close(); server.close(); process.exit(1); }
-  await page.evaluate(() => Promise.all([__game.carReady, __game.mapsReady]));
+  await page.evaluate(() => Promise.all([__game.carReady, __game.mapsReady, __game.ready]));
   out.gpu ??= await gpuName(page);
   await page.waitForTimeout(250);
   return page;
@@ -87,7 +87,7 @@ if (on('live')) {
   const p = await open(wide, ''), read = () => p.evaluate(() => ({ x: __game.sim.x, z: __game.sim.z, h: __game.sim.h, v: __game.sim.speed, d: __game.sim.distance }));
   const named = () => p.textContent('#carName'), one = await named(), choose = async (id) => { await p.click('[data-open=garage]'); await p.click(`[data-option="${id}"]`); await p.waitForFunction((v) => __game.look.car === v, id); await p.click('#leave'); };
   await choose('812comp'); const two = await named(); await choose('599xx'); out.picker = [one, two, await named(), await p.textContent('#carFacts')].join(' > ');
-  await p.reload(); await p.waitForFunction(() => window.__game); await p.evaluate(() => Promise.all([__game.carReady, __game.mapsReady])); out.remembered = await p.evaluate(() => __game.look.car === '599xx' && __game.sim.car.id === '599xx');
+  await p.reload(); await p.waitForFunction(() => window.__game); await p.evaluate(() => Promise.all([__game.carReady, __game.mapsReady, __game.ready])); out.remembered = await p.evaluate(() => __game.look.car === '599xx' && __game.sim.car.id === '599xx');
   await p.click('#go'); await p.keyboard.down('ArrowUp'); await p.waitForTimeout(1800); const a = await read();
   await p.keyboard.down('ArrowRight'); await p.waitForTimeout(250); await p.keyboard.up('ArrowRight'); const b = await read();
   out.drives = a.v > 12; out.steers = b.h < a.h - 0.01;

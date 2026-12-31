@@ -198,6 +198,7 @@ function pop(text, x, y, z, colour = '#fff') {
 }
 
 /* ---------- Start, pause, finish ---------- */
+let loaded = new URLSearchParams(location.search).has('manual'), eager = false; // eager: Drive was pressed before everything was loaded
 let paused = false, results = null, bare = false, came = null; // came: from where the garage was opened
 const phase = (p) => { document.body.dataset.phase = p; };
 const bestKey = () => 'best.' + sim.mode, best = () => store.get(bestKey(), sim.mode === 'fuel' ? store.get('best', 0) : 0);
@@ -309,7 +310,7 @@ const lists = {
   credits: () => ({ title: 'Credits', rows: [{ head: 'Cars' }, ...Object.values(CARS).map((c) => ({ html: `<a href="${c.from}" target="_blank" rel="noopener">${c.name}</a> by ${c.by}, modified, <a href="${c.license[1]}" target="_blank" rel="noopener">${c.license[0]}</a>` })), { head: 'Type' }, { html: 'Saira by Omnibus-Type, SIL Open Font License 1.1' }, { head: '3D engine' }, { html: 'Three.js, MIT License' }] }),
 };
 const ui = createUI({ device: () => input.device, lists, sound: audio, on: {
-  drive: () => { if (current || look.failed) begin(); }, mode: setMode, traffic: setTraffic, garage: () => current && openGarage('menu'), leave: closeGarage,
+  drive: () => { if (!loaded) { eager = true; $('goNote').textContent = 'Starting in a moment'; } else if (current || look.failed) begin(); }, mode: setMode, traffic: setTraffic, garage: () => current && openGarage('menu'), leave: closeGarage,
   part: (id) => { part = id; looking = { ...tunes[look.car] }; wear(current, CARS[look.car], looking); hall.lift(raise); rack(); },
   option: (id) => { if (part === 'car') { look.failed = null; look.want = id; pick(id); rack(); } else { looking = { ...looking, [part]: id }; wear(current, CARS[look.car], looking); hall.lift(raise); rack(); } },
   select: () => { if (part === 'car') return closeGarage(); tunes[look.car] = { ...looking }; store.set('tunes', tunes); dress(); hall.lift(raise); rack(); },
@@ -426,7 +427,9 @@ const mapsReady = maps.ready;
 function build() { const was = renderer.getRenderTarget(); post.sort(scene); renderer.setRenderTarget(post.main); renderer.compile(scene, camera); renderer.compile(particles.clouds, camera); renderer.setRenderTarget(was); return post.warm(); }
 const shadersReady = manual ? Promise.resolve() : (aim(0.016), build());
 mapsReady.then(loadedOne);
-if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016)); else Promise.all([shadersReady, carReady]).then(() => Promise.race([atHome, new Promise((r) => setTimeout(r, 4000))])).then(build).then(() => { loadedOne(); requestAnimationFrame(frame); });
+if (manual) Promise.all([carReady, mapsReady]).then(() => draw(0.016));
+// If a step fails, the game starts anyway. Whoever pressed Drive too early sets off now.
+const ready = manual ? Promise.all([carReady, mapsReady]) : Promise.all([shadersReady, carReady]).then(() => Promise.race([atHome, new Promise((r) => setTimeout(r, 4000))])).then(build).catch((e) => console.warn('Could not prepare everything', e)).then(() => { loaded = true; ui.loading(1); requestAnimationFrame(frame); $('goNote').textContent = ''; if (eager && ui.screen === 'menu') begin(); });
 
 // Handles for the browser tests
-window.__game = { THREE, scene, camera, renderer, post, sky, scenery, city, traffic, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, particles, cam, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, model: () => current.model };
+window.__game = { THREE, scene, camera, renderer, post, sky, scenery, city, traffic, world, sim, look, begin, pause, keys, input, setTime, pick, ids, carReady, mapsReady, ready, draw, run(seconds) { for (let t = 0; t < seconds; t += 1 / 60) { advance(1 / 60); aim(1 / 60); } draw(1 / 60); }, quality, light, particles, cam, ui, hall, snapshot, openGarage, closeGarage, act, tunes, dress, model: () => current.model };
