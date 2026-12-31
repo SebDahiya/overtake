@@ -11,7 +11,7 @@ test('two other cars stand at home, never the one being driven', () => {
 test('the light models read well and have the size of a car', () => {
   for (const id of GUESTS) {
     const f = readFileSync(new URL(`../assets/cars/${id}.far`, import.meta.url)), g = readLight(f.buffer.slice(f.byteOffset, f.byteOffset + f.length), '#204060'); g.computeBoundingBox();
-    const { min, max } = g.boundingBox; assert.ok(max.z - min.z > 3.8 && max.z - min.z < 5.5 && max.x - min.x < 2.6 && Math.abs(min.y) < 0.1, `${id} ${JSON.stringify(g.boundingBox)}`);
+    const { min, max } = g.boundingBox; assert.ok(max.z - min.z > 3 && max.z - min.z < 5.5 && max.x - min.x < 2.6 && Math.abs(min.y) < 0.1, `${id} ${JSON.stringify(g.boundingBox)}`);
   }
 });
 test('a parking place is free until a car stands there', async () => {

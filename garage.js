@@ -70,13 +70,13 @@ export function createHall(renderer) {
     turn(d) { angle += d; spin = d * 40; },
     draw(dt, spec, still) {
       spin *= Math.exp(-4 * dt); angle += (spin + (still ? 0 : 0.05)) * dt; if (Math.abs(spin) < 0.001) spin = 0;
-      const wide = innerWidth / innerHeight; zoom = wide < 1 ? 2.1 : wide < 1.5 ? 1.2 : 1; const r = (7.7 + (spec.length - 4.6) * 1.5) * zoom, up = 1.45 + (spec.tall - 1.3) * 0.5;
+      const wide = innerWidth / innerHeight; zoom = wide < 1 ? 2.1 : wide < 1.5 ? 1.2 : 1; const r = (7.7 + (spec.length - 4.6) * 1.5 + Math.max(0, spec.tall - 1.9) * 7) * zoom, up = 1.45 + (spec.tall - 1.3) * 0.5;
       camera.fov = 30; const aside = wide < 1 ? 0 : -0.35; camera.position.set(aside, up, r); camera.lookAt(aside, wide < 1 ? 1.1 : 0.62 + (spec.tall - 1.3) * 0.35, 0);
       renderer.getDrawingBufferSize(size); show(size.x, size.y, null);
     },
     // A picture of the car for the tiles, as an ordinary canvas
     snapshot(spec, canvas, { turn = 3.75, near = 1 } = {}) {
-      const old = angle, w = canvas.width, h = canvas.height, r = (10.5 + (spec.length - 4.6) * 1.5) / near; angle = turn;
+      const old = angle, w = canvas.width, h = canvas.height, r = (10.5 + (spec.length - 4.6) * 1.5 + Math.max(0, spec.tall - 1.9) * 7) / near; angle = turn;
       camera.fov = 30; camera.position.set(0, 1.5, r); camera.lookAt(0, 0.62 + (spec.tall - 1.3) * 0.4, 0);
       const out = new THREE.WebGLRenderTarget(w, h); show(w, h, out);
       const px = new Uint8Array(w * h * 4); renderer.readRenderTargetPixels(out, 0, 0, w, h, px); out.dispose(); angle = old; renderer.setRenderTarget(null);

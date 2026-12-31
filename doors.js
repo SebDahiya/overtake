@@ -46,22 +46,24 @@ function cutMesh(o, matrix, outlines, box) {
 const DARK = '#191a1e', SOFT = '#2b2c32', TRIM = '#3b3d44';
 function inside(shape, [front, back, low, high], belt) {
   const pos = [], normal = [], colour = [], put = (g, c, x, y, z, rx = 0) => { const q = (g.index ? g.toNonIndexed() : g).applyMatrix4(new THREE.Matrix4().makeRotationX(rx).setPosition(x, y, z)), k = new THREE.Color(c); pos.push(...q.attributes.position.array); normal.push(...q.attributes.normal.array); for (let i = 0; i < q.attributes.position.count; i++) colour.push(k.r, k.g, k.b); };
-  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), soft = (w, h, d) => new THREE.CapsuleGeometry(0.5, 0.55, 3, 10).rotateZ(Math.PI / 2).scale(w / 1.55, h, d); const seat = shape.seat;
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), soft = (w, h, d) => new THREE.CapsuleGeometry(0.5, 0.55, 3, 10).rotateZ(Math.PI / 2).scale(w / 1.55, h, d); const seat = shape.seat, sill = shape.window.reduce((n, p) => (p[0] < n[0] ? p : n))[1], wall = back + (shape.wall ?? 0.33); // sill: how high the car is at the foot of the windscreen, nothing inside may stick out above it there
   put(box(1.36, 0.03, back - front + 0.5), DARK, 0, low + 0.03, (front + back) / 2 + 0.1); // floor
   put(box(0.24, 0.24, back - front), SOFT, 0, low + 0.14, (front + back) / 2);
-  put(box(1.36, belt - low, 0.05), DARK, 0, (belt + low) / 2, front - 0.02); put(box(1.3, high - low - 0.12, 0.05), DARK, 0, (high + low) / 2 - 0.05, back + 0.33);
-  put(soft(1.34, 0.24, 0.42), SOFT, 0, belt - 0.12, front + 0.17); // dashboard
+  const top = sill - 0.07; put(box(1.36, top - low, 0.05), DARK, 0, (top + low) / 2, front - 0.02);
+  put(box(1.18, belt - low - 0.06, 0.05), DARK, 0, (belt + low) / 2 - 0.03, wall); put(box(0.8, high - belt - 0.05, 0.05), DARK, 0, (high + belt) / 2 - 0.07, wall); // narrow above, where the cars lean in
+  put(soft(1.34, 0.24, 0.42), SOFT, 0, sill - 0.13, front + 0.17); // dashboard
   for (const x of [seat[0], -seat[0]]) { // seats with sides
     put(soft(0.5, 0.17, 0.52), SOFT, x, seat[1] - 0.17, seat[2] - 0.1); put(soft(0.48, 0.62, 0.17), SOFT, x, seat[1] + 0.12, seat[2] + 0.24, 0.24); put(soft(0.25, 0.17, 0.1), TRIM, x, Math.min(seat[1] + 0.56, high - 0.14), seat[2] + 0.35, 0.2);
     for (const s of [-1, 1]) put(box(0.05, 0.11, 0.42), TRIM, x + s * 0.24, seat[1] - 0.11, seat[2] - 0.1);
   }
-  put(new THREE.TorusGeometry(0.17, 0.017, 6, 20), TRIM, seat[0], belt - 0.06, front + 0.46, -0.35); put(box(0.3, 0.035, 0.02), TRIM, seat[0], belt - 0.06, front + 0.46, -0.35);
+  const wheel = Math.min(belt - 0.06, sill + 0.02); put(new THREE.TorusGeometry(0.17, 0.017, 6, 20), TRIM, seat[0], wheel, front + 0.46, -0.35); put(box(0.3, 0.035, 0.02), TRIM, seat[0], wheel, front + 0.46, -0.35);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3)); return g;
 }
 // The thickness: a band along the outline, from the skin inwards. spot: points of the door skin, to know how far out it is there
 function band(outline, spot, deep, more = 0) {
   const ring = []; outline.forEach(([z, y], i) => { const [q, r] = outline[(i + 1) % outline.length], n = Math.max(1, Math.round(Math.hypot(q - z, r - y) / 0.05)); for (let k = 0; k < n; k++) ring.push([z + ((q - z) * k) / n, y + ((r - y) * k) / n]); });
-  const at = ring.map(([z, y]) => { let best = 9, x = -0.85; for (const s of spot) { const d = (s[2] - z) ** 2 + (s[1] - y) ** 2 + Math.max(0, s[0] + 0.98) * 1e-3 + (s[0] < -0.99 ? 0.01 : 0); if (d < best) { best = d; x = s[0]; } } return [Math.min(x, -0.45), y, z]; }), pos = [];
+  const at = ring.map(([z, y]) => { let best = 9, x = -0.85; for (const s of spot) { const d = (s[2] - z) ** 2 + (s[1] - y) ** 2 + Math.max(0, s[0] + 0.98) * 1e-3 + (s[0] < -0.99 ? 0.01 : 0); if (d < best) { best = d; x = s[0]; } } return [Math.min(x, -0.45), y, z]; }), pos = [], raw = at.map((p) => p[0]);
+  at.forEach((p, i) => { const near = []; for (let k = -6; k <= 6; k++) near.push(raw[(i + k + raw.length * 6) % raw.length]); const usual = near.sort((a, b) => a - b)[6]; if (Math.abs(p[0] - usual) > 0.05) p[0] = usual; }); // a mirror or a loose part near the edge is not the skin
   const mz = outline.reduce((n, p) => n + p[0], 0) / outline.length, my = outline.reduce((n, p) => n + p[1], 0) / outline.length, inner = at.map(([x, y, z]) => [x + deep, y + (my - y) * more, z + (mz - z) * more]);
   for (let i = 0; i < at.length; i++) { const j = (i + 1) % at.length; pos.push(...at[i], ...inner[i], ...at[j], ...at[j], ...inner[i], ...inner[j]); }
   return { pos, inner };

@@ -1,6 +1,6 @@
 # Overtake
 
-An open world driving game for the browser. You pick one of six cars and drive anywhere in a seaside city: beach front, downtown, homes with gardens, harbour, highway, country roads and hills.
+An open world driving game for the browser. You pick one of seven cars and drive anywhere in a seaside city: beach front, downtown, homes with gardens, harbour, highway, country roads and hills.
 
 Live: https://overtake-smoky.vercel.app
 
@@ -52,7 +52,7 @@ Every push to `main` goes live by itself through Vercel. Work on a branch and me
 | `driveway.js` | Two of your other cars on the parking places at home |
 | `hidden.js` | Leaves out what stands behind houses |
 | `stations.js`, `home.js` | Petrol stations, and the home with its garage |
-| `engines.js` | One engine sound for each car |
+| `engines.js` | The engine sounds. Some belong to one car, others to a family such as `v8` or `three`, which a car picks with `engine` |
 | `camera.js` | The chase camera |
 | `particles.js` | Smoke, dust, spray, sparks and leaves |
 | `atmosphere.js` | The colours of the sky, worked out from sunlight and air |
@@ -60,7 +60,7 @@ Every push to `main` goes live by itself through Vercel. Work on a branch and me
 | `garage.js`, `tune.js` | The garage hall, and what can be changed on a car |
 | `models.js` | Small models built from polygons |
 | `surface.js`, `textures.js` | Procedural normal, roughness and brightness maps |
-| `cars.js` | The six cars: name, speed, grip, size, credit, and which ones appear in traffic |
+| `cars.js` | The cars: name, speed, grip, size, credit, and which ones appear in traffic |
 | `doors.js` | Cuts the driver's door out of each car, so that it opens when the player gets in or out |
 | `people.js`, `people-models.js` | People on the pavements and the player on foot: where they walk, and how they are drawn |
 | `cockpit.js` | The inside of the car for the view from the driver's seat |
@@ -74,6 +74,6 @@ The car models are by other people, modified. Names, links and licences are in `
 
 ## Adding a car
 
-1. Add its settings to `CARS` in `tools/build-car.py`: real length, which end is the front, which parts are wheels, and which materials are paint, glass and lamps.
+1. Add its settings to `MORE` in `tools/cars_import.py` (the first cars are in `tools/build-car.py`): real length, which end is the front, which parts are wheels, and which materials are paint, glass and lamps. If the wheels are not separate parts, name the tyre material in `tyre` and they are found by position.
 2. Run `blender -b --python tools/build-car.py -- <id> <source.glb> assets/cars`. It writes `<id>.glb` for driving and `<id>.far` for traffic.
-3. Add it to `cars.js` and `assets/LICENSE.txt`, then run `npm test` and `node test/shots.mjs cars only=<id>`.
+3. Add it to `cars.js` and `assets/LICENSE.txt`, and to `GUESTS` in `driveway.js` so it can stand at home. Take its picture with `node tools/thumbs.mjs <id>`. Then run `npm test` and `node test/shots.mjs cars only=<id>`.

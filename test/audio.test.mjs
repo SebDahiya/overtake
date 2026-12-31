@@ -111,9 +111,10 @@ test('frame and traffic are cheap', () => {
 });
 
 /* ---------- The engines themselves, rendered as numbers ---------- */
-const ids = Object.keys(CARS), at = (id, part) => ENGINES[id].idle + (ENGINES[id].max - ENGINES[id].idle) * part, made2 = {};
+const ids = Object.keys(ENGINES), at = (id, part) => ENGINES[id].idle + (ENGINES[id].max - ENGINES[id].idle) * part, made2 = {};
 for (const id of ids) made2[id] = [0, 0.5, 1].map((p) => [0, 1].map((load) => steady(id, at(id, p), load, 1.4)));
 test('every player car has an engine that makes sense', () => {
+  for (const c of Object.values(CARS)) assert.ok(ENGINES[c.engine], c.name);
   for (const id of ids) { const e = ENGINES[id]; assert.ok(e, id); assert.equal(e.fire.length, e.cylinders); assert.equal(new Set(e.order).size, e.cylinders); assert.equal(e.bank.length, e.cylinders); assert.ok(e.fire.every((a, i) => a < 720 && (!i || a > e.fire[i - 1]))); assert.ok(e.idle < e.max); }
 });
 test('the firing frequency is right and dominates', () => {

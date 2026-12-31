@@ -1,5 +1,5 @@
 // Renders the engines without a browser. `node tools/engine-wavs.mjs <folder>` writes one sweep for each car, so people can listen.
-// `node tools/engine-wavs.mjs trim` measures the loudness and prints the TRIM table of engines.js.
+// `node tools/engine-wavs.mjs trim` measures the loudness and prints the TRIM table of engines.js. Names after it limit it to those engines.
 // The helpers are also used by test/audio.test.mjs.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -72,7 +72,7 @@ export function lap(t) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const to = process.argv[2];
-  if (to === 'trim') for (const id in ENGINES) {
+  if (to === 'trim') for (const id of process.argv.length > 3 ? process.argv.slice(3) : Object.keys(ENGINES)) {
     const e = ENGINES[id]; e.trim = Array(9).fill(1); e.rest = Array(9).fill(1);
     const row = (list, load) => list.map((want, i) => (10 ** ((want - loudness(...steady(id, e.idle + (e.max - e.idle) * (i / 8), load, 1.6))) / 20)).toFixed(3)).join(', ');
     console.log(`  '${id}': [[${row(LOUD, 1)}], [${row(REST, 0)}]],`);

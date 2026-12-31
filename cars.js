@@ -2,7 +2,7 @@
 // top: metres per second. pull: how hard it speeds up. turn: grip in corners. offTop and offTurn: the same away from roads.
 // nose: distance from the middle to the front and rear bumper circles. eye: hood camera height and distance forward.
 // pivot: can turn on the spot, see G-Turn in drive.js.
-// open: one seat and no roof. lean: how much the body rolls. note: engine pitch. lift: see darkInside in car-finish.js.
+// engine: which sound of engines.js, without it the one with the car's own id. open: one seat and no roof. lean: how much the body rolls. note: engine pitch. lift: see darkInside in car-finish.js.
 const BY = 'http://creativecommons.org/licenses/by/4.0/', BYSA = 'http://creativecommons.org/licenses/by-sa/4.0/', NC = 'http://creativecommons.org/licenses/by-nc-sa/4.0/';
 const at = (slug) => 'https://sketchfab.com/3d-models/' + slug;
 export const CARS = {
@@ -18,8 +18,54 @@ export const CARS = {
     by: 'Dave Love SketchFab', from: at('2026-ferrari-sf-26-e5ca6cecdc42449283f4bed27360f2a7'), license: ['CC BY 4.0', BY] },
   fortuner: { name: 'Toyota Fortuner', top: 50, pull: 9, turn: 14.5, offTop: 44, offTurn: 14, length: 4.8, nose: 1.4, tall: 1.82, eye: [1.62, 0.6], lean: 1.7, note: 0.72, lift: 0.008, pivot: true,
     by: 'Asadawut.Kaewma', from: at('toyota-fortuner-2021-a70b997f11b7482e9affbf318a508f85'), license: ['CC BY 4.0', BY] },
+  punch: { name: 'Tata Punch', engine: 'three', top: 42, pull: 7.2, turn: 14.5, offTop: 33, offTurn: 12.5, length: 3.83, nose: 1.15, tall: 1.62, eye: [1.42, 0.5], lean: 1.5, note: 0.9,
+    by: 'RahulD', from: at('tata-punch-1a85da7678ba4f708cfbee0d9303c5d7'), license: ['CC BY 4.0', BY] },
+  nano: { name: 'Tata Nano', engine: 'twin', top: 34, pull: 6.4, turn: 12.5, offTop: 24, offTurn: 11, length: 3.1, nose: 0.95, tall: 1.62, eye: [1.4, 0.55], lean: 1.7, note: 1.05,
+    by: 'BumpkinCZ', from: at('tata-nano-b40695a12723449dbdc5976700c8f1b6'), license: ['CC BY 4.0', BY] },
+  thar: { name: 'Mahindra Thar', engine: 'fortuner', top: 44, pull: 8, turn: 13.5, offTop: 42, offTurn: 14.5, length: 3.99, nose: 1.2, tall: 1.85, eye: [1.6, 0.4], lean: 1.8, note: 0.8,
+    by: 'MB_Mahesh', from: at('thar-4x4-66ee970b18014c98a1750064b65657b0'), license: ['CC BY 4.0', BY] },
+  civic: { name: 'Honda Civic Type R 1998', engine: 'four', top: 64, pull: 11.5, turn: 18.5, offTop: 33, offTurn: 12.5, length: 4.18, nose: 1.25, tall: 1.36, eye: [1.2, 0.45], lean: 1.1, note: 1.2,
+    by: 'tiedtke', from: at('honda-civic-type-r-98-free-asset-b9604dd71c6546ec842702682019492a'), license: ['CC BY 4.0', BY] },
+  ae86: { name: 'Toyota AE86 Trueno', engine: 'four', top: 56, pull: 9.8, turn: 18, offTop: 33, offTurn: 12.5, length: 4.2, nose: 1.25, tall: 1.3, eye: [1.15, 0.35], lean: 1.15, note: 1.05,
+    by: 'TinoD2', from: at('toyota-ae86-sprinter-trueno-zenki-a5737bf3cc9b4179a6e5ebe173ff70d9'), license: ['CC BY 4.0', BY] },
+  rx7: { name: 'Mazda RX-7', engine: 'rotary', top: 72, pull: 13.4, turn: 20, offTop: 31, offTurn: 12, length: 4.28, nose: 1.25, tall: 1.23, eye: [1.08, 0.35], lean: 0.8, note: 1.1,
+    by: 'realwallon', from: at('mazda-rx-7-45cb02e634ed477a9a04bb19813443f2'), license: ['CC BY 4.0', BY] },
+  datsun: { name: 'Datsun 280Z', engine: 'six', top: 66, pull: 11.8, turn: 18.5, offTop: 32, offTurn: 12, length: 4.4, nose: 1.3, tall: 1.28, eye: [1.12, 0.2], lean: 1, note: 0.95,
+    by: 'Martin Trafas and TinoD2', from: at('free-datsun-280z-0789ab2ece9442de94b3c41595e0ecbd'), license: ['CC BY 4.0', BY] },
+  kenmeri: { name: 'Nissan Skyline GT-R 1973', engine: 'six', top: 64, pull: 11.2, turn: 17, offTop: 33, offTurn: 12, length: 4.46, nose: 1.3, tall: 1.36, eye: [1.18, 0.3], lean: 1.15, note: 0.9,
+    by: 'TinoD2', from: at('nissan-skyline-gt-r-c110-kenmeri-73-1a950b81ee274a0eb8014bd84ba047f5'), license: ['CC BY 4.0', BY] },
+  e30: { name: 'BMW M3 E30', engine: 'four', top: 67, pull: 12, turn: 19, offTop: 33, offTurn: 12.5, length: 4.35, nose: 1.25, tall: 1.36, eye: [1.18, 0.35], lean: 1, note: 1.1,
+    by: 'TinoD2', from: at('free-bmw-m3-e30-ac3c7013434e403e8faff87948caf422'), license: ['CC BY 4.0', BY] },
+  delta: { name: 'Lancia Delta HF Integrale', engine: 'four', top: 61, pull: 12.4, turn: 18, offTop: 45, offTurn: 16, length: 3.9, nose: 1.15, tall: 1.38, eye: [1.2, 0.4], lean: 1.15, note: 0.95,
+    by: 'begemot.988888', from: at('free-lancia-delta-hf-integrale-evo-2-85614131e0dc4613a948472aaa935fc7'), license: ['CC BY 4.0', BY] },
+  p930: { name: 'Porsche 911 Turbo 1975', engine: 'porsche', top: 70, pull: 13.2, turn: 17, offTop: 32, offTurn: 12, length: 4.29, nose: 1.25, tall: 1.3, eye: [1.14, 0.45], lean: 1, note: 0.9,
+    by: 'lionsharp', from: at('free-1975-porsche-911-930-turbo-8568d9d14a994b9cae59499f0dbed21e'), license: ['CC BY 4.0', BY] },
+  c7: { name: 'Chevrolet Corvette C7', engine: 'v8', top: 80, pull: 15.2, turn: 20.5, offTop: 32, offTurn: 12, length: 4.49, nose: 1.3, tall: 1.24, eye: [1.08, 0.15], lean: 0.8, note: 1,
+    by: 'TinoD2', from: at('chevrolet-corvette-c7-2b509d1bce104224b147c81757f6f43a'), license: ['CC BY 4.0', BY] },
+  mach1: { name: 'Ford Mustang Mach 1', engine: 'v8', top: 63, pull: 12, turn: 15, offTop: 32, offTurn: 11.5, length: 4.81, nose: 1.4, tall: 1.3, eye: [1.12, 0.2], lean: 1.35, note: 0.85,
+    by: 'BaldGuyMartin', from: at('ford-mustang-mach-1-fd8d342bb5ad45a999c5908fa0311b58'), license: ['CC BY 4.0', BY] },
+  challenger: { name: 'Dodge Challenger 1970', engine: 'v8', top: 62, pull: 11.8, turn: 14.5, offTop: 32, offTurn: 11.5, length: 4.87, nose: 1.4, tall: 1.28, eye: [1.12, 0.25], lean: 1.4, note: 0.8,
+    by: 'Artem P and temp0.crazy', from: at('dodge-challenger-1970-915d29c2e6af4ef8a48a93337835f3c8'), license: ['CC BY 4.0', BY] },
+  gallardo: { name: 'Lamborghini Gallardo 2010', engine: 'v10', top: 88, pull: 16.2, turn: 21.5, offTop: 30, offTurn: 12, length: 4.35, nose: 1.25, tall: 1.17, eye: [1.02, 0.6], lean: 0.7, note: 1.15,
+    by: 'temp0.crazy', from: at('lamborghini-gallardo-2010-ff0eb2242d0e42eb8b7034b4db639e56'), license: ['CC BY 4.0', BY] },
+  countach: { name: 'Lamborghini Countach', engine: '812comp', top: 80, pull: 14, turn: 18.5, offTop: 28, offTurn: 11, length: 4.14, nose: 1.2, tall: 1.09, eye: [0.96, 0.65], lean: 0.75, note: 1.1,
+    by: 'throwbackthursdaymodels', from: at('lamborghini-countach-5000qv-2f02b54e01fc428e8b19759c5970f882'), license: ['CC BY 4.0', BY] },
+  revuelto: { name: 'Lamborghini Revuelto', engine: '812comp', top: 96, pull: 18, turn: 22.5, offTop: 31, offTurn: 12, length: 4.95, nose: 1.4, tall: 1.17, eye: [1.03, 0.6], lean: 0.6, note: 1.3,
+    by: 'ALIEEEN', from: at('free-lamborghini-revuelto-cf52245eb68f48daa909c7ad2a8deaa3'), license: ['CC BY 4.0', BY] },
+  db11: { name: 'Aston Martin DB11', engine: 'purosangue', top: 86, pull: 14.6, turn: 18.5, offTop: 32, offTurn: 12, length: 4.74, nose: 1.4, tall: 1.28, eye: [1.12, 0.3], lean: 0.95, note: 1.05,
+    by: 'Haris3D', from: at('2017-aston-martin-db11-52l-twin-turbo-v12-936854ba7dde46f09a47d355d433808c'), license: ['CC BY 4.0', BY] },
+  ranger: { name: 'Ford Ranger', engine: 'fortuner', top: 50, pull: 8.8, turn: 13.5, offTop: 45, offTurn: 14.5, length: 5.35, nose: 1.6, tall: 1.88, eye: [1.62, 0.7], lean: 1.7, note: 0.75,
+    by: 'Asadawut.Kaewma', from: at('ford-ranger-next-gen-2023-sport-e93ac097ee9a46a4a9decca9aceed03c'), license: ['CC BY 4.0', BY] },
+  bokaroo: { name: 'Bokaroo 67', engine: 'v8', top: 45, pull: 8.6, turn: 12.5, offTop: 42, offTurn: 14.5, length: 4.25, nose: 1.25, tall: 1.82, eye: [1.58, 0.35], lean: 1.8, note: 0.8,
+    by: 'DanielZhabotinsky', from: at('bokaroo-67-low-poly-model-22015d1863d6455aa31cfd738b972c50'), license: ['CC BY 4.0', BY] },
+  lasley: { name: 'Lasley 67', engine: 'four', top: 46, pull: 8, turn: 17, offTop: 30, offTurn: 12, length: 3.12, nose: 0.9, tall: 1.34, eye: [1.18, 0.3], lean: 1.3, note: 1.15,
+    by: 'DanielZhabotinsky', from: at('lasley-67-low-poly-model-1269720ec7b84c899eac77c1d325141e'), license: ['CC BY 4.0', BY] },
+  kansai: { name: 'Kansai Spirit van', engine: 'fortuner', top: 43, pull: 7.6, turn: 13, offTop: 32, offTurn: 12, length: 4.5, nose: 1.35, tall: 2.2, eye: [1.62, 1.25], lean: 1.8, note: 0.9,
+    by: 'dark_igorek', from: at('kansai-spirit-30-tdi-4d56a0852c774b8881524906422237d1'), license: ['CC BY 4.0', BY] },
+  howl: { name: 'Iron Howl pickup', engine: 'v8', top: 66, pull: 14.2, turn: 15.5, offTop: 34, offTurn: 12, length: 4.94, nose: 1.45, tall: 1.5, eye: [1.3, 0.1], lean: 1.2, note: 0.75,
+    by: 'dark_igorek', from: at('iron-howl-v8-47a361137a3749858d21b2ce8bcbe21e'), license: ['CC BY 4.0', BY] },
 };
-for (const [id, c] of Object.entries(CARS)) { c.id = id; c.file ??= `assets/cars/${id}.glb`; }
+for (const [id, c] of Object.entries(CARS)) { c.id = id; c.file ??= `assets/cars/${id}.glb`; c.engine ??= id; }
 
 // Other drivers on the road, each with a few paint colours. null keeps the colour of the model.
 export const TRAFFIC = {
@@ -28,7 +74,7 @@ export const TRAFFIC = {
 };
 
 // The driver's door, seen from the left: points [z, y] in metres along the gaps of the model, z grows towards the back.
-// Both parts must be convex. seat: where the hips of the driver are [x, y, z]. out: where the driver stands after getting out [x, z].
+// Both parts must be convex. wall: how far behind the door the inside ends, 0.33 when it is not here. seat: where the hips of the driver are [x, y, z]. out: where the driver stands after getting out [x, z].
 export const DOORS = {
   porsche: { seat: [-0.37, 0.4, 0.26], out: [-1.5, 0.5], lower: [[-0.72, 0.285], [0.33, 0.305], [0.42, 0.36], [0.53, 0.52], [0.595, 0.7], [0.605, 0.8], [0.57, 0.885], [0.52, 0.912], [-0.48, 0.9], [-0.56, 0.88], [-0.66, 0.82], [-0.715, 0.7]],
     window: [[-0.48, 0.9], [0.52, 0.912], [0.565, 1.19], [0.4, 1.23], [0.15, 1.23], [0, 1.185], [-0.15, 1.105]] },
@@ -41,4 +87,50 @@ export const DOORS = {
   fortuner: { seat: [-0.38, 0.8, -0.12], out: [-1.6, 0.12], lower: [[-0.8, 0.49], [0.185, 0.5], [0.17, 1.265], [-0.86, 1.3], [-0.9, 1.1], [-0.905, 0.9], [-0.885, 0.6], [-0.85, 0.51]],
     window: [[-0.86, 1.3], [0.17, 1.265], [0.225, 1.7], [0.2, 1.72], [-0.1, 1.715], [-0.3, 1.665], [-0.5, 1.56], [-0.7, 1.44]] },
   sf26: { seat: [0, 0.34, 0.12], out: [-1.35, 0.1] }, // open: the driver climbs over the side
+  punch: { seat: [-0.38, 0.68, 0.06], out: [-1.5, 0.3], lower: [[-0.725, 0.643], [-0.693, 0.304], [0.268, 0.307], [0.336, 1.102], [-0.684, 1.048], [-0.723, 0.821]],
+    window: [[-0.684, 1.048], [0.336, 1.102], [0.396, 1.489], [-0.089, 1.491], [-0.25, 1.386]] },
+  nano: { seat: [-0.38, 0.66, 0], out: [-1.5, 0.24], lower: [[-0.691, 0.777], [-0.686, 0.554], [-0.664, 0.432], [-0.611, 0.321], [0.191, 0.339], [0.241, 1.089], [-0.625, 0.986], [-0.675, 0.884]],
+    window: [[-0.625, 0.986], [0.241, 1.089], [0.289, 1.58], [0.161, 1.58], [0.018, 1.566], [-0.116, 1.532], [-0.348, 1.438]] },
+  thar: { seat: [-0.38, 0.84, 0.1], out: [-1.55, 0.34], lower: [[-0.586, 0.659], [-0.557, 0.629], [-0.45, 0.612], [0.193, 0.614], [0.363, 0.632], [0.395, 0.677], [0.395, 1.257], [-0.564, 1.257], [-0.584, 1.15]],
+    window: [[-0.564, 1.257], [0.395, 1.257], [0.395, 1.804], [-0.348, 1.782], [-0.45, 1.552]] },
+  civic: { seat: [-0.38, 0.47, 0.2], out: [-1.5, 0.44], lower: [[-0.72, 0.571], [-0.714, 0.429], [-0.693, 0.304], [-0.673, 0.241], [0.546, 0.254], [0.571, 0.393], [0.586, 0.607], [0.584, 0.75], [0.566, 0.887], [-0.666, 0.836], [-0.705, 0.75]],
+    window: [[-0.666, 0.836], [0.566, 0.887], [0.611, 1.295], [0.304, 1.293], [0.054, 1.271], [-0.107, 1.218], [-0.268, 1.125], [-0.429, 1.009]] },
+  ae86: { seat: [-0.38, 0.42, 0.24], out: [-1.5, 0.48], lower: [[-0.709, 0.5], [-0.666, 0.241], [0.566, 0.25], [0.607, 0.393], [0.623, 0.536], [0.62, 0.679], [0.577, 0.832], [-0.668, 0.857], [-0.705, 0.661]],
+    window: [[-0.607, 0.859], [0.577, 0.832], [0.496, 1.241], [0, 1.221], [-0.089, 1.186], [-0.35, 1.027]] },
+  rx7: { seat: [-0.38, 0.38, 0.38], out: [-1.5, 0.62], lower: [[-0.568, 0.5], [-0.557, 0.321], [-0.536, 0.275], [0.018, 0.275], [0.214, 0.295], [0.321, 0.316], [0.5, 0.411], [0.607, 0.536], [0.67, 0.661], [0.702, 0.768], [0.702, 0.893], [-0.45, 0.821], [-0.527, 0.75], [-0.561, 0.696]],
+    window: [[-0.45, 0.821], [0.702, 0.893], [0.695, 0.964], [0.664, 1.05], [0.607, 1.125], [0.5, 1.182], [0.161, 1.18], [0, 1.116], [-0.214, 0.982]] },
+  datsun: { seat: [-0.38, 0.4, 0.6], out: [-1.5, 0.84], lower: [[-0.238, 0.5], [-0.236, 0.262], [0.688, 0.262], [0.75, 0.286], [0.795, 0.339], [0.95, 0.786], [0.957, 0.854], [0.054, 0.845], [-0.17, 0.798], [-0.218, 0.777], [-0.236, 0.741]],
+    window: [[0.054, 0.845], [0.957, 0.854], [0.996, 1.143], [0.732, 1.171], [0.5, 1.184], [0.429, 1.168], [0.357, 1.121]] },
+  kenmeri: { seat: [-0.38, 0.45, 0.1], out: [-1.5, 0.34], lower: [[-0.755, 0.5], [-0.752, 0.275], [0.384, 0.27], [0.4, 0.357], [0.414, 0.518], [0.418, 0.786], [0.396, 0.896], [-0.661, 0.855], [-0.729, 0.838], [-0.752, 0.714]],
+    window: [[-0.607, 0.857], [0.396, 0.896], [0.421, 1.23], [-0.229, 1.23], [-0.268, 1.204]] },
+  e30: { seat: [-0.38, 0.46, 0.1], out: [-1.5, 0.34], lower: [[-0.823, 0.643], [-0.821, 0.464], [-0.814, 0.375], [-0.802, 0.27], [0.336, 0.27], [0.379, 0.464], [0.398, 0.607], [0.405, 0.843], [-0.777, 0.829], [-0.813, 0.75]],
+    window: [[-0.777, 0.829], [0.405, 0.843], [0.448, 1.3], [0.071, 1.291], [-0.179, 1.279], [-0.268, 1.246], [-0.357, 1.175]] },
+  delta: { seat: [-0.38, 0.48, 0.06], out: [-1.5, 0.3], lower: [[-0.714, 0.536], [-0.693, 0.393], [-0.673, 0.277], [0.33, 0.277], [0.341, 0.868], [-0.688, 0.821], [-0.709, 0.679]],
+    window: [[-0.688, 0.821], [0.307, 0.866], [0.357, 1.264], [-0.182, 1.239], [-0.5, 0.996]] },
+  p930: { seat: [-0.38, 0.41, 0.2], out: [-1.5, 0.44], lower: [[-0.711, 0.536], [-0.704, 0.375], [-0.689, 0.275], [0.214, 0.295], [0.277, 0.316], [0.321, 0.366], [0.384, 0.5], [0.432, 0.643], [0.464, 0.768], [0.479, 0.832], [-0.536, 0.813], [-0.625, 0.8], [-0.679, 0.771], [-0.702, 0.696]],
+    window: [[-0.446, 0.814], [0.479, 0.832], [0.575, 1.104], [0.393, 1.139], [0.107, 1.164], [-0.098, 1.168], [-0.139, 1.155]] },
+  c7: { seat: [-0.38, 0.37, 0.5], out: [-1.5, 0.74], lower: [[-0.5, 0.643], [-0.498, 0.5], [-0.484, 0.248], [0.5, 0.271], [0.607, 0.291], [0.67, 0.33], [0.759, 0.438], [0.83, 0.563], [0.87, 0.679], [0.88, 0.768], [0.866, 0.839], [0.841, 0.896], [0.754, 0.932], [-0.407, 0.852], [-0.479, 0.741]],
+    window: [[-0.236, 0.863], [0.754, 0.932], [0.796, 1.152], [0.5, 1.164], [0.214, 1.146], [-0.071, 1.009]] },
+  mach1: { seat: [-0.38, 0.42, 0.24], out: [-1.5, 0.48], lower: [[-0.739, 0.661], [-0.732, 0.518], [-0.705, 0.384], [-0.684, 0.309], [0.634, 0.309], [0.639, 0.75], [0.625, 0.857], [0.589, 0.964], [-0.509, 0.925], [-0.625, 0.905], [-0.661, 0.889], [-0.732, 0.768]],
+    window: [[-0.509, 0.925], [0.589, 0.964], [0.495, 1.236], [-0.179, 1.236], [-0.214, 1.214]] },
+  challenger: { seat: [-0.38, 0.42, 0.25], out: [-1.5, 0.49], lower: [[-0.773, 0.571], [-0.759, 0.446], [-0.723, 0.339], [-0.688, 0.286], [-0.652, 0.266], [0.589, 0.279], [0.634, 0.304], [0.67, 0.375], [0.693, 0.5], [0.7, 0.661], [0.688, 0.786], [0.666, 0.857], [0.643, 0.911], [-0.509, 0.852], [-0.643, 0.843], [-0.705, 0.813], [-0.741, 0.741], [-0.768, 0.661]],
+    window: [[-0.509, 0.852], [0.643, 0.911], [0.532, 1.134], [0.509, 1.154], [0.357, 1.159], [-0.125, 1.148], [-0.17, 1.137]] },
+  gallardo: { seat: [-0.38, 0.32, 0.18], out: [-1.55, 0.42], lower: [[-0.7, 0.518], [-0.688, 0.2], [0.282, 0.221], [0.571, 0.639], [0.563, 0.693], [0.532, 0.798], [0.438, 0.85], [-0.63, 0.762], [-0.679, 0.714], [-0.698, 0.682]],
+    window: [[-0.621, 0.764], [0.414, 0.848], [0.363, 1.064], [0.214, 1.079], [0.089, 1.082], [-0.036, 1.075], [-0.179, 1.059], [-0.321, 1.027], [-0.446, 0.991], [-0.545, 0.959]] },
+  countach: { seat: [-0.38, 0.28, -0.04], out: [-1.55, 0.2], lower: [[-0.991, 0.777], [-0.613, 0.332], [-0.004, 0.332], [0.107, 0.446], [0.214, 0.598], [0.286, 0.75], [0.309, 0.83]],
+    window: [[-0.946, 0.779], [0.309, 0.83], [0.325, 1.032], [-0.3, 1.021]] },
+  revuelto: { seat: [-0.38, 0.33, 0.02], out: [-1.55, 0.26], lower: [[-0.932, 0.657], [-0.902, 0.589], [-0.586, 0.22], [0.259, 0.2], [0.425, 0.512], [0.523, 0.821], [0.429, 0.952], [-0.827, 0.784]],
+    window: [[-0.741, 0.793], [0.393, 0.948], [0.425, 1.157], [0.25, 1.175], [0.089, 1.184], [-0.089, 1.18], [-0.268, 1.157], [-0.482, 1.104], [-0.657, 1.039]] },
+  db11: { seat: [-0.38, 0.4, 0.25], out: [-1.5, 0.49], lower: [[-0.725, 0.696], [-0.718, 0.5], [-0.702, 0.321], [-0.689, 0.221], [0.393, 0.271], [0.464, 0.286], [0.509, 0.33], [0.554, 0.402], [0.625, 0.518], [0.673, 0.643], [0.696, 0.75], [0.688, 0.845], [-0.625, 0.839], [-0.688, 0.83], [-0.713, 0.804]],
+    window: [[-0.554, 0.841], [0.652, 0.845], [0.764, 1.1], [0.607, 1.118], [0.464, 1.13], [0.286, 1.13], [0.107, 1.116], [-0.018, 1.08], [-0.241, 0.995], [-0.393, 0.925]] },
+  ranger: { seat: [-0.38, 0.82, -0.28], out: [-1.55, -0.04], lower: [[-1.082, 1.043], [-1.08, 0.793], [-1.068, 0.632], [-1.039, 0.534], [-1.012, 0.498], [-0.977, 0.482], [-0.011, 0.482], [-0.029, 1.25], [-1.054, 1.236], [-1.066, 1.186]],
+    window: [[-1.054, 1.236], [-0.029, 1.25], [-0.004, 1.689], [-0.2, 1.682], [-0.343, 1.664], [-0.468, 1.632], [-0.629, 1.57], [-0.95, 1.4], [-1.004, 1.346]] },
+  bokaroo: { seat: [-0.38, 0.82, 0], out: [-1.55, 0.24], lower: [[-0.654, 0.557], [0.243, 0.557], [0.243, 1.234], [-0.623, 1.234], [-0.654, 1.096]],
+    window: [[-0.623, 1.234], [0.243, 1.234], [0.243, 1.671], [-0.445, 1.671]] },
+  lasley: { seat: [-0.38, 0.46, 0], out: [-1.5, 0.24], lower: [[-0.63, 0.295], [-0.611, 0.271], [0.268, 0.27], [0.27, 0.661], [0.259, 0.814], [-0.586, 0.814], [-0.621, 0.746], [-0.63, 0.661]],
+    window: [[-0.586, 0.814], [0.259, 0.814], [0.246, 1.036], [0.236, 1.161], [0.214, 1.18], [-0.304, 1.18], [-0.357, 1.166], [-0.393, 1.132]] },
+  kansai: { seat: [-0.42, 1.1, -1.05], out: [-1.55, -0.81], lower: [[-1.864, 0.868], [-1.329, 0.868], [-0.864, 0.921], [-0.736, 1.186], [-0.736, 1.246], [-1.864, 1.225]],
+    window: [[-1.864, 1.225], [-0.736, 1.246], [-0.736, 1.948], [-1.561, 1.945], [-1.587, 1.925], [-1.775, 1.493], [-1.85, 1.314]] },
+  howl: { seat: [-0.38, 0.56, -0.08], out: [-1.5, 0.16], wall: 0.04, lower: [[-0.716, 0.821], [-0.702, 0.723], [-0.661, 0.607], [-0.598, 0.491], [-0.518, 0.379], [-0.446, 0.304], [-0.407, 0.28], [-0.357, 0.273], [0.241, 0.273], [0.259, 0.289], [0.273, 0.464], [0.286, 0.643], [0.289, 0.786], [0.275, 1.014], [-0.713, 1.014]],
+    window: [[-0.713, 1.014], [0.275, 1.014], [0.259, 1.143], [0.232, 1.232], [0.188, 1.295], [0.116, 1.33], [0.018, 1.348], [-0.089, 1.352], [-0.268, 1.345], [-0.384, 1.321], [-0.446, 1.289], [-0.661, 1.107], [-0.696, 1.063]] },
 };

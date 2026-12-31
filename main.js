@@ -84,7 +84,7 @@ function splitWheels(pair) {
   pair.removeFromParent();
   return out;
 }
-// Loaded cars are kept, so going back to one is instant
+// The last few cars are kept, so going back to one of them is instant
 const garage = {}, ids = Object.keys(CARS);
 let picked = 0, atHome = null; // atHome: resolves when the cars in front of the house are there
 function loadCar(id) {
@@ -94,6 +94,17 @@ function loadCar(id) {
     for (const w of done.wheels) if (w.name.includes('front')) { all.front = splitWheels(w); all.wheels.push(...all.front.map((f) => f.spin)); } else all.wheels.push(w);
     return all;
   }).catch((e) => { delete garage[id]; throw e; });
+}
+// Frees the memory of cars that are neither driven, nor parked at home, nor driven lately
+async function forget(keep) {
+  for (const id of Object.keys(garage)) {
+    if (keep.includes(id)) continue;
+    const loading = garage[id], car = await loading.catch(() => null);
+    if (!car || garage[id] !== loading || look.want === id || look.car === id || driveway.stand.some((s) => s?.id === id)) continue;
+    delete garage[id]; car.model.removeFromParent();
+    car.model.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+    for (const m of car.materials) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); }
+  }
 }
 // The lamps above the player (overhead below) light only the car that is being driven
 function underLamps(car, on) { for (const m of car.materials) if (on !== 'UNDER_LAMPS' in (m.defines ??= {})) { if (on) m.defines.UNDER_LAMPS = ''; else delete m.defines.UNDER_LAMPS; m.needsUpdate = true; } }
@@ -140,7 +151,7 @@ async function pick(id) {
     await prepare(car.model); if (turn !== picked) return;
     hall.leave(); shell.clear(); shell.add(car.model); current = car;
     ({ wheels, front, tail, headLamps } = car); look.car = id; store.set('car', id); dress();
-    const recent = [id, ...store.get('recent', []).filter((c) => c !== id && c in CARS)].slice(0, 4); store.set('recent', recent); atHome = driveway.show(id, recent, tunes);
+    const recent = [id, ...store.get('recent', []).filter((c) => c !== id && c in CARS)].slice(0, 4); store.set('recent', recent); atHome = driveway.show(id, recent, tunes); atHome.then(() => forget(recent));
   } catch (e) {
     console.warn('Car model did not load', e);
     if (turn !== picked) return;
@@ -265,7 +276,7 @@ function hallCar() { if (!current) return; looking = { ...tunes[look.car] }; wea
 function rack() {
   const spec = CARS[look.car], can = ['car', ...partsOf(spec, has(current))]; if (!can.includes(part)) part = 'car';
   const now = chart(tuned(spec, tunes[look.car])), then = chart(tuned(spec, looking)), saved = part === 'car' || choiceOf(looking, part) === choiceOf(tunes[look.car], part);
-  const cars = part === 'car', options = cars ? ids.map((id) => ({ id, name: CARS[id].name.replace(/^(Ferrari|Porsche|Toyota) /, ''), picture: thumb(id) })) : PARTS[part].options.map((o) => (o.id === 'own' && !o.colour ? { ...o, picture: thumb(look.car) } : o));
+  const cars = part === 'car', options = cars ? ids.map((id) => ({ id, name: CARS[id].name.replace(/^(Ferrari|Porsche|Toyota|Tata|Mahindra|Honda|Mazda|Datsun|Nissan|BMW|Lancia|Chevrolet|Ford|Dodge|Lamborghini|Aston Martin) /, ''), picture: thumb(id) })) : PARTS[part].options.map((o) => (o.id === 'own' && !o.colour ? { ...o, picture: thumb(look.car) } : o));
   const option = cars ? look.want : choiceOf(looking, part), chosen = options.find((o) => o.id === option);
   ui.garage({ parts: can.map((id) => ({ id, name: id === 'car' ? 'Car' : PARTS[id].name })), part, options, option, now, then,
     name: cars ? spec.name : chosen.name, text: cars ? `Top speed ${Math.round(spec.top * 3.6)} km/h. Model by ${spec.by}, ${spec.license[0]}.` : chosen.text,
@@ -441,7 +452,7 @@ function draw(dt) {
   const ahead = 34 * Math.min(1, camera.aspect); sky.follow(here().x - Math.sin(look.h) * ahead, here().y, here().z - Math.cos(look.h) * ahead);
   city.showStation(sim.station && sim.station.far < 120 ? sim.station.station : null, sim.filling || 0); city.update(camera, dt, sim.clock, manual || !!look.fresh);
   scenery.update(camera, manual || !!look.fresh); look.fresh = false;
-  Object.assign(heard, { car: sim.car.id, rush: cam.rush, inside: driving() && !foot ? (look.view === 3 ? 1 : look.view === 2 ? 0.25 : 0) : 0, rpm: foot ? 0 : sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: Math.max(sim.speed, Math.abs(sim.pivot) * 6), slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
+  Object.assign(heard, { car: sim.car.engine, rush: cam.rush, inside: driving() && !foot ? (look.view === 3 ? 1 : look.view === 2 ? 0.25 : 0) : 0, rpm: foot ? 0 : sim.rpm, gear: sim.gear, shift: sim.shift, load: sim.load, gas: sim.gas, speed: Math.max(sim.speed, Math.abs(sim.pivot) * 6), slipF: sim.slipF, slipR: sim.slipR, surface: sim.surface, onRoad: sim.onRoad, air: sim.air, rain: light.rainfall.value, on: sim.phase === 'playing' && !paused });
   audio.frame(heard, dt);
   if (heard.on) { audio.traffic(sim.cars, foot ? afoot : sim, dt); if (!sim.filling) audio.pump(false); }
   renderer.info.reset();
