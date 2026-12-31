@@ -15,6 +15,7 @@ function numbers(c) {
   return { fast, pull: strong, power, drag: power / fast ** 3, brake: (12 + c.turn * 0.7) / (12 + p.turn * 0.7), road: c.turn / p.turn, off: c.offTurn / p.offTurn, thick: p.offTop / c.offTop };
 }
 const G = 9.81, FRONT = 1.3, REAR = 1.15, BASE = FRONT + REAR, TRACK = 0.8; // centre of mass to each axle, and to each side
+const WING = 0.55; // how much grip the air adds at high speed
 const TALL = 0.5, INERTIA = 1.6; // height of the mass, and how hard the car is to turn
 const STIFF = 11, SHAPE = 1.4, PEAK = Math.tan(Math.PI / 2 / SHAPE) / STIFF; // tyre curve, and the slip angle with the most grip
 const PULL = 10.5, POWER = 300, BRAKE = 21, BIAS = 0.62, DRAG = 0.00085;
@@ -243,12 +244,12 @@ export function createDrive(world, rand = Math.random) {
     const speed = Math.hypot(u, v), fast = Math.abs(u), ue = Math.max(fast, 3), beta = Math.atan2(v, ue), w4 = s.wheels;
 
     // A key is all or nothing, so the wheel moves at a limited pace: quick to straighten, calmer at speed.
-    // At speed it starts gently and builds up while the key is held: a tap is a small correction, not a change of lane.
+    // At speed it starts a little gentler, so that a tap stays a correction, but a held key turns the car at once.
     const aim = free ? clamp(input.steer || 0, -1, 1) : 0;
     if (input.analog) s.steer += (aim - s.steer) * (1 - Math.exp(-30 * dt));
     else {
-      const gentle = hand || s.sliding > 0 ? 0 : smooth(10, 34, fast), quick = 3 + 5 / (1 + fast / 28);
-      const pace = aim * s.steer < 0 ? 9 : Math.abs(aim) < Math.abs(s.steer) ? 9 - 3 * gentle : quick + (2.7 + 3 * Math.abs(s.steer) - quick) * gentle;
+      const gentle = hand || s.sliding > 0 ? 0 : smooth(10, 34, fast), quick = 5 + 3 / (1 + fast / 28);
+      const pace = aim * s.steer < 0 ? 9 : Math.abs(aim) < Math.abs(s.steer) ? 9 - 3 * gentle : quick + (2.4 + 13 * Math.abs(s.steer) - quick) * gentle;
       s.steer = toward(s.steer, aim, pace * s.sensitivity * dt);
     }
     const st = s.steer;
@@ -256,7 +257,8 @@ export function createDrive(world, rand = Math.random) {
     // Grip under each axle. Speeding up moves weight to the back, braking to the front, a crest takes it away.
     const damp = clamp(s.grip, 0.2, 1), hold = (i) => GROUND[w4[i].surface].grip * (w4[i].surface === 'road' ? own.road : own.off) * (w4[i].surface === 'road' ? damp : 0.5 + 0.5 * damp);
     const bite = 1 + 0.25 * brake * smooth(3, 12, u); // braking presses the tyres into the road
-    const muF = ((hold(0) + hold(1)) / 2) * bite, muR = ((hold(2) + hold(3)) / 2) * 1.065 * bite, touch = Math.min(1, s.press * 1.4);
+    const wing = 1 + WING * smooth(20, 45, u) * (1 - s.sliding); // the air presses the car down, so it still turns tightly at 120 km/h and more
+    const muF = ((hold(0) + hold(1)) / 2) * bite * wing, muR = ((hold(2) + hold(3)) / 2) * 1.065 * bite * wing, touch = Math.min(1, s.press * 1.4);
     const moved = help.stability ? Math.max(s.ax, -4) : s.ax; // with help the rear wheels keep enough weight to stay in line under hard braking
     const capF = muF * Math.max(0.5, (G * REAR - TALL * moved) / BASE) * s.press + 1e-3, dr = help.drift ? s.sliding : 0;
     const capR = muR * Math.max(0.5, (G * FRONT + TALL * moved) / BASE) * s.press * (1 - 0.12 * dr) + 1e-3;
