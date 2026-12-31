@@ -17,6 +17,8 @@ CARS = {
     'purosangue': {**FERRARI, 'length': 4.97},
     'fortuner': dict(length=4.80, keep=450000, faces=78000, far=5000, tyres=2, front=-1, wheel=r'Group00[5678]\b', lensBelow=0.66, color={'paint': (0.46, 0.46, 0.45), 'tail': (0.5, 0.01, 0.01), 'lens': (0.5, 0.5, 0.5)},
         kinds=[(r'^carpaint', 'paint'), (r'_int$|^leather|^seat|_egg$|^stitch|^decal_int|^glass_decal|^Material_(28|25|166|167)$', 'drop'), (r'^r_tailight|^r_glass', 'tail'), (r'^windows_glass|^Material_8$', 'glass'), (r'^ind', 'lamp'), (r'^chrome', 'chrome'), (r'^material$', 'rim'), (r'^tire', 'rubber')]),
+    'punch': dict(length=3.83, front=-1, tyre=r'^EXT_TYRE_SIDE|^EXT_TRYE_GRIP', rims=r'SHINY_BLACK|TYRE_RIM|PLASTIC_2|PIANO', color={'paint': (0.012, 0.12, 0.42), 'tail': (0.45, 0.01, 0.01)},
+        kinds=[(r'^INT_|DEFOGGER|NUMBER_?PLATE|TAILLIGHT_GLASS|TAILLIGHT_DETAIL$|ORVM', 'drop'), (r'^EXT_COLORBODY$', 'paint'), (r'^EXT_COLORBODY_2', 'gloss'), (r'WINDOW_GLASS', 'glass'), (r'DRL_GLASS|FOGLIGHT_GLASS', 'lens'), (r'RED_|_RED|STOP|LIGHT_GUIDE', 'tail'), (r'_GLOW', 'lamp'), (r'CHROME|MIRROR', 'chrome'), (r'TYRE_RIM', 'rim'), (r'TYRE|TRYE', 'rubber'), (r'PIANO|SHINY', 'gloss')]),
     'sf26': dict(length=5.45, front=-1, wheel=None, wheelMat=r'^tyre|wheel_hub|^discs', big=1024, kinds=[(r'^tyre', 'rubber'), (r'wheel_hub|^discs', 'part'), (r'paints', 'paint'), (r'decals|^numbers', 'decal'), (r'rear_light', 'lamp'), (r'CLEARLED|CLARED|plastic_int|kers|lcd|black_s|_sw|chrome_ao', 'drop'), (r'mirrorl$', 'chrome'), (r'^glass$', 'drop')]),
 }
 car = CARS[name]
@@ -74,12 +76,38 @@ S = car['length'] / (hi[1] - lo[1])
 M = Matrix.Rotation(math.pi if car['front'] < 0 else 0, 4, 'Z') @ Matrix.Scale(S, 4) @ Matrix.Translation(Vector((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])))
 H = (hi[2] - lo[2]) * S
 groups, before = {}, 0
+mat_of = lambda o: o.data.materials[0].name if o.data.materials and o.data.materials[0] else ''
+for o in objs: o.data.transform(M)
+# Some cars have no separate wheels. Then `tyre` names the tyres, and every face inside one of the four tyres belongs to that wheel.
+zones = []
+if car.get('tyre'):
+    c = np.vstack([co(o.data) for o in objs if re.search(car['tyre'], mat_of(o)) or re.search(car['tyre'], tags[o])])
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            q = c[(np.sign(c[:, 0]) == sx) & (np.sign(c[:, 1]) == sy)]; a, b = q.min(0), q.max(0)
+            zones.append(((a[1] + b[1]) / 2, (a[2] + b[2]) / 2, (b[2] - a[2]) / 2 * 1.006, a[0] - 0.03, b[0] + 0.03))
+    print('wheels', [[round(float(v), 3) for v in z] for z in zones])
+    def turning(o):
+        c = co(o.data); at = np.zeros(len(c), bool)
+        for y, z, r, x0, x1 in zones: at |= (np.hypot(c[:, 1] - y, c[:, 2] - z) < r) & (c[:, 0] > x0) & (c[:, 0] < x1)
+        first = np.empty(len(o.data.polygons), np.int32); o.data.polygons.foreach_get('loop_start', first); v = np.empty(len(o.data.loops), np.int32); o.data.loops.foreach_get('vertex_index', v)
+        return np.logical_and.reduceat(at[v], first)
+    for o in list(objs):
+        mat = mat_of(o)
+        if info.get(mat, {}).get('kind') == 'drop' or (car.get('caliper') and re.search(car['caliper'], tags[o] + mat)): continue
+        t = turning(o)
+        if not t.any(): continue
+        if not t.all():
+            q = o.copy(); q.data = o.data.copy(); bpy.context.scene.collection.objects.link(q); tags[q] = tags[o]; objs.append(q)
+            for w, gone in ((o, t), (q, ~t)):
+                bm = bmesh.new(); bm.from_mesh(w.data); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(gone)[0]], context='FACES'); bm.to_mesh(w.data); bm.free()
+            o = q
+        tags[o] += ' in_a_wheel'
 for o in objs:
-    mat = o.data.materials[0].name if o.data.materials and o.data.materials[0] else ''
+    mat = mat_of(o)
     i = info.get(mat, dict(kind='part')); before += len(o.data.polygons)
     if i['kind'] == 'drop': continue
-    o.data.transform(M)
-    wheel = bool((car.get('wheel') and re.search(car['wheel'], tags[o])) or (car.get('wheelMat') and re.search(car['wheelMat'], mat)))
+    wheel = tags[o].endswith(' in_a_wheel') or bool((car.get('wheel') and re.search(car['wheel'], tags[o])) or (car.get('wheelMat') and re.search(car['wheelMat'], mat)))
     if wheel and car.get('caliper') and re.search(car['caliper'], tags[o] + mat): wheel = False
     groups.setdefault((mat, wheel), []).append(o)
 # Fewer faces give wrong shading: panels look dented. So each corner takes its normal from the same spot on the source.
@@ -120,6 +148,7 @@ for (mat, wheel), obs in groups.items():
     if me.has_custom_normals: bpy.ops.mesh.customdata_custom_splitnormals_clear()
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0003); bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS'); bm.to_mesh(me); bm.free()
     parts.append(dict(o=o, mat=mat, wheel=wheel, shape=shape, **info.get(mat, dict(kind='part', color=[.1, .1, .1], img=None, px=None, rough=.6, metal=0))))
+    if wheel and car.get('rims') and re.search(car['rims'], mat): parts[-1]['kind'] = 'rim'
 
 def shrink(o, ratio):
     if ratio >= 0.98 or len(o.data.polygons) < 24: return

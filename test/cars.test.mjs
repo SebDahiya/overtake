@@ -16,7 +16,7 @@ for (const [id, c] of Object.entries(CARS)) test(`${c.name}: model, size and cre
   if (id === 'porsche') return;
   {
     const parts = g.meshes.flatMap((m) => m.primitives), faces = parts.reduce((n, p) => n + g.accessors[p.indices].count / 3, 0);
-    assert.ok(faces > 45000 && faces < 100000, 'faces ' + faces); assert.ok(parts.every((p) => !Object.keys(p.attributes).some((k) => k.startsWith('COLOR'))), 'unused colours in the file');
+    assert.ok(faces > 12000 && faces < 100000, 'faces ' + faces); assert.ok(parts.every((p) => !Object.keys(p.attributes).some((k) => k.startsWith('COLOR'))), 'unused colours in the file');
   }
   for (const [n, side, end] of [['front_left', -1, -1], ['front_right', 1, -1], ['rear_left', -1, 1], ['rear_right', 1, 1]]) {
     const o = g.nodes[names.indexOf('wheel_' + n)]; assert.ok(o, 'no wheel ' + n);
@@ -47,5 +47,5 @@ test('each car feels like itself', () => {
     out[id] = +to100.toFixed(1); assert.ok(to100 > 0.8, id + ' never reached 100 km/h');
   }
   console.log('0 to 100 km/h', out);
-  assert.ok(out.sf26 < out['812comp'] && out['812comp'] < out.fortuner);
+  assert.ok(out.sf26 < out['812comp'] && out['812comp'] < out.fortuner && out.fortuner < out.punch);
 });

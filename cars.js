@@ -1,7 +1,7 @@
 // Every car you can drive, how it handles, and who made the model. No drawing in here.
 // top: metres per second. pull: how hard it speeds up. turn: grip in corners. offTop and offTurn: the same away from roads.
 // nose: distance from the middle to the front and rear bumper circles. eye: hood camera height and distance forward.
-// open: one seat and no roof. lean: how much the body rolls. note: engine pitch. lift: see darkInside in car-finish.js.
+// engine: which sound of engines.js, without it the one with the car's own id. open: one seat and no roof. lean: how much the body rolls. note: engine pitch. lift: see darkInside in car-finish.js.
 const BY = 'http://creativecommons.org/licenses/by/4.0/', BYSA = 'http://creativecommons.org/licenses/by-sa/4.0/', NC = 'http://creativecommons.org/licenses/by-nc-sa/4.0/';
 const at = (slug) => 'https://sketchfab.com/3d-models/' + slug;
 export const CARS = {
@@ -17,8 +17,10 @@ export const CARS = {
     by: 'Dave Love SketchFab', from: at('2026-ferrari-sf-26-e5ca6cecdc42449283f4bed27360f2a7'), license: ['CC BY 4.0', BY] },
   fortuner: { name: 'Toyota Fortuner', top: 50, pull: 9, turn: 14.5, offTop: 44, offTurn: 14, length: 4.8, nose: 1.4, tall: 1.82, eye: [1.62, 0.6], lean: 1.7, note: 0.72, lift: 0.008,
     by: 'Asadawut.Kaewma', from: at('toyota-fortuner-2021-a70b997f11b7482e9affbf318a508f85'), license: ['CC BY 4.0', BY] },
+  punch: { name: 'Tata Punch', engine: 'three', top: 42, pull: 7.2, turn: 14.5, offTop: 33, offTurn: 12.5, length: 3.83, nose: 1.15, tall: 1.62, eye: [1.42, 0.5], lean: 1.5, note: 0.9,
+    by: 'RahulD', from: at('tata-punch-1a85da7678ba4f708cfbee0d9303c5d7'), license: ['CC BY 4.0', BY] },
 };
-for (const [id, c] of Object.entries(CARS)) { c.id = id; c.file ??= `assets/cars/${id}.glb`; }
+for (const [id, c] of Object.entries(CARS)) { c.id = id; c.file ??= `assets/cars/${id}.glb`; c.engine ??= id; }
 
 // Other drivers on the road, each with a few paint colours. null keeps the colour of the model.
 export const TRAFFIC = {

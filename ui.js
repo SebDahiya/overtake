@@ -148,7 +148,7 @@ export function createUI({ on, lists, device = () => 'keyboard', sound = null })
     garage({ parts, part, options, option, name, text, button, ready, now, then }) {
       const keep = chosen?.dataset.key;
       $('partTiles').innerHTML = parts.map((p) => `<button data-key="part-${p.id}" data-part="${p.id}" aria-pressed="${p.id === part}">${ICON[p.id]}${p.name}</button>`).join('');
-      $('options').innerHTML = options.map((o) => `<button data-key="option-${o.id}" data-option="${o.id}" aria-pressed="${o.id === option}">${o.picture ? `<img src="${o.picture}" alt="">` : ''}${o.colour ? `<u style="background:${o.colour}"></u>` : ''}<span>${o.name}</span></button>`).join('');
+      $('options').innerHTML = options.map((o) => `<button data-key="option-${o.id}" data-option="${o.id}" aria-pressed="${o.id === option}">${o.picture ? `<img src="${o.picture}" alt="" loading="lazy">` : ''}${o.colour ? `<u style="background:${o.colour}"></u>` : ''}<span>${o.name}</span></button>`).join('');
       for (const b of all('[data-part]')) b.addEventListener('click', () => on.part(b.dataset.part));
       for (const b of all('[data-option]')) b.addEventListener('click', () => on.option(b.dataset.option));
       $('aboutName').textContent = name; $('aboutText').textContent = text; $('select').textContent = button; $('select').disabled = !ready; $('chart').classList.toggle('same', now.every((v, i) => Math.abs(v - then[i]) < 0.005));

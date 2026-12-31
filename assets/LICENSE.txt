@@ -30,4 +30,9 @@ https://sketchfab.com/3d-models/toyota-fortuner-2021-a70b997f11b7482e9affbf318a5
 by Asadawut.Kaewma (https://sketchfab.com/Asadawut.Kaewma)
 Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
 
+cars/punch is based on
+https://sketchfab.com/3d-models/tata-punch-1a85da7678ba4f708cfbee0d9303c5d7
+by RahulD (https://sketchfab.com/rahuld)
+Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/)
+
 Typeface: Saira (vendor/saira.woff2) by The Saira Project Authors (Omnibus-Type), SIL Open Font License 1.1, see vendor/saira-OFL.txt

@@ -2,7 +2,7 @@
 // the player drives. The light models (assets/cars/*.far) are for the time until those are loaded, for far away and for phones.
 import * as THREE from './vendor/three.min.js';
 
-export const GUESTS = ['fortuner', '812comp', 'purosangue', '599xx']; // cars with a light model that may stand there
+export const GUESTS = ['fortuner', '812comp', 'purosangue', '599xx', 'punch']; // cars with a light model that may stand there
 // The first two that the player is not driving. recent: ids of cars driven before, the newest first
 export const guests = (driving, recent = []) => [...new Set([...recent, ...GUESTS])].filter((id) => id !== driving && GUESTS.includes(id)).slice(0, 2);
 
