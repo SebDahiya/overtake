@@ -13,8 +13,8 @@ const LIFT = { low: -0.04, own: 0, high: 0.05 };
 const HEIGHT = { low: { turn: 1.03, offTop: 0.88, offTurn: 0.92, lean: 0.75 }, high: { turn: 0.96, offTop: 1.1, offTurn: 1.06, lean: 1.2 } };
 const TYRES = { sport: { turn: 1.08, offTop: 0.85, offTurn: 0.85 }, terrain: { turn: 0.92, offTop: 1.18, offTurn: 1.2 } };
 
-// Which parts can be changed on this car. The author of the Scorpio-N wants its look left alone. has: { rim, glass }
-export const partsOf = (spec, has = {}) => (spec.id === 'scorpio' ? ['tyres'] : ['paint', ...(has.rim === false ? [] : ['wheels']), ...(has.glass === false ? [] : ['tint']), ...(spec.open ? [] : ['height']), 'tyres']);
+// Which parts can be changed on this car. has: { rim, glass }
+export const partsOf = (spec, has = {}) => ['paint', ...(has.rim === false ? [] : ['wheels']), ...(has.glass === false ? [] : ['tint']), ...(spec.open ? [] : ['height']), 'tyres'];
 export const choiceOf = (saved, part) => (PARTS[part].options.some((o) => o.id === saved?.[part]) ? saved[part] : 'own');
 // The car with its parts: a new entry like those in cars.js, so the driving rules need to know nothing about parts
 export function tuned(spec, saved = {}) {

@@ -14,15 +14,12 @@ test('arrow keys reach every tile of the menu and go back the same way', () => {
 });
 test('the chart has five points inside its frame', () => {
   for (const c of Object.values(CARS)) { const v = chart(c); assert.equal(v.length, 5); for (const x of v) assert.ok(x > 0 && x <= 1, c.name); assert.equal(star(v, 0, 0, 10).split(' ').length, 5); }
-  assert.ok(chart(CARS.sf26)[1] > chart(CARS.fortuner)[1]); assert.ok(chart(CARS.scorpio)[4] > chart(CARS.sf26)[4]);
+  assert.ok(chart(CARS.sf26)[1] > chart(CARS.fortuner)[1]); assert.ok(chart(CARS.fortuner)[4] > chart(CARS.sf26)[4]);
 });
 test('parts change the numbers of a copy and never the car itself', () => {
   const before = JSON.stringify(CARS.porsche), sport = tuned(CARS.porsche, { tyres: 'sport' }), terrain = tuned(CARS.porsche, { tyres: 'terrain' });
   assert.ok(sport.turn > CARS.porsche.turn && sport.offTurn < CARS.porsche.offTurn); assert.ok(terrain.turn < CARS.porsche.turn && terrain.offTurn > CARS.porsche.offTurn);
   assert.ok(tuned(CARS.porsche, { height: 'low' }).raise < 0); assert.equal(JSON.stringify(CARS.porsche), before); assert.equal(tuned(CARS.porsche).turn, CARS.porsche.turn);
-});
-test('the look of the Scorpio-N cannot be changed', () => {
-  assert.deepEqual(partsOf(CARS.scorpio), ['tyres']); assert.equal(tuned(CARS.scorpio, { height: 'low', paint: '#c00a05' }).raise, 0);
 });
 test('unknown saved parts fall back to the original', () => {
   assert.equal(choiceOf({ paint: 'gone' }, 'paint'), 'own'); assert.equal(choiceOf(undefined, 'tyres'), 'own');

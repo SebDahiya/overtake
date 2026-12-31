@@ -17,15 +17,11 @@ export const CARS = {
     by: 'Dave Love SketchFab', from: at('2026-ferrari-sf-26-e5ca6cecdc42449283f4bed27360f2a7'), license: ['CC BY 4.0', BY] },
   fortuner: { name: 'Toyota Fortuner', top: 50, pull: 9, turn: 14.5, offTop: 44, offTurn: 14, length: 4.8, nose: 1.4, tall: 1.82, eye: [1.62, 0.6], lean: 1.7, note: 0.72, lift: 0.008,
     by: 'Asadawut.Kaewma', from: at('toyota-fortuner-2021-a70b997f11b7482e9affbf318a508f85'), license: ['CC BY 4.0', BY] },
-  scorpio: { name: 'Mahindra Scorpio-N', top: 52, pull: 9.8, turn: 14.5, offTop: 46, offTurn: 14.5, length: 4.66, nose: 1.35, tall: 1.85, eye: [1.66, 0.6], lean: 1.8, note: 0.76,
-    by: 'BHP3D', from: at('2022-mahindra-scorpio-n-538b10f2860f44e694dc3e9d3e223bf8'), license: ['CC BY 4.0', BY] },
-  xuv700: { name: 'Mahindra XUV700', top: 56, pull: 10.8, turn: 15.5, offTop: 41, offTurn: 13, length: 4.7, nose: 1.35, tall: 1.78, eye: [1.56, 0.6], lean: 1.5, note: 0.85,
-    by: 'DogeAvalon2006', from: at('2022-mahindra-xuv700-27ca02ad7d4f49e9832e27325a4621b7'), license: ['Free Standard', 'https://sketchfab.com/licenses'] },
 };
 for (const [id, c] of Object.entries(CARS)) { c.id = id; c.file ??= `assets/cars/${id}.glb`; }
 
 // Other drivers on the road, each with a few paint colours. null keeps the colour of the model.
 export const TRAFFIC = {
-  fortuner: [null, '#17191c', '#6d1f1a', '#5b6066'], scorpio: [null, '#d9d9d5', '#16181b', '#5a1512'], xuv700: [null, '#1c3350', '#7d1c1c', '#3b3f43'],
+  fortuner: [null, '#17191c', '#6d1f1a', '#5b6066'],
   purosangue: [null, '#20262b', '#c9b27a'], '812comp': ['#b01208', '#d6a400', null], '599xx': [null],
 };

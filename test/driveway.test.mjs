@@ -6,7 +6,7 @@ import * as THREE from '../vendor/three.min.js';
 import { CARS } from '../cars.js';
 test('two other cars stand at home, never the one being driven', () => {
   for (const id of Object.keys(CARS)) { const g = guests(id); assert.equal(g.length, 2); assert.ok(!g.includes(id) && g[0] !== g[1]); }
-  assert.deepEqual(guests('porsche', ['xuv700', 'porsche', 'sf26', 'xuv700', '599xx']), ['xuv700', '599xx']);
+  assert.deepEqual(guests('porsche', ['purosangue', 'porsche', 'sf26', 'purosangue', '599xx', 'scorpio']), ['purosangue', '599xx']);
 });
 test('the light models read well and have the size of a car', () => {
   for (const id of GUESTS) {

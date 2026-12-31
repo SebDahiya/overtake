@@ -37,8 +37,8 @@ const go = (p, o) => p.evaluate(({ kind, nth = 0, at = 0.4, v = 30, time, view =
   if (time) g.setTime(time);
   const e = g.world.edges.filter((q) => q.kind === kind)[nth], c = g.world.along(e, e.len * at), k = side * e.half * 0.5;
   s.x = c.x - c.tz * k; s.z = c.z + c.tx * k; s.h = Math.atan2(-c.tx * side, -c.tz * side); s.vx = c.tx * side * v; s.vz = c.tz * side * v; s.y = g.world.ground(s.x, s.z); s.vy = 0;
-  s.cars = s.cars.filter((q) => Math.hypot(q.x - s.x, q.z - s.z) > 25); g.look.view = view; g.look.snap = true; s.hurt = 0; s.fuel = 90; g.look.shake = 0; s.cars = s.cars.filter((q) => q.type !== 'scorpio');
-  g.keys.add('gas'); g.run(run); s.cars = s.cars.filter((q) => q.type !== 'scorpio'); g.draw(0.016); document.querySelector('#pops').replaceChildren();
+  s.cars = s.cars.filter((q) => Math.hypot(q.x - s.x, q.z - s.z) > 25); g.look.view = view; g.look.snap = true; s.hurt = 0; s.fuel = 90; g.look.shake = 0;
+  g.keys.add('gas'); g.run(run); g.draw(0.016); document.querySelector('#pops').replaceChildren();
 }, o);
 
 if (on('views')) {
@@ -51,14 +51,12 @@ if (on('views')) {
   await p.evaluate(() => { const g = __game, s = g.sim, w = g.world; g.setTime('noon'); const e = w.edges.filter((q) => q.kind === 'coast')[2], c = w.along(e, e.len * 0.5), l = Math.hypot(c.x, c.z); s.x = c.x + (c.x / l) * 42; s.z = c.z + (c.z / l) * 42; s.y = w.land(s.x, s.z); s.vx = s.vz = 0; s.h = Math.atan2(-c.x, -c.z) + 0.9; g.look.snap = true; g.keys.clear(); g.run(0.2); }); await shot(p, 'beach');
   await p.evaluate(() => { const g = __game; g.setTime('evening'); g.look.view = 0; const w = g.world, s = g.sim; let best = null; for (let i = 0; i < 4000; i++) { const x = Math.random() * 1600 - 800, z = Math.random() * 1600 - 800, h = w.land(x, z); if (!best || h > best.h) best = { x, z, h }; } s.x = best.x; s.z = best.z; s.y = best.h; s.vx = s.vz = 0; s.h = Math.atan2(s.x, s.z) + 2.6; g.look.snap = true; g.keys.clear(); g.run(0.2); }); await shot(p, 'hill');
 }
-// The author of the Scorpio-N asks that AI programs are not given the model, so pictures leave it out
-const HIDE = ['scorpio'], hide = (p) => p.evaluate((h) => { __game.sim.cars = __game.sim.cars.filter((c) => !h.includes(c.type)); }, HIDE);
 if (on('cars')) {
   const p = await open({ width: 960, height: 540 }, '?manual');
   await p.addStyleTag({ content: '.hud, #sheet, #pops, #drift { display: none !important }' });
   await p.evaluate(() => { const g = __game, s = g.sim; g.setTime('noon'); g.begin(); s.cars = []; g.run(0.05); });
   const only = args.filter((a) => a.startsWith('only=')).map((a) => a.slice(5));
-  for (const id of (await p.evaluate(() => __game.ids)).filter((i) => !HIDE.includes(i) && (!only.length || only.includes(i)))) {
+  for (const id of (await p.evaluate(() => __game.ids)).filter((i) => !only.length || only.includes(i))) {
     await p.evaluate((i) => { __game.look.view = 0; return __game.pick(i); }, id); // the hood view of the last car hides the car
     for (const [name, a, up, r] of [['front', 2.5, 1.3, 4.6], ['back', 0.6, 1.6, 4.6], ['side', 1.57, 0.8, 4.4]]) {
       await p.evaluate(([a, up, r]) => { const g = __game, s = g.sim, c = g.camera; s.cars = []; g.draw(0.016); const h = s.h + a; c.position.set(s.x + Math.sin(h) * r, s.y + up, s.z + Math.cos(h) * r); c.fov = 45; c.updateProjectionMatrix(); c.lookAt(s.x, s.y + 0.6, s.z); c.updateMatrixWorld(); g.post.render(g.scene, c); }, [a, up, r]);
@@ -70,11 +68,11 @@ if (on('cars')) {
 if (on('traffic')) { // a queue of other cars, two of each paint
   const p = await open(wide, '?manual');
   await go(p, { kind: 'coast', nth: 0, at: 0.3, v: 5, time: 'noon', run: 0.2 });
-  await p.evaluate((h) => {
-    const g = __game, s = g.sim, some = s.cars.length ? s.cars : [], types = ['fortuner', 'xuv700', 'purosangue', '812comp', '599xx', 'truck', 'fortuner', 'xuv700'], e = g.world.edges.filter((q) => q.kind === 'coast')[0];
+  await p.evaluate(() => {
+    const g = __game, s = g.sim, some = s.cars.length ? s.cars : [], types = ['fortuner', 'sedan', 'purosangue', '812comp', '599xx', 'truck', 'fortuner', 'suv'], e = g.world.edges.filter((q) => q.kind === 'coast')[0];
     const near = g.world.road(s.x, s.z).s; s.cars = types.map((type, i) => { const q = g.world.along(e, near + 9 + (i >> 1) * 10), k = e.half * 0.5 * (i % 2 ? 1 : -1); return { ...some[0], id: 9000 + i * 5 + (i > 5 ? 1 : 0), type, l: 4.8, x: q.x - q.tz * k, z: q.z + q.tx * k, y: q.y ?? s.y, h: Math.atan2(-q.tx, -q.tz), pitch: 0 }; });
     s.cars.forEach((c) => { c.y = g.world.ground(c.x, c.z); }); g.draw(0.016);
-  }, HIDE);
+  });
   await shot(p, 'traffic');
 }
 if (on('tall')) {

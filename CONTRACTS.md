@@ -72,7 +72,6 @@ This part replaces every older rule above that says something else. The full wis
 - Each agent works in its own worktree and branch and edits only its files. The lead alone edits main.js, index.html, style.css, quality.js, README.md, CONTRACTS.md, NIGHT.md, tools/browser.mjs, test/shots.mjs, test/cost.mjs, and merges. Needs elsewhere go into the report as exact snippets.
 - Commit small and often. Never push, never touch `main`. Never weaken a test; replace it only when the rule itself changed, and say so.
 - Only CC0 or CC BY downloads, by direct link, never "NoAI", "non commercial", "standard" or from another game; source and licence go to assets/LICENSE.txt through the lead. No real brands. Never run downloaded code. Making things in code is preferred.
-- The Scorpio-N model is "NoAI": never look at pictures of it and do not change it. Remove cars of type or id `scorpio` before any picture.
 - Medium quality must stay at 14.5 ms GPU or less at 1920x912 on the Intel chip in the busiest street, at night, in rain. Budgets are below. Draw calls: under 420 in a frame, all together. No work over 4 ms in one frame while driving.
 - Browser scripts use `launch()` from tools/browser.mjs, at most about a minute per run. If another program uses the chip, do not trust times.
 - Text for the player: plain English, no dashes as punctuation. No map or minimap.

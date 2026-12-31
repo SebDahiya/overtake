@@ -34,7 +34,7 @@ Real driving downtown on automatic quality in a 1000x562 window: 63 frames a sec
 - Chrome extension is not connected to this session, so models are made in code instead of downloaded.
 - Medium quality draws 80 percent of the pixels in each direction (before 85), to keep downtown at night in rain under 14.5 ms.
 - On phones the first drive starts in the lane, because the car drives off by itself there.
-- The player's other cars at home are light models. The Scorpio-N and the SF-26 are never among them.
+- The player's other cars at home are light models. The SF-26 is never among them.
 - Contracts between the files are in CONTRACTS.md, part "City".
 
 ## Log

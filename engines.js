@@ -11,9 +11,7 @@
    purosangue  F140IA, 6.5 V12, 65 degrees: Ferrari data sheet. Red line 8250: buildpriceoption.com. Idle 800: guess.
    sf26        2026 rules: 1.6 V6 turbo, MGU-H gone, MGU-K 350 kW: formula1.com, mercedesamgf1.com. 90 degree V, three crank pins, so 90 and 150 degrees apart,
                limit 15000: known from the rules since 2014, not found again tonight. The box changes up near 12500 in real life, so the top here is 13000. Idle 4000: guess.
-   fortuner    1GD-FTV, 2.8 four, turbo diesel, order 1-3-4-2: motorreviewer.com. 4600 rpm at most: Wikipedia, Toyota GD engine. Idle 750: guess from the older 1KD.
-   scorpio     mHawk 2.2 four, turbo diesel; full power at 3500: cardekho.com, auto-data.net. Order 1-3-4-2, idle 800, limit 4800: guess.
-   xuv700      the same mHawk family, 185 hp at 3500, mounted across: auto-data.net. Order as above, idle 780, limit 4900: guess. */
+   fortuner    1GD-FTV, 2.8 four, turbo diesel, order 1-3-4-2: motorreviewer.com. 4600 rpm at most: Wikipedia, Toyota GD engine. Idle 750: guess. */
 const V12 = { cylinders: 12, layout: 'V12', fire: [0, 65, 120, 185, 240, 305, 360, 425, 480, 545, 600, 665], bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], order: [1, 7, 5, 11, 3, 9, 6, 12, 2, 8, 4, 10] };
 const FLAT6 = { cylinders: 6, layout: 'flat 6', fire: [0, 120, 240, 360, 480, 600], bank: [0, 1, 0, 1, 0, 1], order: [1, 6, 2, 4, 3, 5] };
 const V6 = { cylinders: 6, layout: 'V6', fire: [0, 90, 240, 330, 480, 570], bank: [0, 1, 0, 1, 0, 1], order: [1, 4, 2, 5, 3, 6] };
@@ -29,8 +27,6 @@ export const ENGINES = {
   purosangue: { ...V12, fuel: 'petrol', turbo: 0, idle: 800, max: 8250, width: 38, pipe: [3.4, 3.7], echo: 0.36, body: [[250, 1, 4], [820, 1.2, 5], [2100, 1.1, 2]], dark: 850, bright: 6800, rasp: 1.4, sides: 0.95, rough: 0.04, breath: 0.4, breathHz: [420, 1150], tones: [[6, 0.45], [3, 0.13], [12, 0.06]], knock: 0, whistle: 0, blow: 0, whine: 0, pop: 0.45 },
   sf26: { ...V6, fuel: 'petrol', turbo: 1, idle: 4000, max: 13000, width: 42, pipe: [2.1, 2.1], echo: 0.42, body: [[380, 1, 4], [1050, 1.3, 5], [2700, 1.2, 4]], dark: 2000, bright: 9000, rasp: 2.6, sides: 1, rough: 0.05, breath: 0.2, breathHz: [500, 1100], tones: [[3, 0.55], [1.5, 0.04], [6, 0.12]], knock: 0, whistle: 0.035, whistleHz: 9500, blow: 0.16, whine: 0.05, whineOrder: 13.3, pop: 1 },
   fortuner: { ...FOUR, fuel: 'diesel', turbo: 1, idle: 750, max: 4600, width: 46, pipe: [7.6, 7.6], echo: 0.36, body: [[95, 1, 6], [290, 1.2, 4], [1300, 1.4, 2]], dark: 600, bright: 2100, rasp: 1.3, sides: 1, rough: 0.1, breath: 0.2, breathHz: [220, 420], tones: [[2, 0.24], [4, 0.08]], knock: 0.75, knockHz: [1150, 2300], whistle: 0.022, whistleHz: 5200, blow: 0.06, whine: 0, pop: 0 },
-  scorpio: { ...FOUR, fuel: 'diesel', turbo: 1, idle: 800, max: 4800, width: 38, pipe: [6.1, 6.1], echo: 0.44, body: [[130, 1.1, 6], [420, 1.3, 5], [1750, 1.4, 3]], dark: 700, bright: 2600, rasp: 1.8, sides: 1, rough: 0.17, breath: 0.2, breathHz: [260, 520], tones: [[2, 0.2], [4, 0.1], [3, 0.04]], knock: 1, knockHz: [1600, 3100], whistle: 0.026, whistleHz: 6100, blow: 0.07, whine: 0, pop: 0 },
-  xuv700: { ...FOUR, fuel: 'diesel', turbo: 1, idle: 780, max: 4900, width: 42, pipe: [5, 5], echo: 0.3, body: [[165, 1, 4], [560, 1.2, 4], [2300, 1.4, 1]], dark: 620, bright: 3000, rasp: 1.2, sides: 1, rough: 0.07, breath: 0.3, breathHz: [320, 700], tones: [[2, 0.26], [4, 0.12], [6, 0.05]], knock: 0.5, knockHz: [1900, 3700], whistle: 0.034, whistleHz: 6900, blow: 0.09, whine: 0, pop: 0 },
 };
 const TRIM = {
   'porsche': [[0.300, 0.220, 0.182, 0.193, 0.210, 0.212, 0.195, 0.196, 0.183], [1.163, 0.531, 0.342, 0.358, 0.331, 0.285, 0.272, 0.297, 0.269]],
@@ -39,8 +35,6 @@ const TRIM = {
   'purosangue': [[0.223, 0.166, 0.185, 0.180, 0.179, 0.219, 0.162, 0.138, 0.136], [0.981, 0.556, 0.456, 0.397, 0.438, 0.397, 0.285, 0.246, 0.192]],
   'sf26': [[0.113, 0.124, 0.144, 0.155, 0.152, 0.141, 0.138, 0.134, 0.119], [0.312, 0.272, 0.266, 0.239, 0.205, 0.183, 0.180, 0.169, 0.148]],
   'fortuner': [[0.179, 0.156, 0.160, 0.122, 0.119, 0.129, 0.151, 0.161, 0.159], [0.598, 0.360, 0.246, 0.177, 0.174, 0.198, 0.227, 0.231, 0.212]],
-  'scorpio': [[0.171, 0.146, 0.166, 0.151, 0.125, 0.125, 0.124, 0.134, 0.152], [0.490, 0.288, 0.242, 0.168, 0.148, 0.159, 0.168, 0.190, 0.206]],
-  'xuv700': [[0.252, 0.202, 0.186, 0.182, 0.164, 0.151, 0.142, 0.138, 0.137], [0.830, 0.454, 0.336, 0.269, 0.218, 0.202, 0.201, 0.202, 0.207]],
 };
 for (const [id, e] of Object.entries(ENGINES)) { e.id = id; [e.trim, e.rest] = TRIM[id] ?? [Array(9).fill(1), Array(9).fill(1)]; }
 
