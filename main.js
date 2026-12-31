@@ -20,6 +20,7 @@ import { createCamera } from './camera.js';
 import { createParticles } from './particles.js';
 import { createPeople, createWalker } from './people.js';
 import { createPeopleView } from './people-models.js';
+import { createDoor } from './doors.js';
 import { createUI } from './ui.js';
 import { createHall } from './garage.js';
 import { PARTS, partsOf, choiceOf, tuned, chart } from './tune.js';
@@ -135,6 +136,7 @@ async function pick(id) {
     const car = await loadCar(id);
     if (turn !== picked) return; // another car was chosen in the meantime
     underLamps(car, true);
+    if (car.door === undefined) car.door = createDoor(car.model, id); // before the shaders, so that the first opening does not wait for them
     await prepare(car.model); if (turn !== picked) return;
     hall.leave(); shell.clear(); shell.add(car.model); current = car;
     ({ wheels, front, tail, headLamps } = car); look.car = id; store.set('car', id); dress();
@@ -301,14 +303,14 @@ input.onAction(act);
 // Out of the car and in again
 const REACH = 1.7; let stood = 0; // metres from the side of the car, and how long it has been standing
 function door() {
-  if (!driving()) return;
-  if (walker.on) { if (walker.gap(sim) < REACH) { walker.enter(); audio.thud(0.2); look.snap = true; } else pop('Walk to your car to get in.', walker.x, walker.y, walker.z); }
+  if (!driving() || walker.trip) return;
+  if (walker.on) { if (walker.gap(sim) < REACH) { if (!walker.board(sim)) { walker.enter(); audio.thud(0.2); look.snap = true; } } else pop('Walk to your car to get in.', walker.x, walker.y, walker.z); }
   else if (sim.speed > 1.5 || sim.air || sim.wet > 0) pop('Stop the car to get out.', sim.x, sim.y, sim.z);
-  else if (walker.leave(sim)) { audio.thud(0.2); look.snap = true; stood = 0; } else pop('There is no room to get out here.', sim.x, sim.y, sim.z);
+  else if (walker.leave(sim, true)) { if (!walker.trip) audio.thud(0.2); look.snap = true; stood = 0; } else pop('There is no room to get out here.', sim.x, sim.y, sim.z);
 }
 $('door').addEventListener('click', () => { $('door').blur(); door(); });
 function doorSign(dt) {
-  stood = sim.speed < 1 ? stood + dt : 0; const text = walker.on ? (walker.gap(sim) < REACH ? 'Get in' : '') : stood > 1.2 && !sim.pivot ? 'Get out' : '';
+  stood = sim.speed < 1 ? stood + dt : 0; const text = walker.trip ? '' : walker.on ? (walker.gap(sim) < REACH ? 'Get in' : '') : stood > 1.2 && !sim.pivot ? 'Get out' : '';
   if ($('door').dataset.text !== text) { $('door').dataset.text = text; $('door').hidden = !text; $('door').lastChild.textContent = text; }
   document.body.classList.toggle('walking', walker.on);
 }
@@ -391,8 +393,10 @@ function advance(dt) {
   const wish = input.read(sim, walker.on);
   if (walker.on) {
     if (input.lookX) walker.turn(-input.lookX * dt * 2.6);
-    const steps = walker.steps; sim.step(dt, STANDING); walker.step(dt, wish, sim, people.list);
+    const steps = walker.steps, open = walker.door; sim.step(dt, STANDING); walker.step(dt, wish, sim, people.list);
     if (walker.steps !== steps) audio.step(walker.v / 6); if (walker.landed) { walker.landed = false; audio.step(1); }
+    if (!open && walker.door) audio.step(1); else if (open && !walker.door) audio.thud(0.25); // the door
+    if (walker.seatedNow) { walker.seatedNow = false; look.snap = true; }
   } else { sim.step(dt, wish); input.vibrate(sim, sim.events); }
   people.night = light.night.value; people.rain = light.rainfall.value; people.step(dt, walker.on ? afoot : sim, sim, walker.on ? walker : null);
   for (const e of sim.events.splice(0)) {
@@ -425,6 +429,7 @@ function draw(dt) {
   const foot = walker.on && driving(), seat = driving() && look.view === 3 && !foot; document.body.classList.toggle('seat', seat);
   player.visible = !driving() || look.view !== 2 || foot; shell.visible = !seat; cockpit.group.visible = seat; sky.roof(seat && !sim.car.open);
   if (seat) cockpit.update(sim);
+  current?.door?.swing(walker.on ? walker.door : 0);
   // The two rear wheels are one part of the model, the front ones are cut apart
   for (const w of wheels) if (!front.some((f) => f.spin === w)) { if (!paused) w.rotation.x -= (sim.wheels[w.name === 'wheel_rear_right' ? 3 : 2].spin * dt * RADIUS) / (w.userData.radius ?? RADIUS); w.position.y = (w.userData.y ??= w.position.y) + (sim.wheels[2].travel + sim.wheels[3].travel) / 2 - raise; }
   front.forEach((f, i) => { if (!paused) f.spin.rotation.x -= (sim.wheels[i].spin * dt * RADIUS) / (f.spin.userData.radius ?? RADIUS); f.hub.rotation.y = -sim.wheelAngle; f.hub.position.y = (f.y ??= f.hub.position.y) + sim.wheels[i].travel - raise; });

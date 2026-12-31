@@ -61,6 +61,7 @@ Every push to `main` goes live by itself through Vercel. Work on a branch and me
 | `models.js` | Small models built from polygons |
 | `surface.js`, `textures.js` | Procedural normal, roughness and brightness maps |
 | `cars.js` | The six cars: name, speed, grip, size, credit, and which ones appear in traffic |
+| `doors.js` | Cuts the driver's door out of each car, so that it opens when the player gets in or out |
 | `people.js`, `people-models.js` | People on the pavements and the player on foot: where they walk, and how they are drawn |
 | `cockpit.js` | The inside of the car for the view from the driver's seat |
 | `car-finish.js` | Paint, glass and metal of the cars you drive |

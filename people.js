@@ -1,6 +1,7 @@
 // People: the ones who walk on the pavements, and the player on foot. No drawing in here.
 // Heading 0 looks along -z, like the car. Everybody has x, y, z, h, v (metres a second), phase (of the steps) and air (seconds in the air).
 import { clamp, HALF } from './world.js';
+import { DOORS } from './cars.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), far2 = (x, z) => Math.sqrt(x * x + z * z);
 export const BODY = 0.32; // how wide a person is, as a radius
@@ -132,32 +133,67 @@ export function createPeople(world, rand = Math.random) {
 }
 
 /* ---------- The player on foot ---------- */
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const OPEN = 0.45, TRIP = 1.75; // getting out: the door takes OPEN seconds, everything together TRIP. Getting in is the same backwards.
 const WALK = 2.1, RUN = 5.8, JUMP = 4.7, FALL = 13;
 // h: where the body points. view: where the camera looks. on: out of the car.
 export function createWalker(world) {
-  const w = { on: false, x: 0, y: 0, z: 0, h: 0, view: 0, v: 0, vx: 0, vz: 0, vy: 0, air: 0, phase: 0, speed: 0, ahead: 0, steps: 0, turned: 9, left: null, l: 0.7, wide: 0.7,
+  const w = { on: false, trip: null, door: 0, sit: 0, low: 0.4, floor: 0, // trip: getting out or in at the moment. door: 0 shut to 1 open. sit: 1 in the seat, low: how high the hips are there, floor: how high the feet are
+     x: 0, y: 0, z: 0, h: 0, view: 0, v: 0, vx: 0, vz: 0, vy: 0, air: 0, phase: 0, speed: 0, ahead: 0, steps: 0, turned: 9, left: null, l: 0.7, wide: 0.7,
     car: { length: 0.4, tall: 1.3, top: 60, eye: [1.62, 0.14] }, yaw: 0, pitch: 0, ax: 0, ay: 0, steer: 0, gas: 0, pivot: 0, onRoad: true, rough: 0 }; // what the camera and the traffic ask of a car
   let jumped = false;
   // How far the walker is from the side of the car
   w.gap = (car) => { const c = Math.cos(car.h), q = Math.sin(car.h), dx = w.x - car.x, dz = w.z - car.z; return Math.abs(car.y - w.y) > 2 ? 99 : far2(Math.max(0, Math.abs(dx * c - dz * q) - 0.96), Math.max(0, Math.abs(dx * q + dz * c) - car.car.length / 2)); };
   const clear = (x, z, y) => { const g = world.ground(x, z, y); return g > -0.4 && Math.abs(g - y) < 0.9 && !blocked(world, x, z, g, BODY + 0.05); };
   // Beside the driver's door, or wherever there is room. False when there is none.
-  w.leave = (car) => {
+  // slowly: through the door, which takes a moment. That works on the driver's side only, elsewhere the player just stands there.
+  w.leave = (car, slowly = false) => {
     const fx = -Math.sin(car.h), fz = -Math.cos(car.h), long = car.car.length / 2 + 0.75;
-    for (const [side, ahead] of [[-1.55, 0.1], [1.55, 0.1], [-1.55, -1.3], [1.55, -1.3], [0, -long], [0, long]]) {
+    const door = DOORS[car.car.id] ?? DOORS.porsche; w.trip = null; w.door = w.sit = 0;
+    for (const [side, ahead] of [[door.out[0], -door.out[1]], [-1.55, 0.1], [1.55, 0.1], [-1.55, -1.3], [1.55, -1.3], [0, -long], [0, long]]) {
       const x = car.x + fx * ahead - fz * side, z = car.z + fz * ahead + fx * side; if (!clear(x, z, car.y)) continue;
       let near = false; for (const c of car.cars) if (Math.abs(c.y - car.y) < 2 && apart(carBox(c), x, z, car.y, BODY + 0.2).hit) near = true; if (near) continue;
       Object.assign(w, { on: true, x, z, y: world.ground(x, z, car.y), h: car.h, view: car.h, v: 0, vx: 0, vz: 0, vy: 0, air: 0, speed: 0, phase: 0, steps: 0, turned: 9 }); jumped = true;
-      w.left = { x: car.x, y: car.y, z: car.z, h: car.h, vx: 0, vz: 0, v: 0, l: car.car.length, w: 2, loose: 1 }; return true;
+      w.left = { x: car.x, y: car.y, z: car.z, h: car.h, vx: 0, vz: 0, v: 0, l: car.car.length, w: 2, loose: 1 };
+      if (side === door.out[0] && slowly) { w.view = wrap(car.h - 0.75); w.trip = { out: true, t: 0, path: [] }; seated(car, 0); }
+      return true;
     }
     return false;
   };
-  w.enter = () => { w.on = false; w.left = null; };
+  w.enter = () => { w.on = false; w.left = w.trip = null; w.door = w.sit = 0; };
+  // From the car into the world: right and back are metres from its middle
+  const spot = (car, right, back) => { const c = Math.cos(car.h), q = Math.sin(car.h); return { x: car.x + right * c + back * q, z: car.z - right * q + back * c }; };
+  // The moment t of getting out, 0 in the seat to TRIP on both feet
+  function seated(car, t) {
+    const d = DOORS[car.car.id] ?? DOORS.porsche, k = smooth(OPEN * 0.75, 1.3, t), rise = smooth(OPEN * 0.9, 1.3, t), at = spot(car, d.seat[0] + (d.out[0] - d.seat[0]) * k, d.seat[2] + (d.out[1] - d.seat[2]) * smooth(OPEN * 0.75, 1.05, t)), g = world.ground(at.x, at.z, car.y);
+    w.x = at.x; w.z = at.z; w.y = car.y + (g - car.y) * k + (d.lower ? 0 : Math.sin(Math.PI * k) * 0.42); w.sit = 1 - rise; w.low = d.seat[1]; w.floor = (d.lower ? Math.min(...d.lower.map((p) => p[1])) + 0.06 : 0.22) * (1 - smooth(0, 0.6, k)); w.h = wrap(car.h + 1.45 * smooth(OPEN * 0.6, 0.95, t));
+    w.door = d.lower ? smooth(0, OPEN, t) * (1 - smooth(1.25, TRIP, t)) : 0; w.v = w.vx = w.vz = w.speed = w.vy = w.air = 0;
+  }
+  // Walks round the car to the driver's door and gets in. False when there is no room at the door.
+  w.board = (car) => {
+    const d = DOORS[car.car.id] ?? DOORS.porsche, goal = spot(car, ...d.out); if (!clear(goal.x, goal.z, car.y)) return false;
+    const c = Math.cos(car.h), q = Math.sin(car.h), dx = w.x - car.x, dz = w.z - car.z, right = dx * c - dz * q, back = dx * q + dz * c, end = car.car.length / 2 + 0.55, path = [];
+    if (right > -0.95) { const way = back > 0 ? end : -end; if (right > 0.95) path.push(spot(car, 1.5, way)); path.push(spot(car, -1.5, way)); }
+    w.trip = { out: false, t: 0, path: [...path, goal], wait: 0, near: false }; return true;
+  };
+  function travel(dt, input, car) {
+    const trip = w.trip;
+    if (trip.path.length) { // on the way to the door
+      if ((trip.wait += dt) > 0.4 && (far2(input.x, input.y) > 0.3 || trip.wait > 6)) { w.trip = null; return; } // changed their mind, or something is in the way
+      const p = trip.path[0], dx = p.x - w.x, dz = p.z - w.z, d = far2(dx, dz), pace_ = trip.path.length > 1 || d > 1.6 ? 4.4 : 2.2; w.h = wrap(w.h + wrap(Math.atan2(-dx, -dz) - w.h) * (1 - Math.exp(-14 * dt))); w.v += clamp(pace_ - w.v, -20 * dt, 14 * dt);
+      const k = Math.min(1, (w.v * dt) / (d || 1)); w.x += dx * k; w.z += dz * k; w.y += (world.ground(w.x, w.z, w.y) - w.y) * (1 - Math.exp(-20 * dt)); w.phase += pace(w.v) * dt; w.view = wrap(w.view + wrap(car.h - 0.75 - w.view) * (1 - Math.exp(-2.5 * dt)));
+      if (d < 0.12 || k === 1) trip.path.shift(); if (!trip.path.length) { trip.t = TRIP; trip.from = w.h; } return;
+    }
+    trip.t += trip.out ? dt : -dt; const from = w.h; seated(car, clamp(trip.t, 0, TRIP));
+    if (!trip.out && trip.t > 0.95) w.h = wrap(from + wrap(w.h - from) * (1 - Math.exp(-10 * dt)));
+    if (trip.out && trip.t >= TRIP) { w.trip = null; w.door = w.sit = 0; } else if (!trip.out && trip.t <= 0) { w.enter(); w.seatedNow = true; }
+  }
   w.turn = (by) => { if (by) { w.view = wrap(w.view + by); w.turned = 0; } };
 
   // input: x (to the right) and y (forward), -1 to 1, seen from the camera; run, jump true or false
   w.step = (dt, input, car, people = []) => {
     Object.assign(w.left, { x: car.x, y: car.y, z: car.z, h: car.h, vx: car.vx, vz: car.vz }); w.turned += dt;
+    if (w.trip) { travel(dt, input, car); return; }
     const push = Math.min(1, far2(input.x, input.y)), want = push < 0.08 ? 0 : push * (input.run ? RUN : WALK);
     if (want) {
       const goal = w.view - Math.atan2(input.x, input.y); w.h = wrap(w.h + wrap(goal - w.h) * (1 - Math.exp(-(w.air ? 3 : 12) * dt)));

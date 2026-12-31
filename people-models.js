@@ -27,6 +27,9 @@ function join(list) {
   g.setIndex(index); return g;
 }
 const move = (g, x, y, z) => g.translate(x, y, z), dark = () => 0.05;
+const angle = (c) => Math.acos(Math.max(-1, Math.min(1, c)));
+// Hip and knee of somebody whose hips are only `high` above the ground: the leg goes forward as far as needed, so that the foot does not sink in
+export const legFor = (high, hip, knee) => { hip = Math.max(hip, angle((high - SOLE) / (THIGH + SHIN))); return [hip, Math.min(0, Math.max(knee, angle((high - SOLE - THIGH * Math.cos(hip)) / SHIN) - hip))]; };
 export const THIGH = 0.43, SHIN = 0.41, SOLE = 0.075, UPPER = 0.28; // lengths of a person of 1.75 m
 const eyes = [-1, 1].map((s) => move(skin([[0.012, 0.011, 0.006], [-0.012, 0.011, 0.006]], 5, dark), s * 0.034, 0.142, -0.091));
 export const SHAPES = {
@@ -74,15 +77,17 @@ export function createPeopleView(scene, { most = 45, sky = null } = {}) {
 
   function person(p, look) {
     const v = p.v, run = Math.min(1, Math.max(0, (v - 2.3) / 2.6)), A = v < 0.05 ? 0 : swing(v), air = p.air > 0.05 ? Math.min(1, p.air * 6) : 0, calm = Math.sin(p.phase * 0.5 + (p.id ?? 0)) * 0.02;
-    const legs = [0, 1].map((i) => { const f = p.phase + i * Math.PI, hip = A * Math.sin(f) * (1 - air) + run * 0.12 + air * (i ? 0.75 : 0.15), knee = -((0.08 + (0.55 + 0.85 * run) * (A / 0.6) * Math.max(0, Math.cos(f))) * (1 - air) + air * (i ? 1.1 : 0.55)); return { hip, knee, reach: THIGH * Math.cos(hip) + SHIN * Math.cos(hip + knee) }; });
-    const high = Math.max(legs[0].reach, legs[1].reach) + SOLE; // the lower foot stands on the ground
+    const sit = p.sit || 0, bow = Math.sin(Math.PI * sit); // 1: in the seat of a car. On the way out they bow under the roof
+    const legs = [0, 1].map((i) => { const f = p.phase + i * Math.PI, hip = A * Math.sin(f) * (1 - air) + run * 0.12 + air * (i ? 0.75 : 0.15), knee = -((0.08 + (0.55 + 0.85 * run) * (A / 0.6) * Math.max(0, Math.cos(f))) * (1 - air) + air * (i ? 1.1 : 0.55)); if (sit) return { hip: hip + (1.32 - hip) * sit, knee: knee + (-1.05 - knee) * sit, reach: THIGH + SHIN }; return { hip, knee, reach: THIGH * Math.cos(hip) + SHIN * Math.cos(hip + knee) }; });
+    const stand = Math.max(legs[0].reach, legs[1].reach) + SOLE, high = stand + ((p.low ?? stand) - stand) * sit; // the lower foot stands on the ground
+    if (sit) for (const l of legs) [l.hip, l.knee] = legFor(high - (p.floor || 0), l.hip, l.knee);
     base.makeRotationY(p.h); base.scale(scaleOf(look)); base.setPosition(p.x, p.y, p.z);
     joint(trunk, base, 0, high, 0, 0); piece('hips', trunk, look.legs);
     legs.forEach((l, i) => { const x = i ? 0.083 : -0.083; joint(one, trunk, x, -0.02, 0, l.hip); piece('thigh', one, look.legs); joint(two, one, 0, -THIGH, 0, l.knee); piece('shin', two, look.legs); joint(one, two, 0, -SHIN, 0, -(l.hip + l.knee) * 0.75); piece('shoe', one, look.shoes); });
-    joint(trunk, trunk, 0, 0.05, 0, -(0.03 + 0.2 * run) + calm * 0.3); piece('torso', trunk, look.top); if (look.bag) piece('bag', trunk, look.legs);
+    joint(trunk, trunk, 0, 0.05, 0, -(0.03 + 0.2 * run) + calm * 0.3 + 0.24 * sit - 0.85 * bow); piece('torso', trunk, look.top); if (look.bag) piece('bag', trunk, look.legs);
     for (const i of [0, 1]) { // the arms swing against the legs
-      const s = i ? 1 : -1, a = -A * Math.sin(p.phase + i * Math.PI) * (0.75 + 0.35 * run) * (1 - air) + calm, bend = 0.16 + 1.25 * run + 0.18 * Math.max(0, a) + air * 0.7;
-      joint(one, trunk, s * 0.18, 0.44, 0, a + air * 0.5, s * (0.13 + air * 0.5)); piece('upper', one, look.top); joint(two, one, 0, -UPPER, 0, bend); piece('fore', two, look.sleeves ? look.top : look.skin); joint(one, two, 0, -0.245, 0, 0.1); piece('hand', one, look.skin);
+      const s = i ? 1 : -1, a = -A * Math.sin(p.phase + i * Math.PI) * (0.75 + 0.35 * run) * (1 - air) + calm, bend = 0.16 + 1.25 * run + 0.18 * Math.max(0, a) + air * 0.7 + 0.7 * sit;
+      joint(one, trunk, s * 0.18, 0.44, 0, a + air * 0.5 + 0.5 * sit, s * (0.13 + air * 0.5)); piece('upper', one, look.top); joint(two, one, 0, -UPPER, 0, bend); piece('fore', two, look.sleeves ? look.top : look.skin); joint(one, two, 0, -0.245, 0, 0.1); piece('hand', one, look.skin);
     }
     joint(one, trunk, 0, 0.545, 0, 0.03 + 0.17 * run); piece('head', one, look.skin); piece(look.long ? 'long' : 'short', one, look.hair);
   }
