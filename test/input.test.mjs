@@ -81,6 +81,13 @@ test('everything lets go on blur and when the page is hidden', () => {
     assert.deepEqual(p.read(), { steer: 0, gas: 0, brake: 0, hand: false, analog: true }); assert.ok(!p.pedals.brake.on.has('on'));
   }
 });
+test('on foot the keys walk, run and jump, F asks for the door only while playing, and the stick walks too', () => {
+  const p = page(), feet = () => { const { x, y, run, jump } = p.input.read(p.sim, true); return [x, +y.toFixed(2), run, jump]; };
+  for (const k of ['ArrowUp', 'KeyD', 'ShiftLeft', 'Space', 'KeyF']) p.key(k); assert.deepEqual(feet(), [1, 1, true, true]); assert.deepEqual(p.seen, ['door']);
+  for (const k of ['ArrowUp', 'KeyD', 'ShiftLeft', 'Space', 'KeyF']) p.key(k, true); p.key('ArrowDown'); assert.deepEqual(feet(), [0, -1, false, false]);
+  p.input.release(); p.key('KeyF'); assert.deepEqual(p.seen, ['door']);
+  const pad = makePad(); p.pads[0] = pad; p.win.fire('gamepadconnected', { gamepad: pad }); p.read(); pad.axes[1] = -1; press(pad, 7); assert.deepEqual(feet().slice(1, 3), [1, true]); press(pad, 1); feet(); assert.deepEqual(p.seen, ['door', 'door']);
+});
 test('gamepad: analog stick and triggers, buttons once per press, pause when it goes away', () => {
   const p = page(), pad = makePad(); p.pads[0] = pad; p.win.fire('gamepadconnected', { gamepad: pad });
   pad.axes[0] = 0.6; press(pad, 7, 0.5); let r = p.read();

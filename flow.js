@@ -613,7 +613,8 @@ export function createFlow(world, rand = Math.random) {
 
     for (let n_ = 0, l_ = live; n_ < l_.length; n_++) { const q = l_[n_]; empty(q.cars); q.live = false; } empty(live);
     for (let n_ = 0, l_ = busy; n_ < l_.length; n_++) { const j = l_[n_]; empty(j.book); j.live = false; } empty(busy);
-    you.x = p.x; you.y = p.y; you.z = p.z; you.h = p.h; you.vx = p.vx; you.vz = p.vz; you.l = p.car?.length ?? 4.6; while (blocks.length > 1) blocks.pop();
+    you.x = p.x; you.y = p.y; you.z = p.z; you.h = p.h; you.vx = p.vx; you.vz = p.vz; you.l = p.l ?? p.car?.length ?? 4.6; you.w = p.wide ?? 2; while (blocks.length > 1) blocks.pop();
+    if (p.left) blocks.push(p.left); // the player is on foot, and the car stands somewhere
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       if (c.loose) { slide(c, dt); blocks.push(c); continue; }

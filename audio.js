@@ -127,6 +127,7 @@ const RECIPES = {
   kerb: () => make(0.4, 0.9, (d, rnd) => {
     for (const [t, a] of [[0, 1], [0.012, 0.4], [0.085, 0.8], [0.099, 0.3]]) { tone(d, t, 170, 78, a, 0.025, 0.02); burst(d, t, a * 0.9, 0.012, 150, 1500, rnd); }
   }),
+  step: () => make(0.14, 0.9, (d, rnd) => { tone(d, 0, 130, 70, 0.45, 0.016, 0.01); burst(d, 0, 0.8, 0.014, 260, 2400, rnd); burst(d, 0.03, 0.25, 0.012, 600, 4200, rnd); }),
   splash: () => make(1.9, 0.9, (d, rnd) => {
     tone(d, 0, 90, 40, 0.5, 0.09);
     const n = ring(d.length, 7000, rnd);
@@ -348,6 +349,7 @@ export function createSound(ctx, destination = ctx.destination) {
     },
     thud: (k = 0.6) => play('land', 0.25 + 0.6 * clamp(k, 0, 1), { rate: vary(0.05) * (1.15 - 0.25 * clamp(k, 0, 1)), rest: 0.12 }),
     kerb: (force = 0.5) => play('kerb', 0.18 + 0.32 * clamp(force, 0, 1), { rate: vary(0.1), rest: 0.09 }),
+    step: (k = 0.5) => play('step', 0.05 + 0.1 * clamp(k, 0, 1), { rate: vary(0.14), rest: 0.08 }),
     splash: () => play('splash', 0.75, { rate: vary(0.05), rest: 0.3 }),
     close: () => { play('close', 0.42, { rate: vary(0.08) }); play('chime', 0.07, { to: bells }); },
     pickup: () => play('pickup', 0.24, { to: bells }),
@@ -408,6 +410,7 @@ export const crash = (force) => live()?.crash(force);
 export const scrape = (force) => live()?.scrape(force);
 export const thud = (k) => live()?.thud(k);
 export const kerb = (force) => live()?.kerb(force);
+export const step = (k) => live()?.step(k); // a foot on the ground, 0 slow to 1 running
 export const splash = () => live()?.splash();
 export const close = () => live()?.close();
 export const pickup = () => live()?.pickup();

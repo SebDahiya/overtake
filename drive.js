@@ -417,7 +417,7 @@ export function createDrive(world, rand = Math.random) {
     s.hurt = Math.max(0, s.hurt - dt);
     const n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n;
     for (let i = 0; i < n; i++) car(h, input);
-    flow.step(dt, s); passing(); paved();
+    flow.step(dt, s.walker?.on ? s.walker : s); passing(); paved();
     if (s.phase !== 'playing') return;
     s.distance += s.speed * dt;
     places(dt);

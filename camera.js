@@ -84,7 +84,7 @@ export function createCamera({ camera, world, settings = {}, calm = false, seat 
     update(sim, dt, view = 0, phase = sim.phase) {
       dt = clamp(dt, 1e-4, 0.1); time += dt;
       const still = calm === true || !!calm?.matches, base = settings.fov ?? 70, narrow = camera.aspect < 0.8;
-      let fov = 48; const ready = phase === 'ready', seated = !ready && view === 3 && !!seat;
+      let fov = 48; const ready = phase === 'ready', seated = !ready && view === 3 && !!seat && !sim.on; // sim.on: the player on foot, who has no seat
       if (ready) { show(sim); cam.h = Math.atan2(camera.position.x - sim.x, camera.position.z - sim.z); cam.rush = 0; snap = true; }
       else {
         if (snap) { cam.fresh = true; room = 1; for (const s of all) s.v = 0; }

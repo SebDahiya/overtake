@@ -123,3 +123,5 @@ City drawing 1.5, stations and home 0.3, traffic 0.4, sky and light 0.4, blur an
 - `hidden.js` finds what stands behind houses, so that city.js does not draw it. It works out the solid heights from the building models by itself.
 - `post.sort(scene)` puts solid things in a cheap order. `post.warm()` uses every shader once at the start, so that none stops the game while driving. main.js calls both in `build()`.
 - While driving, only the picture inside post.js changes its size. The canvas changes with the window or the quality step, because that takes about 60 ms.
+- people.js has no drawing. `createPeople(world)`: `list`, `most`, `fill(eye)`, `step(dt, eye, car, walker)`. Everybody stays on their pavement, never crosses a road, appears out of view and jumps away from cars, so nobody is ever hit. `createWalker(world)` is the player on foot, also `sim.walker`: `leave(sim)`, `enter()`, `gap(sim)`, `step(dt, { x, y, run, jump }, sim, people)`. While `walker.on` the traffic goes by the walker instead of the car, and the car left behind is `walker.left`.
+- people-models.js draws them all in one batch.

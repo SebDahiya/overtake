@@ -7,6 +7,7 @@ Live: https://overtake-smoky.vercel.app
 ## Play
 
 - Arrow keys or WASD to drive, Space for the handbrake. The Fortuner can do a G-Turn: stand still, hold Space and steer, and it spins on the spot
+- F to get out of the car and in again. On foot: arrow keys or WASD to walk, Shift to run, Space to jump, hold a mouse button to look around
 - C changes the camera (behind, far behind, on the bonnet, inside the car), T the time of day, R puts you back on a road, P pauses, M turns the sound off
 - N switches the other traffic on and off, H hides the display
 - A gamepad works too, also in the menus: left stick to steer, triggers for gas and brake, A or the right shoulder button for the handbrake
@@ -60,6 +61,7 @@ Every push to `main` goes live by itself through Vercel. Work on a branch and me
 | `models.js` | Small models built from polygons |
 | `surface.js`, `textures.js` | Procedural normal, roughness and brightness maps |
 | `cars.js` | The six cars: name, speed, grip, size, credit, and which ones appear in traffic |
+| `people.js`, `people-models.js` | People on the pavements and the player on foot: where they walk, and how they are drawn |
 | `cockpit.js` | The inside of the car for the view from the driver's seat |
 | `car-finish.js` | Paint, glass and metal of the cars you drive |
 
